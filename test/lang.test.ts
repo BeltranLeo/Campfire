@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { langFromUrl, MESSAGES, parseLang } from '../src/web/messages.js';
+import { langFromBrowser, langFromUrl, MESSAGES, parseLang } from '../src/web/messages.js';
 
 describe('the interface language', () => {
   it('accepts only English and Spanish', () => {
@@ -15,6 +15,15 @@ describe('the interface language', () => {
     expect(langFromUrl('', '#/welcome?lang=es')).toBe('es');
     expect(langFromUrl('?lang=es', '#/?lang=en')).toBe('en');
     expect(langFromUrl('', '#/offers')).toBe(null);
+  });
+
+  it('follows the first browser language it speaks, English when none', () => {
+    expect(langFromBrowser(['es-AR', 'en-US'])).toBe('es');
+    expect(langFromBrowser(['es-419'])).toBe('es');
+    expect(langFromBrowser(['en-GB', 'es'])).toBe('en');
+    expect(langFromBrowser(['pt-BR', 'es', 'en'])).toBe('es');
+    expect(langFromBrowser(['de-DE'])).toBe('en');
+    expect(langFromBrowser([])).toBe('en');
   });
 
   it('has every line in Spanish that it has in English', () => {

@@ -28,6 +28,18 @@ export function parseLang(raw: string | null | undefined): Lang | null {
 }
 
 /**
+ * The language the browser asks for, when the person has not chosen one: the first of its languages that Campfire
+ * speaks (any Spanish, es-AR or es-419 included, counts as Spanish), and English when none matches.
+ */
+export function langFromBrowser(languages: readonly string[]): Lang {
+  for (const tag of languages) {
+    const lang = parseLang(tag.toLowerCase().split('-')[0]);
+    if (lang) return lang;
+  }
+  return 'en';
+}
+
+/**
  * The ?lang= of a link. With hash routing it can sit before the hash (campfire.cash/?lang=es#/) or inside it
  * (campfire.cash/#/welcome?lang=es); the one inside the hash wins.
  */

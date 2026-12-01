@@ -1,9 +1,10 @@
-// Interface language. English is the default for everyone, so a judge always lands on English; Spanish is chosen
-// in the footer or with ?lang=es in a link, and stays in this browser (localStorage, same pattern as advanced.ts).
+// Interface language. A first visit follows the browser's languages (Spanish for a Spanish browser, English otherwise);
+// a choice made in the footer or with ?lang= in a link wins and stays in this browser (localStorage, same pattern as
+// advanced.ts).
 // Only interface text changes: offers, the sign-in message and everything written on-chain stay byte for byte the same.
 
 import { useSyncExternalStore } from 'react';
-import { langFromUrl, MESSAGES, parseLang, setActiveLang, type Lang, type Messages } from './messages';
+import { langFromBrowser, langFromUrl, MESSAGES, parseLang, setActiveLang, type Lang, type Messages } from './messages';
 
 export const LANG_KEY = 'campfire.lang';
 
@@ -18,11 +19,13 @@ export function readLang(): Lang {
     setLang(linked);
     return linked;
   }
+  let stored: Lang | null = null;
   try {
-    current = parseLang(localStorage.getItem(LANG_KEY)) ?? 'en';
+    stored = parseLang(localStorage.getItem(LANG_KEY));
   } catch {
-    current = 'en';
+    // No storage: fall back to the browser's languages.
   }
+  current = stored ?? langFromBrowser(navigator.languages?.length ? navigator.languages : [navigator.language]);
   setActiveLang(current);
   document.documentElement.lang = current;
   return current;
@@ -32,8 +35,8 @@ export function setLang(lang: Lang): void {
   current = lang;
   setActiveLang(lang);
   try {
-    if (lang === 'en') localStorage.removeItem(LANG_KEY);
-    else localStorage.setItem(LANG_KEY, lang);
+    // English is stored too: otherwise a Spanish browser would switch back to Spanish on the next visit.
+    localStorage.setItem(LANG_KEY, lang);
   } catch {
     // Without storage the choice lasts until the page is closed.
   }
