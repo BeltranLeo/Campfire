@@ -75,6 +75,39 @@ export interface OfferOnChainRecord {
   contentHash: string;
 }
 
+// Limits on what an offer document may hold (protocol section 3.2). Only the hash goes on-chain, so without them
+// the service would store and serve documents of any size, paid for by a few hundred sats, or by Campfire itself on
+// a buy offer. A real offer is a few hundred bytes.
+export const MAX_OFFER_JSON_BYTES = 4096;
+export const MAX_PAYMENT_METHODS = 5;
+export const MAX_PAYMENT_METHOD_CHARS = 30;
+export const MAX_OFFER_TERMS_CHARS = 500;
+const OFFER_FIELDS = new Set([
+  'v',
+  'side',
+  'asset',
+  'assetDecimals',
+  'fiat',
+  'price',
+  'min',
+  'max',
+  'paymentMethods',
+  'paymentWindowSec',
+  'terms',
+  'expiresAt',
+  'arbiter',
+  'oracle',
+]);
+const PRICE_FIELDS = { fixed: new Set(['type', 'value']), floating: new Set(['type', 'pair', 'marginBps']) };
+
+// Throws if the exact offer JSON is longer than MAX_OFFER_JSON_BYTES.
+export function assertOfferJsonSize(jsonBytesOrString: Uint8Array | string): void {
+  const size = typeof jsonBytesOrString === 'string' ? utf8ToBin(jsonBytesOrString).length : jsonBytesOrString.length;
+  if (size > MAX_OFFER_JSON_BYTES) {
+    throw new Error(`Offer document is ${size} bytes; at most ${MAX_OFFER_JSON_BYTES} are accepted`);
+  }
+}
+
 const POSITIVE_INT_RE = /^[1-9][0-9]*$/;
 const DECIMAL_RE = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/;
 const FIAT_RE = /^[A-Z]{3}$/;
@@ -93,6 +126,10 @@ export function validateOfferDocument(doc: OfferDocument): void {
   }
   if (doc.side !== 'sell' && doc.side !== 'buy') {
     throw new Error(`Unsupported offer side: ${String(doc.side)}`);
+  }
+  const unknown = Object.keys(doc).filter((k) => !OFFER_FIELDS.has(k));
+  if (unknown.length > 0) {
+    throw new Error(`Offer document has unknown fields: ${unknown.join(', ')}`);
   }
   if (doc.asset === BCH_ASSET) {
     if (doc.assetDecimals !== BCH_DECIMALS) {
@@ -128,11 +165,17 @@ export function validateOfferDocument(doc: OfferDocument): void {
   ) {
     throw new Error('Offer paymentMethods must be a non-empty array of strings');
   }
+  if (doc.paymentMethods.length > MAX_PAYMENT_METHODS || doc.paymentMethods.some((m) => m.length > MAX_PAYMENT_METHOD_CHARS)) {
+    throw new Error(`An offer takes at most ${MAX_PAYMENT_METHODS} payment methods of at most ${MAX_PAYMENT_METHOD_CHARS} characters each`);
+  }
   if (!Number.isInteger(doc.paymentWindowSec) || doc.paymentWindowSec <= 0) {
     throw new Error('Offer paymentWindowSec must be a positive integer');
   }
   if (doc.terms !== undefined && typeof doc.terms !== 'string') {
     throw new Error('Offer terms must be a string when present');
+  }
+  if (doc.terms !== undefined && doc.terms.length > MAX_OFFER_TERMS_CHARS) {
+    throw new Error(`Offer terms can be at most ${MAX_OFFER_TERMS_CHARS} characters long`);
   }
   if (doc.expiresAt !== undefined && (!Number.isInteger(doc.expiresAt) || doc.expiresAt < MIN_UNIX_TIMESTAMP)) {
     throw new Error('Offer expiresAt must be a Unix timestamp (>= 500,000,000) when present');
@@ -143,6 +186,10 @@ export function validateOfferDocument(doc: OfferDocument): void {
 
   if (!doc.price || typeof doc.price !== 'object') {
     throw new Error('Offer price is required');
+  }
+  const priceFields = PRICE_FIELDS[doc.price.type as keyof typeof PRICE_FIELDS];
+  if (priceFields && Object.keys(doc.price).some((k) => !priceFields.has(k))) {
+    throw new Error('Offer price has unknown fields');
   }
   if (doc.price.type === 'fixed') {
     if (!isPositiveDecimalString(doc.price.value)) {
@@ -312,6 +359,7 @@ export function verifyOfferAgainstOpReturn(
   opReturnBytecode: Uint8Array | string,
 ): { document: OfferDocument; onChain: OfferOnChainRecord; contentHash: string } {
   const bytes = typeof jsonBytesOrString === 'string' ? utf8ToBin(jsonBytesOrString) : jsonBytesOrString;
+  assertOfferJsonSize(bytes);
   const contentHash = binToHex(hashOfferJson(bytes)).toLowerCase();
   const onChain = decodeOfferOpReturn(opReturnBytecode);
 

@@ -250,7 +250,9 @@ The JSON document carries everything that does not need to be on-chain. Its byte
 | `expiresAt` | integer | Optional Unix time, found only in older offers: the offer expires then. The service refuses it in new offers (section 2.1). |
 | `arbiter`, `oracle` | string | Must equal the on-chain keys. `oracle` is omitted for fixed-price offers. |
 
-For now the service stores and serves this document by its hash. Pinning to public IPFS is future work (section 9).
+**Limits.** Only the hash goes on-chain, so the service bounds what it stores: the exact JSON is at most 4,096 bytes, `paymentMethods` has at most 5 entries of at most 30 characters, `terms` has at most 500 characters, and fields that are not in the table above (in the document or in `price`) are refused.
+
+For now the service stores and serves this document by its hash; `GET /api/offers` returns each offer's parsed `document`, and `GET /api/offers/doc/{contentHash}` the exact bytes to check against the hash. Pinning to public IPFS is future work (section 9).
 
 ### 3.3 Trade terms and `tradeId`
 

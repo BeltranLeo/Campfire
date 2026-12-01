@@ -208,12 +208,15 @@ function assertReceiveXpub(receiveXpub: string): void {
 
 // Campfire once ran a demo seller that paid with a made-up fiat method. Its offers, and the buy offers that asked it
 // for an answer, are shown as closed: nobody answers them any more, and a real seller would lock coins for nothing.
+// Compared without case or surrounding spaces, so that "Simulated" or " SIMULATED " is the same retired method.
 const RETIRED_DEMO_PAYMENT_METHOD = 'simulated';
+const hasRetiredMethod = (methods: readonly string[] | undefined): boolean =>
+  methods?.some((m) => typeof m === 'string' && m.trim().toLowerCase() === RETIRED_DEMO_PAYMENT_METHOD) === true;
 function isRetiredDemoOffer(offer: Pick<StoredOffer, 'isDemo' | 'document'>): boolean {
-  return offer.isDemo === true || offer.document.paymentMethods?.includes(RETIRED_DEMO_PAYMENT_METHOD) === true;
+  return offer.isDemo === true || hasRetiredMethod(offer.document.paymentMethods);
 }
 function assertNoRetiredMethod(document: Pick<OfferDocument, 'paymentMethods'>): void {
-  if (document.paymentMethods.includes(RETIRED_DEMO_PAYMENT_METHOD)) {
+  if (hasRetiredMethod(document.paymentMethods)) {
     throw new Error(`"${RETIRED_DEMO_PAYMENT_METHOD}" is not a payment method: the demo seller it was for is gone`);
   }
 }
@@ -570,9 +573,10 @@ export class CampfireService {
     };
   }
 
-  // Throws SponsorshipLimitError, or a plain Error for an offer that cannot be paid for, before anything is spent.
-  // The caller holds the lock that serialises paid publications, so two requests cannot both take the last slot.
-  async assertCanSponsor(identity: string, document: OfferDocument): Promise<void> {
+  // Throws a plain Error for an offer that Campfire would not pay for. It looks only at the offer (and asks the
+  // oracle whether it signs the pair), so the caller runs it before taking the publication wallet's lock: a refused
+  // offer never makes valid ones wait.
+  async assertSponsorable(document: OfferDocument, markerReceiveIndex: number): Promise<void> {
     if (document.side !== 'buy') {
       throw new Error('Campfire only pays for buy offers');
     }
@@ -595,6 +599,15 @@ export class CampfireService {
       // Throws if the oracle does not sign this pair.
       await this.options.oracle.createQuote(document.price.pair);
     }
+    // The same rule publishOffer applies to every NFT marker, checked here before any coin is picked.
+    if (this.offerCategory && markerReceiveIndex !== IDENTITY_RECEIVE_INDEX) {
+      throw new Error('An NFT offer marker must go to the publisher identity address (receive/0)');
+    }
+  }
+
+  // Throws SponsorshipLimitError when the day's or the identity's allowance is used up. Checked once before the
+  // publication wallet's lock, to refuse early, and again inside it, so two requests cannot both take the last slot.
+  async assertSponsorshipLeft(identity: string): Promise<void> {
     const status = await this.sponsorshipStatus(identity);
     if (status.remainingToday <= 0) {
       throw new SponsorshipLimitError(

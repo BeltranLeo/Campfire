@@ -23,6 +23,7 @@ import {
   pkhToCashAddress,
   pkhToLockingBytecode,
   toBytes,
+  assertOfferJsonSize,
   validateOfferDocument,
   type OfferDocument,
   type WalletSpendableUtxo,
@@ -108,10 +109,17 @@ export class SponsorWallet {
     return run;
   }
 
+  // The wallet's coins as the indexer lists them. Reading them needs no key.
+  private mainUtxos(): Promise<Utxo[]> {
+    return this.options.provider.getUtxos(this.mainAddress);
+  }
+
+  // The same coins with the signer that spends them: the only place the private key is derived, used only to build
+  // a transaction.
   async spendableUtxos(): Promise<WalletSpendableUtxo[]> {
     const wallet = this.options.wallet;
     const address = wallet.receiveAddress(MAIN_INDEX);
-    const utxos: Utxo[] = await this.options.provider.getUtxos(address);
+    const utxos = await this.mainUtxos();
     const signer = new SignatureTemplate(wallet.receivePrivateKey(MAIN_INDEX), SIGHASH, SignatureAlgorithm.SCHNORR);
     return utxos.map(
       (u) =>
@@ -128,7 +136,7 @@ export class SponsorWallet {
 
   // What the wallet holds, for the administration panel.
   async balance(): Promise<{ sats: bigint; pusdUnits: bigint }> {
-    return sumCoins(await this.spendableUtxos());
+    return sumCoins(await this.mainUtxos());
   }
 
   // An Electrum server lists a just-broadcast transaction only a moment later. Until then it still
@@ -145,7 +153,7 @@ export class SponsorWallet {
     const pollMs = this.options.indexPollMs ?? 500;
     const deadline = Date.now() + (this.options.indexTimeoutMs ?? 15_000);
     for (;;) {
-      const listed = new Set((await this.spendableUtxos()).map((u) => `${u.txid}:${u.vout}`));
+      const listed = new Set((await this.mainUtxos()).map((u) => `${u.txid}:${u.vout}`));
       const spentGone = [...spent].every((o) => !listed.has(o));
       const changeShown = change.every((o) => listed.has(o));
       if (spentGone && changeShown) return;
@@ -203,21 +211,29 @@ export class SponsorWallet {
   }
 
   // Publishes a buy offer on the buyer's behalf: Campfire builds the transaction and pays its fee, and the marker goes
-  // to a fresh address of the buyer, who can close the offer without the service. The limits are checked inside the
-  // lock, so two requests cannot both take the last free slot.
-  publishSponsored(params: { buyerIdentity: string; offerJson: string; markerReceiveIndex: number }): Promise<{ offer: OfferView }> {
+  // to a fresh address of the buyer, who can close the offer without the service. Everything that depends only on
+  // the request is checked before the lock, so a refused request never holds it; the allowance is checked again
+  // inside the lock, so two requests cannot both take the last free slot.
+  async publishSponsored(params: { buyerIdentity: string; offerJson: string; markerReceiveIndex: number }): Promise<{ offer: OfferView }> {
     const service = this.options.service;
     if (!Number.isInteger(params.markerReceiveIndex) || params.markerReceiveIndex < 0 || params.markerReceiveIndex > 100_000) {
       throw new Error('markerReceiveIndex must be a small non-negative integer');
     }
+    if (typeof params.offerJson !== 'string') {
+      throw new Error('offerJson must be the offer document as a JSON string');
+    }
+    assertOfferJsonSize(params.offerJson);
+    const document = JSON.parse(params.offerJson) as OfferDocument;
+    validateOfferDocument(document);
+    const buyer = await service.getIdentityRecord(params.buyerIdentity);
+    if (!buyer) {
+      throw new Error('Buyer identity is not registered');
+    }
+    await service.assertSponsorable(document, params.markerReceiveIndex);
+    await service.assertSponsorshipLeft(params.buyerIdentity);
+
     return this.exclusive(async () => {
-      const buyer = await service.getIdentityRecord(params.buyerIdentity);
-      if (!buyer) {
-        throw new Error('Buyer identity is not registered');
-      }
-      const document = JSON.parse(params.offerJson) as OfferDocument;
-      validateOfferDocument(document);
-      await service.assertCanSponsor(params.buyerIdentity, document);
+      await service.assertSponsorshipLeft(params.buyerIdentity);
 
       const utxos = await this.spendableUtxos();
       // A publication costs the marker plus a fee of a few hundred sats; the margin covers the change output.

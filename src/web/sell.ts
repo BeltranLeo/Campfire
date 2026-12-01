@@ -4,7 +4,14 @@
 
 import { binToHex, hexToBin } from '@bitauth/libauth';
 import type { NetworkProvider } from 'cashscript';
-import { buildCloseOfferTransaction, isPositiveDecimalString, validateOfferDocument, type OfferDocument } from '../protocol/offers.js';
+import {
+  buildCloseOfferTransaction,
+  isPositiveDecimalString,
+  MAX_PAYMENT_METHOD_CHARS as MAX_METHOD_LENGTH,
+  MAX_PAYMENT_METHODS as MAX_METHODS,
+  validateOfferDocument,
+  type OfferDocument,
+} from '../protocol/offers.js';
 import { buildCloseNftOfferTransaction } from '../protocol/marker.js';
 import { cashAddressToPkh, derivePayoutPkhFromXpub, pkhToCashAddress, pkhToLockingBytecode, type WalletSpendableUtxo, type WalletTransactionRequest } from '../protocol/keys.js';
 import type { Offer as ListedOffer, OfferDocument as ListedOfferDocument } from './api';
@@ -65,8 +72,6 @@ export const DORMANT_DAYS = 30;
 
 /** Below this the buyer's payout is too close to the network's dust limit once fees are paid. */
 export const MIN_TRADE_SATS = 10_000n;
-const MAX_METHODS = 5;
-const MAX_METHOD_LENGTH = 30;
 const MIN_MARGIN_BPS = -5_000;
 const MAX_MARGIN_BPS = 10_000;
 

@@ -36,8 +36,19 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+// The largest body a request needs: a chat receipt image is about 400 KB of ciphertext, and a standard transaction
+// of 100 KB is 200 KB in hex. Anything longer is refused before it is parsed.
+export const MAX_REQUEST_BODY_BYTES = 1_000_000;
+
 async function readJson<T = Record<string, unknown>>(req: Request): Promise<T> {
+  const declared = Number(req.headers.get('content-length') ?? 0);
+  if (declared > MAX_REQUEST_BODY_BYTES) {
+    throw new HttpError(413, `Request bodies can be at most ${MAX_REQUEST_BODY_BYTES} bytes`);
+  }
   const text = await req.text();
+  if (Buffer.byteLength(text) > MAX_REQUEST_BODY_BYTES) {
+    throw new HttpError(413, `Request bodies can be at most ${MAX_REQUEST_BODY_BYTES} bytes`);
+  }
   if (!text) return {} as T;
   return JSON.parse(text) as T;
 }
@@ -223,7 +234,9 @@ export function createApiHandler(deps: {
         if (method === 'GET') {
           const onlyOpen = url.searchParams.get('onlyOpen') === 'true';
           const offers = await service.listOffers({ onlyOpen });
-          return jsonResponse({ offers });
+          // The listing leaves out each offer's exact JSON: `document` already holds it parsed, and the exact bytes
+          // are at GET /api/offers/doc/:contentHash for whoever checks the hash.
+          return jsonResponse({ offers: offers.map(({ offerJson: _exact, ...offer }) => offer) });
         }
         if (method === 'POST') {
           const body = await readJson<{

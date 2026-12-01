@@ -36,6 +36,7 @@ import {
   OracleService,
   StaticPriceFeed,
   createApiHandler,
+  MAX_REQUEST_BODY_BYTES,
   SponsorWallet,
   deriveSponsorWallet,
   type SponsorshipLimits,
@@ -75,7 +76,13 @@ const seller = makeWallet('buyoffer-seller');
 const sponsorWallet = deriveSponsorWallet(sha256.hash(utf8ToBin('buyoffer-sponsor-seed')));
 const ADMIN_TOKEN = 'buyoffer-admin';
 
-async function setup(options?: { limits?: Partial<SponsorshipLimits>; sponsorSats?: bigint; withSponsor?: boolean }) {
+async function setup(options?: {
+  limits?: Partial<SponsorshipLimits>;
+  sponsorSats?: bigint;
+  withSponsor?: boolean;
+  withLock?: <T>(name: string, fn: () => Promise<T>) => Promise<T>;
+  offerCategory?: string;
+}) {
   let now = 1_794_900_000;
   const nowSeconds = () => now;
   const provider = new MockNetworkProvider();
@@ -94,9 +101,10 @@ async function setup(options?: { limits?: Partial<SponsorshipLimits>; sponsorSat
     nowSeconds,
     fundingLookupDelayMs: 0,
     sponsorshipLimits: options?.limits,
+    offerCategory: options?.offerCategory,
   });
   const sponsor =
-    options?.withSponsor === false ? undefined : new SponsorWallet({ service, provider, wallet: sponsorWallet, indexPollMs: 0 });
+    options?.withSponsor === false ? undefined : new SponsorWallet({ service, provider, wallet: sponsorWallet, indexPollMs: 0, withLock: options?.withLock });
   provider.addUtxo(sponsorWallet.receiveAddress(0), randomUtxo({ satoshis: options?.sponsorSats ?? 500_000n }));
   const api = createApiHandler({ service, oracle, sponsor, adminToken: ADMIN_TOKEN });
 
@@ -142,7 +150,7 @@ async function setup(options?: { limits?: Partial<SponsorshipLimits>; sponsorSat
       markerReceiveIndex,
     });
 
-  return { provider, service, storage, req, register, buyOffer, publish, advance: (s: number) => (now += s), now: () => now };
+  return { provider, service, sponsor, storage, req, register, buyOffer, publish, advance: (s: number) => (now += s), now: () => now };
 }
 
 type Ctx = Awaited<ReturnType<typeof setup>>;
@@ -495,6 +503,85 @@ describe('Limits on offers the service pays for', () => {
     const b = await off.register(buyer);
     expect((await off.publish(b, off.buyOffer())).status).toBe(404);
     expect((await off.req('GET', '/api/offers/sponsored')).data).toEqual({ enabled: false });
+  });
+});
+
+describe('Offers the service pays for, checked before the wallet is touched', () => {
+  it('refuses oversized, padded or malformed offers without taking the wallet lock', async () => {
+    let locks = 0;
+    const ctx = await setup({
+      withLock: (_name, fn) => {
+        locks += 1;
+        return fn();
+      },
+    });
+    const a = await ctx.register(buyer);
+    const refused = [
+      ctx.buyOffer({ terms: 'x'.repeat(5_000) }),
+      ctx.buyOffer({ terms: 'x'.repeat(501) }),
+      { ...ctx.buyOffer(), padding: 'x' } as OfferDocument,
+      ctx.buyOffer({ price: { type: 'floating', pair: 'BCH/ARS', marginBps: 50, padding: 'x' } as never }),
+      ctx.buyOffer({ paymentMethods: ['a', 'b', 'c', 'd', 'e', 'f'] }),
+      ctx.buyOffer({ paymentMethods: ['x'.repeat(31)] }),
+      ctx.buyOffer({ paymentMethods: [' Simulated '] }),
+      ctx.buyOffer({ arbiter: seller.defiPkHex(9) }),
+    ];
+    for (const doc of refused) {
+      expect((await ctx.publish(a, doc)).status).toBe(400);
+    }
+    expect(locks).toBe(0);
+    expect((await ctx.publish(a, ctx.buyOffer({ terms: 'Bank transfer only.' }))).status).toBe(201);
+    expect(locks).toBe(1);
+  });
+
+  it('refuses an NFT marker that would not go to the buyer identity address, without taking the lock', async () => {
+    let locks = 0;
+    const ctx = await setup({
+      offerCategory: 'ab'.repeat(32),
+      withLock: (_name, fn) => {
+        locks += 1;
+        return fn();
+      },
+    });
+    const a = await ctx.register(buyer);
+    const res = await ctx.publish(a, ctx.buyOffer(), 1);
+    expect(res.status).toBe(400);
+    expect(res.data.error).toMatch(/identity address/);
+    expect(locks).toBe(0);
+  });
+
+  it('lists offers without their exact JSON, which stays one request away', async () => {
+    const ctx = await setup();
+    const a = await ctx.register(buyer);
+    const published = (await ctx.publish(a, ctx.buyOffer())).data.offer;
+    const listed = (await ctx.req('GET', '/api/offers')).data.offers;
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).not.toHaveProperty('offerJson');
+    expect(listed[0].document.side).toBe('buy');
+    const api = await ctx.req('GET', `/api/offers/doc/${published.contentHash}`);
+    expect(api.status).toBe(200);
+  });
+
+  it('refuses a request body over the size limit before reading it as JSON', async () => {
+    const ctx = await setup();
+    const res = await ctx.req('POST', '/api/identities/challenge', { defiXpub: 'x'.repeat(MAX_REQUEST_BODY_BYTES) });
+    expect(res.status).toBe(413);
+  });
+
+  it('reads its balance without deriving its private key', async () => {
+    const ctx = await setup();
+    const original = sponsorWallet.receivePrivateKey;
+    let derived = 0;
+    sponsorWallet.receivePrivateKey = (i) => {
+      derived += 1;
+      return original(i);
+    };
+    try {
+      expect((await ctx.sponsor!.balance()).sats).toBe(500_000n);
+      expect(derived).toBe(0);
+    } finally {
+      sponsorWallet.receivePrivateKey = original;
+    }
   });
 });
 
