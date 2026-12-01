@@ -83,3 +83,50 @@
 
 /* ---------- Aye's line icons (Icon.tsx): a 2 px round stroke, no fill ---------- */
 .cf-icon[data-line] { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- One column for the whole site: the landing page's 1160 px with 24 px margins ---------- */
+/* The header, the footer and the wide pages share it, so nothing moves when someone leaves the landing page. */
+:root { --layout-site-max-width: 1112px; }
+.s-main[data-site], .s-walleterror { max-width: calc(var(--layout-site-max-width) + 2 * var(--space-6)); }
+
+/* ---------- Header: the landing page's geometry, logo on the left and the links on the right ---------- */
+.cf-header .cf-btn { padding: 0 16px; font-size: 14px; }
+@media (min-width: 720px) {
+  .s-headerbar { gap: var(--space-6); }
+  .s-headerbar > .cf-nav { margin-left: auto; }
+  .s-headerbar > .cf-grow { display: none; }
+}
+@media (min-width: 1100px) { .cf-logo > img[data-wordmark] { height: 44px; } }
+/* With a wallet the nav has six links, more than a tablet's row holds: it scrolls sideways and fades at the edge,
+   as on a phone, instead of pushing the wallet button off the screen. */
+@media (min-width: 720px) and (max-width: 1023px) {
+  .s-headerbar > .cf-nav[data-app] { min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-mask: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+  .s-headerbar > .cf-nav[data-app]::-webkit-scrollbar { display: none; }
+}
+
+/* ---------- Footer: the landing page's columns, with the display settings in its bottom row ---------- */
+.s-footer { display: grid; grid-template-columns: 1.2fr repeat(3, 1fr); gap: var(--space-6); align-items: start; }
+.s-footbrand > img { display: block; height: 34px; width: auto; margin-bottom: var(--space-3); }
+.s-footbrand > p { margin: 0; max-width: 34ch; }
+.s-footcol > h2 { margin: 0 0 var(--space-3); font: 600 12px/16px var(--font-text); letter-spacing: 0.06em; text-transform: uppercase; color: var(--luz-perla); }
+.s-footcol > ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.s-footbottom { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-6); padding-top: var(--space-4); border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 13px; }
+@media (max-width: 900px) {
+  .s-footer { grid-template-columns: 1fr 1fr; }
+  .s-footbrand { grid-column: 1 / -1; }
+}
+@media (max-width: 719px) { .cf-footer { padding: var(--space-8) var(--space-4) var(--space-6); } }
+
+/* ---------- Page titles: one size on every page, on the landing page's scale ---------- */
+/* By the viewport, not the column: a narrow reading page (About) kept a phone-sized title on a computer. */
+main h1.cf-display, main h1.cf-title { font-size: clamp(30px, 14px + 2.2vw, 44px); line-height: 1.08; font-weight: 700; letter-spacing: -0.02em; }
+
+/* ---------- Questions: the landing page's FAQ, a "+" that turns into a "×" ---------- */
+.s-faq summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); }
+.s-faq summary::-webkit-details-marker { display: none; }
+.s-faq summary::after { content: "+"; flex: none; font: 500 22px/1 var(--font-data); color: var(--brasa-700); transition: transform 240ms cubic-bezier(0.22, 0.8, 0.24, 1); }
+.s-faq details[open] > summary::after { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { .s-faq summary::after { transition: none; } }
+
+/* The three ways onward at the end of a reading page sit in one row on a computer, not stacked like a phone's. */
+@media (min-width: 720px) { .s-main[data-site] .s-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

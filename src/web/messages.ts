@@ -62,6 +62,13 @@ const en = {
     transparency: 'Transparency',
   },
   footer: {
+    // The columns of the landing page's footer, with the same words (landing.html).
+    tagline: 'Peer-to-peer Bitcoin Cash, held by a contract anyone can check.',
+    product: 'Product',
+    learn: 'Learn',
+    verify: 'Verify',
+    myTrades: 'My trades',
+    source: 'Source code',
     spec: 'Protocol spec',
     roadmap: 'Roadmap',
     mainnet: 'Mainnet. Real funds.',
@@ -267,6 +274,12 @@ const es: Messages = {
     transparency: 'Transparencia',
   },
   footer: {
+    tagline: 'Bitcoin Cash entre personas, custodiado por un contrato que cualquiera puede comprobar.',
+    product: 'Producto',
+    learn: 'Aprende',
+    verify: 'Comprueba',
+    myTrades: 'Mis operaciones',
+    source: 'Código fuente',
     spec: 'Especificación del protocolo',
     roadmap: 'Hoja de ruta',
     mainnet: 'Mainnet. Fondos reales.',

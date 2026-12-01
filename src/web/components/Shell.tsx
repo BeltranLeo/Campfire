@@ -72,24 +72,50 @@ export function Shell() {
   );
 }
 
+// The landing page's footer (landing.html): the logo and one sentence, then three columns of links. Its bottom row
+// holds the display settings instead of the landing page's language links.
 function Footer() {
-  const t = useMessages().footer;
+  const m = useMessages();
+  const t = m.footer;
   return (
     <footer className="cf-footer">
       <div className="s-footer">
-        <div className="cf-row" style={{ gap: 'var(--space-4)' }}>
-          <a href={REPO_URL}>GitHub</a>
-          <a href={PROTOCOL_SPEC_URL}>{t.spec}</a>
-          <Link to="/roadmap">{t.roadmap}</Link>
-          <span>{t.mainnet}</span>
+        <div className="s-footbrand">
+          <img src={logoDark} alt="Campfire" />
+          <p>{t.tagline}</p>
+        </div>
+        <div className="s-footcol">
+          <h2>{t.product}</h2>
+          <ul>
+            <li><Link to="/offers">{m.nav.offers}</Link></li>
+            <li><Link to="/trades">{t.myTrades}</Link></li>
+          </ul>
+        </div>
+        <div className="s-footcol">
+          <h2>{t.learn}</h2>
+          <ul>
+            <li><Link to="/about">{m.nav.about}</Link></li>
+            <li><Link to="/roadmap">{t.roadmap}</Link></li>
+            <li><a href={PROTOCOL_SPEC_URL}>{t.spec}</a></li>
+          </ul>
+        </div>
+        <div className="s-footcol">
+          <h2>{t.verify}</h2>
+          <ul>
+            <li><Link to="/transparency">{m.nav.transparency}</Link></li>
+            <li><a href={REPO_URL}>{t.source}</a></li>
+          </ul>
         </div>
         {/* Display settings stay in view in one compact row, so nothing opens and the footer never shifts. The
             technical-details switch is here too, so a visitor without a wallet sees it right away and
             can open every technical detail at once. */}
-        <div className="s-footsettings">
-          <LangSwitch />
-          <AlertsSwitch />
-          <AdvancedSwitch compact />
+        <div className="s-footbottom">
+          <span>{t.mainnet}</span>
+          <div className="s-footsettings">
+            <LangSwitch />
+            <AlertsSwitch />
+            <AdvancedSwitch compact />
+          </div>
         </div>
       </div>
       {/* Safari on iPhone and iPad sends push notifications only to a site on the Home Screen (push.ts). */}
