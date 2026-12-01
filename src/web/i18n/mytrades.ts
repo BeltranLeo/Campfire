@@ -23,6 +23,8 @@ const en = {
   noHistoryBody: 'Completed, cancelled and returned trades are listed here.',
   // mytrades.ts
   requestExpired: 'The request expired',
+  confirmNewPrice: 'Confirm the new price',
+  waitingNewPrice: 'Waiting for them to confirm the new price',
   lockEnded: 'The time to lock ended',
   waitingBuyerAccept: 'Waiting for the buyer to accept',
   acceptOrDecline: 'Accept or decline the request',
@@ -69,6 +71,8 @@ const es: typeof en = {
   noHistory: 'Todavía no hay operaciones terminadas',
   noHistoryBody: 'Aquí aparecen las operaciones completadas, canceladas y devueltas.',
   requestExpired: 'La solicitud venció',
+  confirmNewPrice: 'Confirmar el precio nuevo',
+  waitingNewPrice: 'Esperando que confirme el precio nuevo',
   lockEnded: 'Terminó el plazo para bloquear',
   waitingBuyerAccept: 'Esperando que el comprador acepte',
   acceptOrDecline: 'Acepta o rechaza la solicitud',

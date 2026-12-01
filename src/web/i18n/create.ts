@@ -103,9 +103,9 @@ const en = {
   published: 'Your offer is published',
   realOffer: 'Real offer on mainnet',
   publishedBuy:
-    'Sellers can answer it now. When one does, you have 10 minutes to accept their request, and you pay only after the seller locks the coins for you. Open My trades to see requests.',
+    'Sellers can answer it now. When one does, you have an hour to accept their request, and you pay only after the seller locks the coins for you. Open My trades to see requests.',
   publishedSell:
-    'Buyers can take it now. When someone does, you will have 10 minutes to accept before the signed quote expires, and nothing is locked until you do. Open My trades to see requests.',
+    'Buyers can take it now. When someone does, you will have an hour to accept, and nothing is locked until you do. Open My trades to see requests.',
   offer: 'Offer',
   feePaid: ' Publishing fee paid by Campfire',
   goToTrades: 'Go to My trades',
@@ -231,9 +231,9 @@ const es: typeof en = {
   published: 'Tu oferta está publicada',
   realOffer: 'Oferta real en mainnet',
   publishedBuy:
-    'Los vendedores ya pueden responderla. Cuando uno lo haga, tendrás 10 minutos para aceptar su solicitud, y pagas recién cuando el vendedor bloquee las monedas para ti. Abre Mis operaciones para ver las solicitudes.',
+    'Los vendedores ya pueden responderla. Cuando uno lo haga, tendrás una hora para aceptar su solicitud, y pagas recién cuando el vendedor bloquee las monedas para ti. Abre Mis operaciones para ver las solicitudes.',
   publishedSell:
-    'Los compradores ya pueden tomarla. Cuando alguien lo haga, tendrás 10 minutos para aceptar antes de que venza la cotización firmada, y no se bloquea nada hasta que aceptes. Abre Mis operaciones para ver las solicitudes.',
+    'Los compradores ya pueden tomarla. Cuando alguien lo haga, tendrás una hora para aceptar, y no se bloquea nada hasta que aceptes. Abre Mis operaciones para ver las solicitudes.',
   offer: 'Oferta',
   feePaid: ' Campfire pagó la comisión de publicación',
   goToTrades: 'Ir a Mis operaciones',

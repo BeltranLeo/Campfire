@@ -31,6 +31,25 @@ export const isFinal = (trade: Pick<Trade, 'status'>) => isFinalState(trade.stat
 
 /** "Buy 15,000 sats for 0.07 USD", "Bought …" once the buyer has the coins; "Sell …" / "Sold …" for the seller; no verb for visitors. */
 /** What the seller locks, in the words of every screen: "the BCH", or "the coins" for a token. */
+/**
+ * When an open request lapses and how long its window was, for a countdown: an hour, or the 10-minute quote of a
+ * request made before the hour. Null for a fixed-price request made before the hour, which had no window.
+ */
+export function requestWindow(trade: Pick<Trade, 'requestExpiresAt' | 'quoteExpiresAt'>): { deadline: number; windowSec: number } | null {
+  if (trade.requestExpiresAt !== undefined) return { deadline: trade.requestExpiresAt, windowSec: 3600 };
+  if (trade.quoteExpiresAt !== undefined) return { deadline: trade.quoteExpiresAt, windowSec: 600 };
+  return null;
+}
+
+/** The request's window ended; the service drops it the next time it is read. `now` is Unix seconds. */
+export function requestEnded(trade: Pick<Trade, 'status' | 'requestExpiresAt' | 'quoteExpiresAt'>, now: number): boolean {
+  const window = requestWindow(trade);
+  return trade.status === 'Requested' && window !== null && now >= window.deadline;
+}
+
+/** The one who took the offer: the buyer on a sell offer, the seller on a buy offer. */
+export const takerRole = (trade: Pick<Trade, 'side'>): 'buyer' | 'seller' => (trade.side === 'buy' ? 'seller' : 'buyer');
+
 export function lockedCoins(asset: string): string {
   return text().trade.lockedCoins(asset === 'BCH');
 }

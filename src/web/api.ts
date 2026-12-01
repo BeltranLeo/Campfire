@@ -230,7 +230,12 @@ export interface Trade extends TradeSummary {
   fiatAmount: string;
   quote?: PriceQuote;
   marginBps?: number;
+  /** Requests made before the one-hour window: they lapsed with the 10-minute quote. */
   quoteExpiresAt?: number;
+  /** When the request lapses if it is not accepted (one hour, protocol section 2.2). */
+  requestExpiresAt?: number;
+  /** The price moved more than 2% against the taker before acceptance: the taker confirms it first. */
+  repricedAt?: number;
   /** The buyer's keys: on a buy offer they arrive only when the buyer accepts. */
   buyerPk?: string;
   buyerPayoutPkh?: string;

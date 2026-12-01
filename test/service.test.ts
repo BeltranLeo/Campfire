@@ -165,6 +165,7 @@ function setupTestContext(initialNow = 1_794_900_000, extra: { offerCategory?: s
   return {
     provider,
     storage,
+    feed,
     oracle,
     service,
     api,
@@ -1059,8 +1060,8 @@ describe('Identity registration', () => {
   });
 });
 
-// Publishes a floating BCH offer, takes 0.01 BCH of it and accepts, so the terms carry the fees.
-async function acceptedFloatingTrade(ctx: ReturnType<typeof setupTestContext>) {
+// Publishes a floating BCH offer and takes 0.01 BCH of it; `accept()` sends the seller's acceptance.
+async function requestedFloatingTrade(ctx: ReturnType<typeof setupTestContext>) {
   const sellerId = (await registerSignedIn(ctx.jsonReq, seller)).data.identity;
   const buyerId = (await registerSignedIn(ctx.jsonReq, buyer)).data.identity;
   const cfg = await ctx.jsonReq('GET', '/api/config');
@@ -1106,21 +1107,95 @@ async function acceptedFloatingTrade(ctx: ReturnType<typeof setupTestContext>) {
     buyerSessionPk: buyerSession.publicKey,
   });
   const sellerSession = generateSessionKeyPair();
-  const accept = await ctx.jsonReq<{ trade: StoredTrade }>('POST', `/api/trades/${take.data.trade.id}/accept`, {
-    sellerIdentity: sellerId,
-    sellerPk: seller.defiPkHex(0),
-    sellerDefiIndex: 0,
-    sellerPayoutPkh: seller.receivePkhHex(0),
-    sellerReceiveIndex: 0,
-    sellerSessionPk: sellerSession.publicKey,
-    encryptedPaymentDetails: await encryptPaymentDetails(sellerSession.privateKey, buyerSession.publicKey, 'alias: campfire'),
-  });
+  const accept = async () =>
+    ctx.jsonReq<{ trade: StoredTrade; error?: string }>('POST', `/api/trades/${take.data.trade.id}/accept`, {
+      sellerIdentity: sellerId,
+      sellerPk: seller.defiPkHex(0),
+      sellerDefiIndex: 0,
+      sellerPayoutPkh: seller.receivePkhHex(0),
+      sellerReceiveIndex: 0,
+      sellerSessionPk: sellerSession.publicKey,
+      encryptedPaymentDetails: await encryptPaymentDetails(sellerSession.privateKey, buyerSession.publicKey, 'alias: campfire'),
+    });
+  return { take: take.data.trade, accept, cfg: cfg.data, sellerId, buyerId, sign };
+}
+
+// Publishes a floating BCH offer, takes 0.01 BCH of it and accepts, so the terms carry the fees.
+async function acceptedFloatingTrade(ctx: ReturnType<typeof setupTestContext>) {
+  const { take, accept: sendAccept, cfg, sellerId, buyerId, sign } = await requestedFloatingTrade(ctx);
+  const accept = await sendAccept();
   expect(accept.status).toBe(200);
   const trade = accept.data.trade;
   const contract = createEscrowContract(trade.terms!, trade.tradeId!, ctx.provider);
   const coins = sign(await ctx.provider.getUtxos(seller.receiveAddr(0)));
-  return { take: take.data.trade, trade, contract, coins, cfg: cfg.data, sellerId, buyerId };
+  return { take, trade, contract, coins, cfg, sellerId, buyerId };
 }
+
+describe('Request window and price at acceptance (protocol section 2.2)', () => {
+  it('gives the seller an hour to accept, then drops the request', async () => {
+    const ctx = setupTestContext();
+    const { take, accept } = await requestedFloatingTrade(ctx);
+    expect(take.requestExpiresAt).toBe(ctx.getNow() + 3600);
+    expect(take.quoteExpiresAt).toBeUndefined();
+    ctx.advanceTime(3601);
+    const late = await accept();
+    expect(late.status).toBe(400);
+    expect(late.data.error).toMatch(/state "Dropped"/);
+  });
+
+  it('quotes the price again on acceptance, within 2% of the request without asking the buyer', async () => {
+    const ctx = setupTestContext();
+    const { take, accept } = await requestedFloatingTrade(ctx);
+    expect(take.fiatAmount).toBe('5000.00');
+    ctx.advanceTime(3000);
+    ctx.feed.setRate('BCH/ARS', '509000.00'); // +1.8%
+    const accepted = await accept();
+    expect(accepted.status).toBe(200);
+    expect(accepted.data.trade.status).toBe('Accepted');
+    expect(accepted.data.trade.fiatAmount).toBe('5090.00');
+    expect(accepted.data.trade.terms!.quote!.price).toBe('509000.00');
+  });
+
+  it('accepts a price that fell, in the buyer\'s favour, without asking the buyer', async () => {
+    const ctx = setupTestContext();
+    const { accept } = await requestedFloatingTrade(ctx);
+    ctx.feed.setRate('BCH/ARS', '450000.00'); // -10%
+    const accepted = await accept();
+    expect(accepted.data.trade.status).toBe('Accepted');
+    expect(accepted.data.trade.fiatAmount).toBe('4500.00');
+  });
+
+  it('asks the buyer to confirm a price that rose more than 2%, and only then lets the seller accept', async () => {
+    const ctx = setupTestContext();
+    const { take, accept, sellerId, buyerId } = await requestedFloatingTrade(ctx);
+    ctx.advanceTime(1800);
+    ctx.feed.setRate('BCH/ARS', '520000.00'); // +4%
+    const repriced = await accept();
+    expect(repriced.status).toBe(200);
+    expect(repriced.data.trade.status).toBe('Requested');
+    expect(repriced.data.trade.repricedAt).toBe(ctx.getNow());
+    expect(repriced.data.trade.fiatAmount).toBe('5200.00');
+    // A fresh hour for the buyer to answer.
+    expect(repriced.data.trade.requestExpiresAt).toBe(ctx.getNow() + 3600);
+    expect(repriced.data.trade.sellerPk).toBeUndefined();
+
+    const again = await accept();
+    expect(again.status).toBe(400);
+    expect(again.data.error).toMatch(/confirm the new price/);
+    const bySeller = await ctx.jsonReq('POST', `/api/trades/${take.id}/confirm-price`, { identity: sellerId });
+    expect(bySeller.status).toBe(400);
+
+    const confirmed = await ctx.jsonReq<{ trade: StoredTrade }>('POST', `/api/trades/${take.id}/confirm-price`, { identity: buyerId });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.data.trade.repricedAt).toBeUndefined();
+
+    // The confirmed price is the new reference: a further 1% is accepted without asking again.
+    ctx.feed.setRate('BCH/ARS', '525200.00');
+    const accepted = await accept();
+    expect(accepted.data.trade.status).toBe('Accepted');
+    expect(accepted.data.trade.fiatAmount).toBe('5252.00');
+  });
+});
 
 describe('Who reads a trade (protocol section 6)', () => {
   it('shows the whole record to the parties and the admin, and the public view to everyone else', async () => {

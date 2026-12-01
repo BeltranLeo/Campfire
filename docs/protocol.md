@@ -119,7 +119,7 @@ The service limits what it pays for. A fresh wallet is a new identity (section 1
 stateDiagram-v2
     [*] --> Requested: taker requests the offer
     Requested --> Accepted: publisher accepts
-    Requested --> Dropped: publisher declines, taker withdraws or quote expires
+    Requested --> Dropped: publisher declines, taker withdraws or request window ends
     Accepted --> Funded: seller funds escrow
     Accepted --> Dropped: funding window ends
     Funded --> Paid: buyer marks fiat as sent
@@ -146,8 +146,8 @@ stateDiagram-v2
 
 | Transition | Triggered by | Operation | Deadline |
 | --- | --- | --- | --- |
-| → Requested | Taker: the buyer on a sell offer, the seller on a buy offer | Off-chain: the taker sends amount, signing key, payout address and session key. For floating offers the oracle issues a signed quote. | Offer must be Published |
-| Requested → Accepted | Publisher: the seller on a sell offer, the buyer on a buy offer | Off-chain: the publisher adds signing key, payout address and session key (and, on a sell offer, the encrypted payment details). The trade terms are now complete and `tradeId` is fixed (section 3.3). | Quote validity: 10 min |
+| → Requested | Taker: the buyer on a sell offer, the seller on a buy offer | Off-chain: the taker sends amount, signing key, payout address and session key. For floating offers the oracle issues a signed quote, the reference price. | Offer must be Published |
+| Requested → Accepted | Publisher: the seller on a sell offer, the buyer on a buy offer | Off-chain: the publisher adds signing key, payout address and session key (and, on a sell offer, the encrypted payment details). For floating offers the oracle quotes the price again (see below). The trade terms are now complete and `tradeId` is fixed (section 3.3). | Request window: 60 min |
 | Accepted → Funded | Seller | **On-chain:** wallet pays the escrow address. On a buy offer the encrypted payment details go with the deposit (section 6). | Funding window: 30 min |
 | Funded → Paid | Buyer | Off-chain: buyer marks the fiat payment as sent. | Payment window from the offer (default 60 min) |
 | Paid → Released | Seller | **On-chain:** `release`, signed by the seller, pays the buyer. | Before `refundTime` |
@@ -172,7 +172,7 @@ The states, the escrow contract, the `tradeId` and the windows are the same. Onl
 
 The request on a buy offer already carries the seller's keys, so a `Requested` trade has its `sellerIdentity` and its `buyerIdentity` (the publisher) from the start, and each finds it under their own identity. The trade record keeps the `side` of the offer it came from; records without one are sell trades. The publisher can decline a request (`POST /api/trades/:id/decline`); the taker cannot accept or decline it, but can withdraw it while it waits (`POST /api/trades/:id/withdraw`, no signature: nothing is on-chain yet), which records `withdrawnAt`.
 
-The buyer has to accept within the 10 minutes of the quote, or the request lapses and the seller must take the offer again. This is an accepted risk for now: a notification, or a longer window, would remove it.
+**Request window and price at acceptance.** The publisher has one hour from the request (`requestExpiresAt`) to accept, or the request lapses. On a floating offer the price is quoted again when the publisher accepts, and the terms carry that quote. If the new price moved against the taker by more than 2% from the reference (up for a buyer who takes a sell offer, down for a seller who takes a buy offer), nothing is accepted: the trade stays `Requested` with the new quote and `repricedAt`, and gets a fresh hour. The taker confirms the new price (`POST /api/trades/:id/confirm-price`), which makes it the reference and starts another hour for the publisher, or withdraws the request. A move in the taker's favour needs no confirmation. Requests made before the hour existed lapse with their 10-minute quote (`quoteExpiresAt`).
 
 States before Funded exist only in the service database. From Funded onward, the escrow UTXO is the source of truth and the service state is a convenience.
 

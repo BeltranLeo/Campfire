@@ -71,7 +71,13 @@ export interface StoredTrade {
   fiatAmount: string;
   quote?: PriceQuote;
   marginBps?: number;
+  // Requests made before the one-hour window ended with the quote instead (10 minutes, floating price only).
   quoteExpiresAt?: number;
+  // When the request lapses if the publisher has not accepted it: one hour, for fixed and floating prices alike.
+  requestExpiresAt?: number;
+  // Set when the price moved against the taker by more than the cap between the request and the acceptance: the
+  // taker confirms the new price before the publisher can accept. Cleared on confirmation.
+  repricedAt?: number;
   // Keys of the party that did not take the offer arrive when it accepts: the seller's on a sell offer (already
   // present on a buy offer's trade) and the buyer's on a buy offer.
   buyerPk?: string;

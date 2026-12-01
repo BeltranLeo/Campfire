@@ -37,8 +37,8 @@ const en = {
   rangeEnds: (low: string, high: string) => `${low} and ${high}`,
   expired: 'This quote expired',
   expiredBody: 'The price was not refreshed for over 10 minutes. Get a new quote to continue.',
-  priceHeldTake: 'Final price signed when you take it, then held 10 minutes for the seller to accept.',
-  priceHeldRequest: 'Final price signed when you send the request, then held 10 minutes for the buyer to accept.',
+  priceHeldTake: 'Price signed when you take it. The seller has an hour to accept, at the price of that moment; if it rose more than 2%, you confirm it first.',
+  priceHeldRequest: 'Price signed when you send the request. The buyer has an hour to accept, at the price of that moment; if it fell more than 2%, you confirm it first.',
   prepError: 'We could not prepare your wallet for this trade',
   notTaken: 'The offer was not taken',
   connectToTake: 'Connect wallet to take this offer',
@@ -75,9 +75,9 @@ const en = {
   offerToSell: (amount: string | null) => (amount ? `Offer to sell ${amount}` : 'Offer to sell'),
   plus: (amount: string, bch: string) => `${amount} plus ${bch}`,
   nextTitle: 'What happens next.',
-  // Taking a sell offer: the seller's deadlines are the protocol's (QUOTE_VALIDITY_SEC, FUNDING_WINDOW_SEC).
+  // Taking a sell offer: the seller's deadlines are the protocol's (REQUEST_WINDOW_SEC, FUNDING_WINDOW_SEC).
   nextTake: (coins: string) =>
-    `The seller has 10 minutes to accept, then 30 to lock the ${coins} in the contract. You pay only once the coins are locked for you. If the seller does not lock in time, the request lapses and you lose nothing.`,
+    `The seller has an hour to accept, then 30 minutes to lock the ${coins} in the contract. You pay only once the coins are locked for you. If the seller does not lock in time, the request lapses and you lose nothing.`,
   next: (lock: string | null) =>
     `The buyer accepts. Then you lock ${lock ?? 'the coins'} in the contract and share how to pay you. The buyer pays, and you release the coins.`,
   // Summary, price and details
@@ -128,8 +128,8 @@ const es: typeof en = {
   rangeEnds: (low, high) => `${low} y ${high}`,
   expired: 'Esta cotización venció',
   expiredBody: 'El precio no se actualizó en más de 10 minutos. Pide una cotización nueva para seguir.',
-  priceHeldTake: 'El precio final se firma cuando la tomas y queda fijo 10 minutos para que el vendedor acepte.',
-  priceHeldRequest: 'El precio final se firma cuando envías la solicitud y queda fijo 10 minutos para que el comprador acepte.',
+  priceHeldTake: 'El precio se firma cuando la tomas. El vendedor tiene una hora para aceptar, al precio de ese momento; si subió más de un 2 %, primero lo confirmas tú.',
+  priceHeldRequest: 'El precio se firma cuando envías la solicitud. El comprador tiene una hora para aceptar, al precio de ese momento; si bajó más de un 2 %, primero lo confirmas tú.',
   prepError: 'No pudimos preparar tu billetera para esta operación',
   notTaken: 'No se tomó la oferta',
   connectToTake: 'Conecta tu billetera para tomar esta oferta',
@@ -166,7 +166,7 @@ const es: typeof en = {
   plus: (amount, bch) => `${amount} más ${bch}`,
   nextTitle: 'Qué pasa después.',
   nextTake: (coins) =>
-    `El vendedor tiene 10 minutos para aceptar y luego 30 para bloquear los ${coins} en el contrato. Pagas recién cuando están bloqueados para ti. Si no los bloquea a tiempo, la solicitud vence y no pierdes nada.`,
+    `El vendedor tiene una hora para aceptar y luego 30 minutos para bloquear los ${coins} en el contrato. Pagas recién cuando están bloqueados para ti. Si no los bloquea a tiempo, la solicitud vence y no pierdes nada.`,
   next: (lock) =>
     `El comprador acepta. Luego bloqueas ${lock ?? 'las monedas'} en el contrato y compartes cómo pagarte. El comprador paga, y tú liberas las monedas.`,
   terms: 'Condiciones:',

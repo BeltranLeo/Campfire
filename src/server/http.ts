@@ -361,7 +361,7 @@ export function createApiHandler(deps: {
 
       // POST /api/trades/:id/:action
       const actionMatch = path.match(
-        /^\/api\/trades\/([0-9a-f]+)\/(accept|decline|withdraw|funding|paid|dispute|verdict|settle|chat)$/i,
+        /^\/api\/trades\/([0-9a-f]+)\/(accept|decline|withdraw|confirm-price|funding|paid|dispute|verdict|settle|chat)$/i,
       );
       if (actionMatch) {
         const id = actionMatch[1];
@@ -449,6 +449,14 @@ export function createApiHandler(deps: {
             const identity = body.identity ?? '';
             requireSession(identity);
             const trade = await service.withdrawRequest({ tradeRecordId: id, identity });
+            return jsonResponse({ trade: tradeView(req, trade) });
+          }
+          if (action === 'confirm-price') {
+            // The one who took the offer agrees to a price that moved against them while the request waited.
+            const body = await readJson<{ identity?: string }>(req);
+            const identity = body.identity ?? '';
+            requireSession(identity);
+            const trade = await service.confirmPrice({ tradeRecordId: id, identity });
             return jsonResponse({ trade: tradeView(req, trade) });
           }
           if (action === 'funding') {

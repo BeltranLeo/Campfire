@@ -38,6 +38,7 @@ import { otherParty } from '../mytrades';
 import { usePoll } from '../hooks/usePoll';
 import { useTradeAction } from '../hooks/useTradeAction';
 import { SellerAction, SellerResult } from './SellerTrade';
+import { ConfirmNewPrice, WaitingNewPrice } from '../components/NewPrice';
 import { useFindingAddressNote } from '../hooks/useBusyStep';
 import { prepareIndices } from '../indices';
 import { browserStore, buildBuyerAcceptBody, commitSession, generateSessionKeyPair, loadPendingSession, readSessionKey, savePendingSession } from '../take';
@@ -52,6 +53,7 @@ import {
   lockedCoins,
   newerTrade,
   readPaymentDetails,
+  requestWindow,
   roleOf,
   timeline,
   tradeTitle,
@@ -430,8 +432,15 @@ function BuyerAction(props: {
     );
 
   switch (trade.status) {
-    case 'Requested':
-      if (trade.side === 'buy') return <BuyRequest trade={trade} amount={props.amount} fiat={props.fiat} onUpdate={props.onUpdate} />;
+    case 'Requested': {
+      if (trade.side === 'buy') {
+        if (trade.repricedAt !== undefined) return <WaitingNewPrice trade={trade} role="buyer" />;
+        return <BuyRequest trade={trade} amount={props.amount} fiat={props.fiat} onUpdate={props.onUpdate} />;
+      }
+      if (trade.repricedAt !== undefined) {
+        return <ConfirmNewPrice trade={trade} fiat={props.fiat} role="buyer" onUpdate={props.onUpdate} />;
+      }
+      const window = requestWindow(trade);
       return (
         <ActionCard
           turn="other"
@@ -439,15 +448,15 @@ function BuyerAction(props: {
           title={t.waitingAccept}
           reassurance={t.nothingCharged}
           deadline={
-            trade.quoteExpiresAt && (
+            window && (
               <>
-                <Countdown deadline={trade.quoteExpiresAt} windowSec={600} />
+                <Countdown deadline={window.deadline} windowSec={window.windowSec} />
                 <span className="cf-small cf-muted">{t.leftOnQuote}</span>
               </>
             )
           }
         >
-          <p className="cf-muted">{t.priceLocked}</p>
+          <p className="cf-muted">{t.priceLocked(trade.quote !== undefined)}</p>
           {failure}
           <div className="s-actions">
             <Button to="/offers">{t.backToOffers}</Button>
@@ -457,6 +466,7 @@ function BuyerAction(props: {
           </div>
         </ActionCard>
       );
+    }
     case 'Accepted':
       return (
         <ActionCard
@@ -575,6 +585,7 @@ function BuyRequest(props: { trade: Trade; amount: string; fiat: string; onUpdat
   const problem = offer.data ? checkBuyRequest(trade, offer.data) : null;
   const t = useMessages().tradePage;
   const methods = offer.data?.paymentMethods.map(paymentMethodLabel).join(` ${t.or} `);
+  const window = requestWindow(trade);
 
   const accept = () =>
     run('accept', t.notAccepted, async () => {
@@ -594,7 +605,9 @@ function BuyRequest(props: { trade: Trade; amount: string; fiat: string; onUpdat
         session,
       });
       const { trade: accepted } = await apiPost<{ trade: Trade }>(`/api/trades/${trade.id}/accept`, body);
-      if (store) commitSession(store, accepted.id, session);
+      // A price that moved too far leaves the trade waiting for the seller to confirm it, with no keys taken: the
+      // session key stays pending for the next acceptance.
+      if (store && accepted.status === 'Accepted') commitSession(store, accepted.id, session);
       return accepted;
     });
 
@@ -610,9 +623,9 @@ function BuyRequest(props: { trade: Trade; amount: string; fiat: string; onUpdat
       title={t.sellerWants(props.amount)}
       reassurance={t.acceptFree}
       deadline={
-        trade.quoteExpiresAt && (
+        window && (
           <>
-            <Countdown deadline={trade.quoteExpiresAt} windowSec={600} />
+            <Countdown deadline={window.deadline} windowSec={window.windowSec} />
             <span className="cf-small cf-muted">{t.leftToAccept}</span>
           </>
         )

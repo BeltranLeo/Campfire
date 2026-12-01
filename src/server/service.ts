@@ -77,7 +77,12 @@ import type {
   UserIdentityRecord,
 } from './storage.js';
 
-export const QUOTE_VALIDITY_SEC = 600; // 10 minutes (protocol section 2.2)
+// How long a request waits for the publisher to accept it (protocol section 2.2). An offer can sit for days, so the
+// publisher gets a push notification and an hour to answer; a floating price is quoted again on acceptance.
+export const REQUEST_WINDOW_SEC = 3600;
+// How far the price may move against the taker between the request and the acceptance before the taker has to
+// confirm the new price: 2%, in basis points.
+export const REQUOTE_MAX_MOVE_BPS = 200;
 export const FUNDING_WINDOW_SEC = 1800; // 30 minutes (protocol section 2.2)
 export const DEFAULT_REFUND_DELAY_SEC = 14 * 86_400; // 14 days (protocol section 2.2)
 export const MIN_REFUND_DELAY_SEC = 7 * 86_400;
@@ -800,7 +805,8 @@ export class CampfireService {
   private async evaluateDeadlines(trade: StoredTrade): Promise<StoredTrade> {
     const now = this.nowSeconds();
 
-    if (trade.status === 'Requested' && trade.quoteExpiresAt && now > trade.quoteExpiresAt) {
+    const requestEnds = trade.requestExpiresAt ?? trade.quoteExpiresAt;
+    if (trade.status === 'Requested' && requestEnds && now > requestEnds) {
       trade.status = 'Dropped';
       trade.updatedAt = now;
       await this.options.storage.saveTrade(trade);
@@ -969,24 +975,55 @@ export class CampfireService {
     return offerView;
   }
 
-  // The price of the trade: signed quote and margin for a floating offer, the fixed price otherwise.
+  // The price of the trade: signed quote and margin for a floating offer, the fixed price otherwise. A floating
+  // quote taken here is the reference the taker agreed to; the price is quoted again when the publisher accepts.
   private async priceRequest(doc: OfferDocument, amount: string, now: number) {
+    const requestExpiresAt = now + REQUEST_WINDOW_SEC;
     if (doc.price.type === 'floating') {
       const quote = await this.options.oracle.createQuote(doc.price.pair);
       const marginBps = doc.price.marginBps;
       return {
         quote,
         marginBps,
-        quoteExpiresAt: now + QUOTE_VALIDITY_SEC,
+        requestExpiresAt,
         fiatAmount: computeFiatAmount({ amount, assetDecimals: doc.assetDecimals, unitPrice: quote.price, marginBps }),
       };
     }
     return {
       quote: undefined,
       marginBps: undefined,
-      quoteExpiresAt: undefined,
+      requestExpiresAt,
       fiatAmount: computeFiatAmount({ amount, assetDecimals: doc.assetDecimals, unitPrice: doc.price.value }),
     };
+  }
+
+  /**
+   * Quotes a floating price again at acceptance. The trade takes the new quote; if it moved against the taker by more
+   * than REQUOTE_MAX_MOVE_BPS since the price the taker last agreed to, the trade is marked as repriced and the
+   * publisher cannot accept until the taker confirms. Against the taker means up for a buyer, who pays more fiat,
+   * and down for a seller, who receives less. A move in the taker's favour needs no confirmation: the publisher sees
+   * the live price as they accept.
+   */
+  private async requote(trade: StoredTrade, now: number): Promise<'ok' | 'repriced'> {
+    if (!trade.quote || trade.marginBps === undefined) return 'ok';
+    const previous = trade.quote;
+    const quote = await this.options.oracle.createQuote(previous.pair);
+    const before = Number(previous.price);
+    const after = Number(quote.price);
+    const takerIsBuyer = (trade.side ?? 'sell') === 'sell';
+    const move = ((after - before) / before) * 10_000;
+    const against = takerIsBuyer ? move : -move;
+    trade.quote = quote;
+    trade.fiatAmount = computeFiatAmount({ amount: trade.amount, assetDecimals: trade.assetDecimals, unitPrice: quote.price, marginBps: trade.marginBps });
+    if (against > REQUOTE_MAX_MOVE_BPS) {
+      trade.repricedAt = now;
+      // The taker gets a fresh hour to confirm, and the publisher another after that.
+      trade.requestExpiresAt = now + REQUEST_WINDOW_SEC;
+      trade.updatedAt = now;
+      await this.options.storage.saveTrade(trade);
+      return 'repriced';
+    }
+    return 'ok';
   }
 
   // A buyer takes a sell offer: the trade starts with the buyer's keys and waits for the seller to accept.
@@ -1102,6 +1139,9 @@ export class CampfireService {
     options: { refundTime?: number; nonce?: string; encryptedPaymentDetails?: string },
   ): Promise<StoredTrade> {
     const now = this.nowSeconds();
+    if (trade.repricedAt) {
+      throw new Error('The price moved since the request: the person who took the offer has to confirm the new price first');
+    }
     // The party who accepts may set refundTime. Too soon and `refund` would hand the seller the coins back after the
     // buyer paid; too late and the seller's coins stay locked for years if the arbiter disappears.
     if (
@@ -1114,6 +1154,8 @@ export class CampfireService {
     }
     const refundTime = options.refundTime ?? now + DEFAULT_REFUND_DELAY_SEC;
     const nonce = options.nonce ?? binToHex(randomBytes(8));
+    // A request may have waited up to an hour: the terms take today's price, not the one quoted at the request.
+    if ((await this.requote(trade, now)) === 'repriced') return trade;
 
     const terms: TradeTerms = {
       v: 1,
@@ -1311,6 +1353,29 @@ export class CampfireService {
     trade.status = 'Dropped';
     trade.withdrawnAt = this.nowSeconds();
     trade.updatedAt = trade.withdrawnAt;
+    await this.options.storage.saveTrade(trade);
+    return this.sanitizeTrade(trade, params.identity);
+  }
+
+  // The taker agrees to a price that moved against them while the request waited (see requote). The publisher can
+  // then accept, and the price is quoted once more; this confirmed price is the new reference for the cap.
+  async confirmPrice(params: { tradeRecordId: string; identity: string }): Promise<StoredTrade> {
+    let trade = await this.options.storage.getTrade(params.tradeRecordId);
+    if (!trade) {
+      throw new Error('Trade not found');
+    }
+    trade = await this.evaluateDeadlines(trade);
+    const taker = trade.side === 'buy' ? trade.sellerIdentity : trade.buyerIdentity;
+    if (taker !== params.identity) {
+      throw new Error('Only the person who took the offer can confirm the new price');
+    }
+    if (trade.status !== 'Requested' || !trade.repricedAt) {
+      throw new Error('There is no new price to confirm');
+    }
+    const now = this.nowSeconds();
+    delete trade.repricedAt;
+    trade.requestExpiresAt = now + REQUEST_WINDOW_SEC;
+    trade.updatedAt = now;
     await this.options.storage.saveTrade(trade);
     return this.sanitizeTrade(trade, params.identity);
   }

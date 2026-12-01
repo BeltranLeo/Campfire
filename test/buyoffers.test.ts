@@ -358,9 +358,9 @@ describe('Buy offers published and paid for by the service', () => {
     const byBuyer = await ctx.req<{ trade: StoredTrade }>('POST', `/api/trades/${first.id}/decline`, { buyerIdentity: buyerId });
     expect(byBuyer.data.trade.status).toBe('Dropped');
 
-    // An unanswered request lapses with its 10-minute quote, so the buyer must accept in time.
+    // An unanswered request lapses after its one-hour window, so the buyer must accept in time.
     const second = await request();
-    ctx.advance(601);
+    ctx.advance(3601);
     const late = await ctx.req('POST', `/api/trades/${second.id}/accept`, { buyerIdentity: buyerId, ...buyerKeys(buyer, 0) });
     expect(late.status).toBe(400);
     expect(late.data.error).toMatch(/state "Dropped"/);

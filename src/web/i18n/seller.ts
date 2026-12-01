@@ -43,7 +43,7 @@ const en = {
   // A buy offer: waiting for the buyer, then locking with the payment details
   waitingBuyer: 'Waiting for the buyer to accept',
   nothingLockedYet: 'Nothing is locked yet. You sign only when you lock the coins.',
-  leftForBuyer: 'left for the buyer to accept at this price',
+  leftForBuyer: 'left for the buyer to accept',
   whenBuyerAccepts: (deposit: string) =>
     `When the buyer accepts, you have 30 minutes to lock ${deposit} and share how to pay you. If the buyer does not answer in time, the request is dropped.`,
   buyerAccepted: (isBch: boolean) => `The buyer accepted. Lock ${isBch ? 'the BCH' : 'the coins'} and share how to pay you.`,
@@ -56,7 +56,7 @@ const en = {
   lockForTrade: (label: string) => `Lock ${label} for this trade`,
   // A request on a sell offer
   acceptBuyer: 'Accept this buyer',
-  leftToAcceptPrice: 'left to accept at this price.',
+  leftToAcceptPrice: 'left to accept.',
   sealedHintShort: 'Encrypted for this buyer only. Campfire cannot read it.',
   expired: 'This request expired',
   expiredBody: 'The signed quote ran out. The request is dropped and nothing was locked.',
@@ -207,7 +207,7 @@ const es: typeof en = {
   releaseTo: (amount) => `Liberar ${amount} al comprador`,
   waitingBuyer: 'Esperando que el comprador acepte',
   nothingLockedYet: 'Todavía no hay nada bloqueado. Firmas solo cuando bloqueas las monedas.',
-  leftForBuyer: 'para que el comprador acepte a este precio',
+  leftForBuyer: 'para que el comprador acepte',
   whenBuyerAccepts: (deposit) =>
     `Cuando el comprador acepte, tendrás 30 minutos para bloquear ${deposit} e indicar cómo pagarte. Si el comprador no responde a tiempo, la solicitud queda sin efecto.`,
   buyerAccepted: (isBch) => `El comprador aceptó. Bloquea ${isBch ? 'los BCH' : 'las monedas'} e indica cómo pagarte.`,
@@ -219,7 +219,7 @@ const es: typeof en = {
   youLock: (deposit, breakdown) => `Bloqueas ${deposit}: ${breakdown}`,
   lockForTrade: (label) => `Bloquear ${label} para esta operación`,
   acceptBuyer: 'Aceptar a este comprador',
-  leftToAcceptPrice: 'para aceptar a este precio.',
+  leftToAcceptPrice: 'para aceptar.',
   sealedHintShort: 'Se cifra solo para este comprador. Campfire no puede leerlo.',
   expired: 'Esta solicitud venció',
   expiredBody: 'La cotización firmada venció. La solicitud queda sin efecto y no se bloqueó nada.',

@@ -37,8 +37,24 @@ const en = {
   // Requested
   waitingAccept: 'Waiting for the seller to accept',
   nothingCharged: 'You have not paid anything. Nothing is charged if the seller does not answer.',
-  leftOnQuote: 'left on the signed quote',
-  priceLocked: 'The price is locked. If the seller does not accept in time, the trade is dropped and nothing is charged.',
+  leftOnQuote: 'left for the seller to accept',
+  priceLocked: (floating: boolean): string =>
+    floating
+      ? 'The seller accepts at the price of that moment. If it rose more than 2%, you confirm the new price first. If the seller does not accept in time, the trade is dropped and nothing is charged.'
+      : 'The price is fixed. If the seller does not accept in time, the trade is dropped and nothing is charged.',
+  // A floating price that moved more than 2% against the taker while the request waited (components/NewPrice.tsx).
+  newPriceTitle: 'The price moved: confirm it to go on',
+  newPriceBody: (fiat: string, buyer: boolean) =>
+    buyer
+      ? `The market rose more than 2% while your request waited. At today's price you pay ${fiat}. Confirm it and the seller can accept, or cancel the request.`
+      : `The market fell more than 2% while your request waited. At today's price you get ${fiat}. Confirm it and the buyer can accept, or cancel the request.`,
+  confirmPrice: 'Confirm the new price',
+  notConfirmed: 'The new price was not confirmed',
+  leftToConfirm: 'left to confirm',
+  waitingNewPriceTitle: 'Waiting for them to confirm the new price',
+  waitingNewPriceBody:
+    'The market moved more than 2% against the person who took your offer, so they confirm the new price first. Then you can accept.',
+  leftForConfirm: 'left for them to confirm',
   backToOffers: 'Back to offers',
   cancelRequest: 'Cancel request',
   // Accepted
@@ -74,7 +90,7 @@ const en = {
   // A seller's request on a buy offer
   sellerWants: (amount: string) => `A seller wants to sell you ${amount}`,
   acceptFree: 'Accepting is free and needs no signature. You pay only after the coins are locked for you.',
-  leftToAccept: 'left to accept at this price',
+  leftToAccept: 'left to accept',
   youWillPay: (fiat: string, methods: string | null) => `You will pay ${fiat}${methods ? ` by ${methods}` : ''}, after the coins are locked for you.`,
   or: 'or',
   doNotAccept: 'Do not accept this request',
@@ -251,8 +267,23 @@ const es: typeof en = {
   cancelTrade: 'Cancelar la operación',
   waitingAccept: 'Esperando que el vendedor acepte',
   nothingCharged: 'No pagaste nada. No se cobra nada si el vendedor no responde.',
-  leftOnQuote: 'de validez de la cotización firmada',
-  priceLocked: 'El precio está fijo. Si el vendedor no acepta a tiempo, la operación queda sin efecto y no se cobra nada.',
+  leftOnQuote: 'para que el vendedor acepte',
+  priceLocked: (floating: boolean): string =>
+    floating
+      ? 'El vendedor acepta al precio de ese momento. Si subió más de un 2 %, primero confirmas el precio nuevo. Si el vendedor no acepta a tiempo, la operación queda sin efecto y no se cobra nada.'
+      : 'El precio está fijo. Si el vendedor no acepta a tiempo, la operación queda sin efecto y no se cobra nada.',
+  newPriceTitle: 'El precio cambió: confírmalo para seguir',
+  newPriceBody: (fiat: string, buyer: boolean) =>
+    buyer
+      ? `El mercado subió más de un 2 % mientras tu solicitud esperaba. Al precio de hoy pagas ${fiat}. Confírmalo y el vendedor podrá aceptar, o cancela la solicitud.`
+      : `El mercado bajó más de un 2 % mientras tu solicitud esperaba. Al precio de hoy recibes ${fiat}. Confírmalo y el comprador podrá aceptar, o cancela la solicitud.`,
+  confirmPrice: 'Confirmar el precio nuevo',
+  notConfirmed: 'No se confirmó el precio nuevo',
+  leftToConfirm: 'para confirmar',
+  waitingNewPriceTitle: 'Esperando que confirme el precio nuevo',
+  waitingNewPriceBody:
+    'El mercado se movió más de un 2 % en contra de quien tomó tu oferta, así que primero confirma el precio nuevo. Después puedes aceptar.',
+  leftForConfirm: 'para que confirme',
   backToOffers: 'Volver a las ofertas',
   cancelRequest: 'Cancelar la solicitud',
   waitingLock: (coins) => `Esperando que el vendedor bloquee ${coins}`,
@@ -283,7 +314,7 @@ const es: typeof en = {
     `${bySeller ? 'El vendedor abrió una disputa' : 'Abriste una disputa'}${at ? ` a las ${at}` : ''}. El árbitro ahora puede leer el chat y decidirá a favor del comprador o del vendedor.`,
   sellerWants: (amount) => `Un vendedor quiere venderte ${amount}`,
   acceptFree: 'Aceptar es gratis y no hace falta firmar. Pagas recién cuando las monedas estén bloqueadas para ti.',
-  leftToAccept: 'para aceptar a este precio',
+  leftToAccept: 'para aceptar',
   youWillPay: (fiat, methods) => `Pagarás ${fiat}${methods ? ` con ${methods}` : ''}, cuando las monedas estén bloqueadas para ti.`,
   or: 'o',
   doNotAccept: 'No aceptes esta solicitud',

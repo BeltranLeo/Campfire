@@ -5,7 +5,7 @@ import type { Offer, Trade } from './api';
 import { isFinalState } from './api';
 import { aliasFor } from './alias';
 import { formatDayMonth, formatHourMinute } from './format';
-import { lockedCoins } from './trade';
+import { lockedCoins, requestEnded, requestWindow, takerRole } from './trade';
 import { text } from './messages';
 
 export interface NextStep {
@@ -25,23 +25,28 @@ export interface NextStep {
 export function nextStep(trade: Trade, role: 'buyer' | 'seller', now = Math.floor(Date.now() / 1000)): NextStep {
   const seller = role === 'seller';
   const t = text().mytrades;
-  if (trade.status === 'Requested' && trade.quoteExpiresAt !== undefined && now >= trade.quoteExpiresAt) {
+  if (requestEnded(trade, now)) {
     return { step: t.requestExpired, turn: false };
   }
   if (trade.status === 'Accepted' && trade.fundingDeadline !== undefined && now >= trade.fundingDeadline) {
     return { step: t.lockEnded, turn: false };
   }
   switch (trade.status) {
-    case 'Requested':
+    case 'Requested': {
+      const window = requestWindow(trade) ?? undefined;
+      const timing = { deadline: window?.deadline, windowSec: window?.windowSec };
+      // The price moved against the taker while the request waited: the taker confirms it before anything else.
+      if (trade.repricedAt !== undefined) {
+        return role === takerRole(trade)
+          ? { step: t.confirmNewPrice, turn: true, ...timing }
+          : { step: t.waitingNewPrice, turn: false, ...timing };
+      }
       // On a buy offer the seller took it, and the buyer who published it accepts.
       if (trade.side === 'buy') {
-        return seller
-          ? { step: t.waitingBuyerAccept, turn: false, deadline: trade.quoteExpiresAt, windowSec: 600 }
-          : { step: t.acceptOrDecline, turn: true, deadline: trade.quoteExpiresAt, windowSec: 600 };
+        return seller ? { step: t.waitingBuyerAccept, turn: false, ...timing } : { step: t.acceptOrDecline, turn: true, ...timing };
       }
-      return seller
-        ? { step: t.acceptOrDecline, turn: true, deadline: trade.quoteExpiresAt, windowSec: 600 }
-        : { step: t.waitingSellerAccept, turn: false, deadline: trade.quoteExpiresAt, windowSec: 600 };
+      return seller ? { step: t.acceptOrDecline, turn: true, ...timing } : { step: t.waitingSellerAccept, turn: false, ...timing };
+    }
     case 'Accepted':
       return seller
         ? {

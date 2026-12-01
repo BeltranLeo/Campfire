@@ -26,7 +26,7 @@ const en = {
   locked: (v: Viewer, coins: string): string => (v.mine ? `You locked ${coins}` : `Seller locked ${coins}`),
   acceptThenLock: (v: Viewer, coins: string): string =>
     v.you ? `You accept, then the seller locks ${coins}` : v.mine ? `Buyer accepts, then you lock ${coins}` : `Buyer accepts, then the seller locks ${coins}`,
-  acceptWindow: 'Up to 10 min to accept, then 30 min to lock',
+  acceptWindow: 'Up to 1 hour to accept, then 30 min to lock',
   buyerAcceptedYouLock: (coins: string): string => `Buyer accepted. You lock ${coins}`,
   lockingWindow: 'Locking window: 30 min',
   accepted: (v: Viewer): string => (v.you || v.mine ? 'You accepted' : 'Buyer accepted'),
@@ -135,7 +135,7 @@ const es: typeof en = {
       : v.mine
         ? `El comprador acepta y luego tú bloqueas ${coins}`
         : `El comprador acepta y luego el vendedor bloquea ${coins}`,
-  acceptWindow: 'Hasta 10 min para aceptar y luego 30 min para bloquear',
+  acceptWindow: 'Hasta 1 hora para aceptar y luego 30 min para bloquear',
   buyerAcceptedYouLock: (coins) => `El comprador aceptó. Bloqueas ${coins}`,
   lockingWindow: 'Plazo para bloquear: 30 min',
   accepted: (v) => (v.you || v.mine ? 'Aceptaste' : 'El comprador aceptó'),

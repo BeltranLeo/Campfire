@@ -47,7 +47,8 @@ import {
   type SealedDetails,
 } from '../seller';
 import { browserStore, commitSession, generateSessionKeyPair, loadPendingSession, payoutAddress, readSessionKey, savePendingSession } from '../take';
-import { RELEASE_CHECKS, TradeActionError, actionProgress, disputeKeyHex, releaseReady, signedPayoutPkh, type ReleaseCheck } from '../trade';
+import { RELEASE_CHECKS, TradeActionError, actionProgress, disputeKeyHex, releaseReady, requestEnded, requestWindow, signedPayoutPkh, type ReleaseCheck } from '../trade';
+import { ConfirmNewPrice, WaitingNewPrice } from '../components/NewPrice';
 import { freshWalletScan, refreshWalletCoins, useWalletCoins } from '../walletCoins';
 import { WalletDeclined, useWallet } from '../wallet';
 import { useMessages } from '../lang';
@@ -106,7 +107,8 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
   const shortToken = depositCheck?.token !== undefined && depositCheck.token.have < depositCheck.token.need;
   const shortBch = depositCheck !== null && depositCheck.bch.have < depositCheck.bch.need;
   const short = depositCheck !== null && !canDeposit(depositCheck);
-  const expired = trade.status === 'Requested' && trade.quoteExpiresAt !== undefined && now / 1000 >= trade.quoteExpiresAt;
+  const expired = requestEnded(trade, now / 1000);
+  const window = requestWindow(trade);
 
   /** A BCH/USD price signed by the service's oracle, to cap the fees of a token trade before locking. */
   async function signedBchUsd(): Promise<string | null> {
@@ -135,7 +137,9 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
       details,
     });
     const { trade: accepted } = await apiPost<{ trade: Trade }>(`/api/trades/${trade.id}/accept`, body);
-    if (store) commitSession(store, accepted.id, session);
+    // A price that moved too far leaves the trade waiting for the buyer to confirm it, with no keys taken: the
+    // session key stays pending for the next acceptance.
+    if (store && accepted.status === 'Accepted') commitSession(store, accepted.id, session);
     return accepted;
   }
 
@@ -359,6 +363,16 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
 
   const savedDetails = trade.side === 'buy' ? loadSavedDetails(browserStore() ?? NO_STORE, trade.id) : null;
 
+  // The price moved against the taker while the request waited: on a buy offer the seller took it and confirms; on a
+  // sell offer the seller published it and waits.
+  if (trade.status === 'Requested' && trade.repricedAt !== undefined) {
+    return trade.side === 'buy' ? (
+      <ConfirmNewPrice trade={trade} fiat={props.fiat} role="seller" onUpdate={props.onUpdate} />
+    ) : (
+      <WaitingNewPrice trade={trade} role="seller" />
+    );
+  }
+
   if (trade.side === 'buy' && trade.status === 'Requested') {
     // Invented copy: the design shows the buyer's side of this wait only.
     return (
@@ -368,9 +382,9 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
         title={t.waitingBuyer}
         reassurance={t.nothingLockedYet}
         deadline={
-          trade.quoteExpiresAt && (
+          window && (
             <>
-              <Countdown deadline={trade.quoteExpiresAt} windowSec={600} />
+              <Countdown deadline={window.deadline} windowSec={window.windowSec} />
               <span className="cf-small cf-muted">{t.leftForBuyer}</span>
             </>
           )
@@ -450,9 +464,9 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
           progress={progress}
           title={t.acceptBuyer}
           deadline={
-            trade.quoteExpiresAt && (
+            window && (
               <>
-                <Countdown deadline={trade.quoteExpiresAt} windowSec={600} />
+                <Countdown deadline={window.deadline} windowSec={window.windowSec} />
                 <span className="cf-small cf-muted">{t.leftToAcceptPrice}</span>
               </>
             )

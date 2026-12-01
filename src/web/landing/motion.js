@@ -118,28 +118,28 @@ export function startLanding(root) {
      (offers list, create offer, the trade's action card with its four named steps). Example data only. */
   const FLOWS = {
     'buy-take': [
-      ['act', 'Your turn', 'Take a sell offer', 'Pick an offer and type how much you pay. Taking an offer is free.', 'The price is signed and held 10 minutes for the seller to accept. You need no BCH, only a wallet to receive.'],
-      ['wait', 'Waiting', 'The seller accepts and locks the BCH', 'Wait. Don\'t pay yet.', 'The seller has up to 10 minutes to accept, then 30 to lock the coins in this trade\'s contract.'],
+      ['act', 'Your turn', 'Take a sell offer', 'Pick an offer and type how much you pay. Taking an offer is free.', 'The seller has an hour to accept, at the price of that moment. You need no BCH, only a wallet to receive.'],
+      ['wait', 'Waiting', 'The seller accepts and locks the BCH', 'Wait. Don\'t pay yet.', 'The seller has up to an hour to accept, then 30 minutes to lock the coins in this trade\'s contract.'],
       ['chain', 'On-chain', 'Your browser checks the lock', 'Watch the check finish.', 'Your browser rebuilds the contract and waits 5 seconds for a double-spend proof: Safe at 0-conf.'],
       ['act', 'Your turn', 'Send the payment, mark it as paid', 'Pay with the seller\'s method, then tap I\'ve sent the payment. No signature needed.', 'If the time to pay ends first, the arbiter returns the coins to the seller. You aren\'t charged.'],
       ['chain', 'On-chain', 'Receive the BCH', 'Nothing. The seller checks their account and releases.', 'The contract pays your wallet. You can use the BCH right away.'],
     ],
     'buy-publish': [
       ['act', 'Your turn', 'Publish a buy offer', 'Choose the coin, your price, the amounts and how you can pay.', 'No signature and no BCH needed: Campfire publishes it on-chain and pays the fee.'],
-      ['act', 'Your turn', 'A seller answers: accept', 'Check the amount and accept within 10 minutes. Free, no signature.', 'Accepting fixes the trade. The seller then has 30 minutes to lock the coins.'],
+      ['act', 'Your turn', 'A seller answers: accept', 'Check the amount and accept within an hour. Free, no signature.', 'Accepting fixes the trade. The seller then has 30 minutes to lock the coins.'],
       ['chain', 'On-chain', 'The seller locks, your browser checks', 'Wait. Don\'t pay yet.', 'Once the coins are locked, your browser checks the deposit on its own: Safe at 0-conf.'],
       ['act', 'Your turn', 'Send the payment, mark it as paid', 'Pay with the seller\'s method, then tap I\'ve sent the payment. No signature needed.', 'If the time to pay ends first, the arbiter returns the coins to the seller. You aren\'t charged.'],
       ['chain', 'On-chain', 'Receive the BCH', 'Nothing. The seller checks their account and releases.', 'The contract pays your wallet. You can use the BCH right away.'],
     ],
     'sell-publish': [
       ['act', 'Your turn', 'Publish a sell offer', 'Set your price against the market, the amounts, how buyers pay you and the time to pay.', 'Your wallet signs once to publish. Nothing is locked yet: an offer is only an announcement.'],
-      ['act', 'Your turn', 'A buyer takes it: accept and lock', 'Accept within 10 minutes, then lock the BCH within 30. Your wallet signs.', 'The coins go into a contract made only for this trade. Your payment details reach the buyer encrypted.'],
+      ['act', 'Your turn', 'A buyer takes it: accept and lock', 'Accept within an hour, then lock the BCH within 30 minutes. Your wallet signs.', 'The coins go into a contract made only for this trade. Your payment details reach the buyer encrypted.'],
       ['wait', 'Waiting', 'The buyer pays you', 'Nothing. The buyer pays you outside Campfire.', 'If the time to pay ends unpaid, the arbiter returns the coins to you.'],
       ['time', 'Check first', 'Check your account, then release', 'Confirm the exact amount in your bank app, not a screenshot. Then release: your wallet signs.', 'The contract pays the buyer. It can\'t be undone.'],
       ['chain', 'On-chain', 'Trade completed', 'Nothing else to do.', 'The release is a real transaction anyone can check.'],
     ],
     'sell-take': [
-      ['act', 'Your turn', 'Take a buy offer', 'Pick a buyer\'s offer and how much you sell. Nothing is locked yet.', 'The buyer has 10 minutes to accept your request.'],
+      ['act', 'Your turn', 'Take a buy offer', 'Pick a buyer\'s offer and how much you sell. Nothing is locked yet.', 'The buyer has an hour to accept your request.'],
       ['act', 'Your turn', 'The buyer accepts: lock the BCH', 'Lock within 30 minutes. Your wallet signs.', 'The coins go into this trade\'s contract, and your payment details go with the deposit, encrypted.'],
       ['wait', 'Waiting', 'The buyer pays you', 'Nothing. The buyer pays you outside Campfire.', 'If the time to pay ends unpaid, the arbiter returns the coins to you.'],
       ['time', 'Check first', 'Check your account, then release', 'Confirm the exact amount in your bank app, not a screenshot. Then release: your wallet signs.', 'The contract pays the buyer. It can\'t be undone.'],
@@ -232,7 +232,7 @@ export function startLanding(root) {
         st = { pick: st.pick ?? 0, amount: st.amount ?? 0.5 };
         scr.innerHTML = `${page('Offers', 'Buy BCH')}<div class="r-tabs"><span class="on">Buy</span><span>Sell</span></div><div class="r-list">${offerRows(OFFERS.buy, 'Seller')}</div>
           <div class="field"><label for="bAmt">How much BCH do you want?</label><input id="bAmt" type="number" min="0.001" max="5" step="0.1" value="${st.amount}"></div>
-          <div class="r-card r-soft"><div class="row"><span class="muted">You pay</span><b class="mono" id="bPay"></b></div><span class="r-small">Final price signed when you take it, then held 10 minutes for the seller to accept.</span></div>
+          <div class="r-card r-soft"><div class="row"><span class="muted">You pay</span><b class="mono" id="bPay"></b></div><span class="r-small">Price signed when you take it. The seller has an hour to accept, at the price of that moment.</span></div>
           <button class="ab" type="button" id="bGo">Take this offer</button>`;
         const upd = () => { const o = OFFERS.buy[st.pick]; st.fiat = price(o.p) * st.amount; st.win = o.w; st.method = o.m; $('#bPay').textContent = fmtUsd(st.fiat); $('#bGo').disabled = !(st.amount > 0); };
         pickOffers(upd); $('#bAmt').oninput = (e) => { st.amount = +e.target.value; upd(); }; $('#bGo').onclick = next; upd();
@@ -302,7 +302,7 @@ export function startLanding(root) {
         st = { pick: st.pick ?? 0, amount: st.amount ?? 0.5, win: 60 };
         scr.innerHTML = `${page('Offers', 'Sell BCH')}<div class="r-tabs"><span>Buy</span><span class="on">Sell</span></div><div class="r-list">${offerRows(OFFERS.sell, 'Buyer')}</div>
           <div class="field"><label for="tAmt">How much BCH do you sell?</label><input id="tAmt" type="number" min="0.001" max="5" step="0.1" value="${st.amount}"></div>
-          <div class="r-card r-soft"><div class="row"><span class="muted">You get</span><b class="mono" id="tGet"></b></div><span class="r-small">Taking is free and locks nothing. The buyer has 10 minutes to accept.</span></div>
+          <div class="r-card r-soft"><div class="row"><span class="muted">You get</span><b class="mono" id="tGet"></b></div><span class="r-small">Taking is free and locks nothing. The buyer has an hour to accept.</span></div>
           <button class="ab" type="button" id="tGo">Take this offer</button>`;
         const upd = () => { const o = OFFERS.sell[st.pick]; st.fiat = price(o.p) * st.amount; st.win = o.w; st.method = o.m; $('#tGet').textContent = fmtUsd(st.fiat); $('#tGo').disabled = !(st.amount > 0); };
         pickOffers(upd); $('#tAmt').oninput = (e) => { st.amount = +e.target.value; upd(); }; $('#tGo').onclick = next; upd();
