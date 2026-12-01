@@ -333,7 +333,7 @@ export async function buildBuyerCancel(
  * The terms that count: the ones hashed into the trade id and checked against the escrow address. The same
  * fields also sit on the trade record, put there by the service, so a check must not read those.
  */
-export function signedTerms(trade: Trade): Pick<TradeTerms, 'amount' | 'fiatAmount' | 'quote' | 'oraclePk' | 'marginBps'> {
+export function signedTerms(trade: Trade): Pick<TradeTerms, 'amount' | 'fiatAmount' | 'quote' | 'oraclePk' | 'marginBps' | 'buyerFeeBps'> {
   if (trade.termsJson) {
     try {
       return JSON.parse(trade.termsJson) as TradeTerms;
@@ -386,7 +386,13 @@ export function checkForArbiter(trade: Trade, offer: Pick<OfferDocument, 'price'
   let fiat: ArbiterChecks['fiat'] = null;
   if (price !== undefined) {
     try {
-      const expected = computeFiatAmount({ amount: terms.amount, assetDecimals: trade.assetDecimals, unitPrice: price, marginBps: terms.marginBps });
+      const expected = computeFiatAmount({
+        amount: terms.amount,
+        assetDecimals: trade.assetDecimals,
+        unitPrice: price,
+        marginBps: terms.marginBps,
+        buyerFeeBps: terms.buyerFeeBps,
+      });
       fiat = { price, expected, ok: expected === terms.fiatAmount };
     } catch {
       fiat = null;

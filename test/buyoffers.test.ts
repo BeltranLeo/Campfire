@@ -212,6 +212,8 @@ describe('Buy offers published and paid for by the service', () => {
     const trade = taken.data.trade;
     expect(trade).toMatchObject({ status: 'Requested', side: 'buy', buyerIdentity: buyerId, sellerIdentity: sellerId });
     expect(trade.fiatAmount).toBe('1005.00'); // 0.002 BCH at 500,000 ARS + 0.5%
+    // The seller took the offer, so the seller bears any service fee: the buyer pays the price only.
+    expect(trade.buyerFeeBps).toBeUndefined();
     expect(trade.buyerPk).toBeUndefined();
 
     // Both parties find it under their own identity.

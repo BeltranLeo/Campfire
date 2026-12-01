@@ -4,6 +4,8 @@
 // unknown, so a visitor without a wallet sees nothing.
 const withYouText = (n: number | null) => (n === null ? null : n === 0 ? 'first time' : `${n} with you`);
 const withYouTextEs = (n: number | null) => (n === null ? null : n === 0 ? 'primera vez' : `${n} contigo`);
+// 1 → "1 %", 0.5 → "0,5 %": Spanish writes the decimal comma and a space before the sign.
+const percentEs = (percent: number) => `${String(percent).replace('.', ',')} %`;
 
 const en = {
   back: '← Offers',
@@ -49,8 +51,13 @@ const en = {
   takeBuy: (amount: string) => `Take offer: buy ${amount}`,
   noBchNeeded: 'You do not need any BCH.',
   freeWithWallet: (fresh: boolean, coins: string) =>
-    `Taking an offer is free. The seller locks the ${coins} and pays its network fee; the funds go to ${fresh ? 'a fresh address' : 'an address'} of your wallet, shown under Offer details.`,
-  freeNoWallet: 'You only need a wallet to receive the funds. Taking an offer is free.',
+    `The seller locks the ${coins} and pays its network fee; the funds go to ${fresh ? 'a fresh address' : 'an address'} of your wallet, shown under Offer details.`,
+  freeNoWallet: 'You only need a wallet to receive the funds.',
+  // The service fee, paid by whoever takes the offer (protocol section 5.1). `percent` is 1 for 1%.
+  feeIncluded: (percent: number, fee: string) =>
+    `Includes the ${percent}% service fee (${fee}): whoever takes an offer pays it, so publishing one is free.`,
+  feeYouPay: (percent: number, fee: string) =>
+    `You pay the ${percent}% service fee (about ${fee}), in BCH with your deposit: whoever takes an offer pays it, so publishing one is free.`,
   // Answering a buy offer
   buyerWants: (symbol: string) => `A buyer wants ${symbol}`,
   offerOnMainnet: 'Offer on mainnet',
@@ -140,8 +147,12 @@ const es: typeof en = {
   takeBuy: (amount) => `Tomar la oferta: comprar ${amount}`,
   noBchNeeded: 'No necesitas tener BCH.',
   freeWithWallet: (fresh, coins) =>
-    `Tomar una oferta es gratis. El vendedor bloquea los ${coins} y paga la comisión de red; los fondos van a ${fresh ? 'una dirección nueva' : 'una dirección'} de tu billetera, que aparece en «Detalles de la oferta».`,
-  freeNoWallet: 'Solo necesitas una billetera para recibir los fondos. Tomar una oferta es gratis.',
+    `El vendedor bloquea los ${coins} y paga la comisión de red; los fondos van a ${fresh ? 'una dirección nueva' : 'una dirección'} de tu billetera, que aparece en «Detalles de la oferta».`,
+  freeNoWallet: 'Solo necesitas una billetera para recibir los fondos.',
+  feeIncluded: (percent, fee) =>
+    `Incluye la comisión del servicio del ${percentEs(percent)} (${fee}): la paga quien toma una oferta, así que publicar es gratis.`,
+  feeYouPay: (percent, fee) =>
+    `Pagas la comisión del servicio del ${percentEs(percent)} (unos ${fee}), en BCH junto con tu depósito: la paga quien toma una oferta, así que publicar es gratis.`,
   buyerWants: (symbol) => `Un comprador quiere ${symbol}`,
   offerOnMainnet: 'Oferta en mainnet',
   within: (minutes) => `en menos de ${minutes} min`,

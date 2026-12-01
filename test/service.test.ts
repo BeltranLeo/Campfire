@@ -38,6 +38,7 @@ import {
   buildCloseNftOfferTransaction,
   offerMinter,
   buildReleaseRequest,
+  computeFiatAmount,
   computeTradeFees,
   createEscrowContract,
   decryptPaymentDetails,
@@ -1198,13 +1199,14 @@ describe('Request window and price at acceptance (protocol section 2.2)', () => 
   it('quotes the price again on acceptance, within 2% of the request without asking the buyer', async () => {
     const ctx = setupTestContext();
     const { take, accept } = await requestedFloatingTrade(ctx);
-    expect(take.fiatAmount).toBe('5000.00');
+    // Each fiat amount here is the price plus the buyer's 0.5% service fee (0.25% arbiter + 0.25% oracle).
+    expect(take.fiatAmount).toBe('5025.00');
     ctx.advanceTime(3000);
     ctx.feed.setRate('BCH/ARS', '509000.00'); // +1.8%
     const accepted = await accept();
     expect(accepted.status).toBe(200);
     expect(accepted.data.trade.status).toBe('Accepted');
-    expect(accepted.data.trade.fiatAmount).toBe('5090.00');
+    expect(accepted.data.trade.fiatAmount).toBe('5115.45');
     expect(accepted.data.trade.terms!.quote!.price).toBe('509000.00');
   });
 
@@ -1214,7 +1216,7 @@ describe('Request window and price at acceptance (protocol section 2.2)', () => 
     ctx.feed.setRate('BCH/ARS', '450000.00'); // -10%
     const accepted = await accept();
     expect(accepted.data.trade.status).toBe('Accepted');
-    expect(accepted.data.trade.fiatAmount).toBe('4500.00');
+    expect(accepted.data.trade.fiatAmount).toBe('4522.50');
   });
 
   it('asks the buyer to confirm a price that rose more than 2%, and only then lets the seller accept', async () => {
@@ -1226,7 +1228,7 @@ describe('Request window and price at acceptance (protocol section 2.2)', () => 
     expect(repriced.status).toBe(200);
     expect(repriced.data.trade.status).toBe('Requested');
     expect(repriced.data.trade.repricedAt).toBe(ctx.getNow());
-    expect(repriced.data.trade.fiatAmount).toBe('5200.00');
+    expect(repriced.data.trade.fiatAmount).toBe('5226.00');
     // A fresh hour for the buyer to answer.
     expect(repriced.data.trade.requestExpiresAt).toBe(ctx.getNow() + 3600);
     expect(repriced.data.trade.sellerPk).toBeUndefined();
@@ -1245,7 +1247,7 @@ describe('Request window and price at acceptance (protocol section 2.2)', () => 
     ctx.feed.setRate('BCH/ARS', '525200.00');
     const accepted = await accept();
     expect(accepted.data.trade.status).toBe('Accepted');
-    expect(accepted.data.trade.fiatAmount).toBe('5252.00');
+    expect(accepted.data.trade.fiatAmount).toBe('5278.26');
   });
 });
 
@@ -1346,6 +1348,12 @@ describe('Service fees (protocol section 5.1)', () => {
     ];
     expect(take.fees).toEqual(expected);
     expect(trade.terms!.fees).toEqual(expected);
+    // The buyer took this sell offer, so the buyer pays them back: 0.5% on top of the price, in the terms too.
+    expect(take.buyerFeeBps).toBe(50);
+    expect(trade.terms!.buyerFeeBps).toBe(50);
+    expect(trade.terms!.fiatAmount).toBe(
+      computeFiatAmount({ amount: trade.terms!.amount, assetDecimals: 8, unitPrice: trade.terms!.quote!.price, marginBps: trade.terms!.marginBps, buyerFeeBps: 50 }),
+    );
 
     // Changing the rates afterwards does not touch a trade that was already requested.
     await ctx.jsonReq('POST', '/api/admin/fees', { arbiterBps: 500, oracleBps: 500 }, ADMIN);

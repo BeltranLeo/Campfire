@@ -436,7 +436,7 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
           hint={t.sealedHint(isBch)}
         />
         <p className="cf-small cf-muted">{t.youLock(deposit, breakdown)}</p>
-        <FeeNote fees={trade.fees} />
+        <FeeNote fees={trade.fees} paidBack={Boolean(trade.buyerFeeBps)} />
         {walletNotices}
         {failure}
         <div className="s-actions">
@@ -507,7 +507,7 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
           <Details summary={t.whatAccepting} tag={null}>
             <div className="cf-stack" data-gap="2">
               <p className="cf-small cf-muted">{t.acceptingBody(deposit, breakdown, isBch)}</p>
-              <FeeNote fees={trade.fees} />
+              <FeeNote fees={trade.fees} paidBack={Boolean(trade.buyerFeeBps)} />
               {trade.quote && (
                 <p className="cf-small cf-muted">{t.priceSigned}</p>
               )}
@@ -648,11 +648,14 @@ function PaymentFieldsForm(props: {
   );
 }
 
-/** BCH costs of a deposit beyond what reaches the buyer as the traded amount: the fee budget, the BCH that travels with a token, and the service fees. */
+/**
+ * BCH costs of a deposit beyond what reaches the buyer as the traded amount: the fee budget, the BCH that travels
+ * with a token, and the service fees unless the buyer pays them back in the fiat amount (a sell offer's trade).
+ */
 function depositCosts(trade: Trade): bigint {
   const funding = expectedEscrowFunding(trade).satoshis;
   const escrowExtra = trade.asset === 'BCH' ? funding - BigInt(trade.amount) : funding;
-  return escrowExtra + (trade.fees ?? []).reduce((sum, f) => sum + BigInt(f.satoshis), 0n);
+  return escrowExtra + (trade.buyerFeeBps ? 0n : (trade.fees ?? []).reduce((sum, f) => sum + BigInt(f.satoshis), 0n));
 }
 
 /** "+1,219.52 ARS", "−80.00 ARS". */
@@ -687,7 +690,8 @@ function DealSummary({ trade, amount, fiat, symbol }: { trade: Trade; amount: st
   );
   const market = trade.quote ?? live.data ?? null;
   const units = Number(trade.amount) / 10 ** trade.assetDecimals;
-  const received = Number(trade.fiatAmount);
+  // On a sell offer's trade the fiat amount also carries the fees the buyer pays back; the price is what is left.
+  const received = Number(trade.fiatAmount) / (1 + (trade.buyerFeeBps ?? 0) / 10_000);
   const yourPrice = trade.quote ? applyMargin(trade.quote.price, trade.marginBps ?? 0) : units > 0 ? received / units : null;
   const marketValue = market ? units * Number(market.price) : null;
   const gain = marketValue !== null ? received - marketValue : null;
@@ -915,10 +919,10 @@ export function SellerResult({ trade, amount }: { trade: Trade; amount: string }
 
 // Invented copy: the design predates the service fees (protocol section 5.1).
 /** The service fees the deposit pays besides the escrow, fixed when the trade was requested. */
-function FeeNote({ fees }: { fees?: TradeFee[] }) {
+function FeeNote({ fees, paidBack }: { fees?: TradeFee[]; paidBack: boolean }) {
   const messages = useMessages();
   if (!fees || fees.length === 0) return null;
   const t = messages.seller;
   const parts = fees.map((f) => t.feeTo(formatBch(BigInt(f.satoshis)), f.role === 'oracle'));
-  return <p className="cf-small cf-muted">{t.feeNote(parts.join(` ${messages.common.and} `))}</p>;
+  return <p className="cf-small cf-muted">{t.feeNote(parts.join(` ${messages.common.and} `), paidBack)}</p>;
 }

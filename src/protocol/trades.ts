@@ -8,7 +8,7 @@ import {
   sha256,
   utf8ToBin,
 } from '@bitauth/libauth';
-import { validateTradeFees, type TradeFee } from './fees.js';
+import { MAX_BUYER_FEE_BPS, validateTradeFees, type TradeFee } from './fees.js';
 import { isBytes20Hex, isBytes32Hex, isCompressedPubkeyHex, toBytes } from './keys.js';
 import {
   BCH_ASSET,
@@ -65,6 +65,9 @@ export interface TradeTerms {
   // Fee outputs the seller pays in the funding transaction (protocol section 5.1). Absent on trades from
   // before fees existed, and on trades too small for any fee.
   fees?: TradeFee[];
+  // On a sell offer the buyer took, the buyer pays the fees back: fiatAmount is the price plus this many basis
+  // points of it (protocol section 5.1). Absent when the seller bears the fees: buy offers and older trades.
+  buyerFeeBps?: number;
 }
 
 const POSITIVE_INT_RE = /^[1-9][0-9]*$/;
@@ -129,12 +132,14 @@ export function verifyPriceQuote(quote: PriceQuote, oraclePk: Uint8Array | strin
   }
 }
 
-// Computes the fiat amount (2 decimal places, half-up) from base units, unit price and marginBps.
+// Computes the fiat amount (2 decimal places, half-up) from base units, unit price and marginBps, plus the
+// buyer's share of the service fees (buyerFeeBps) when the buyer pays them.
 export function computeFiatAmount(params: {
   amount: bigint | string;
   assetDecimals: number;
   unitPrice: string;
   marginBps?: number;
+  buyerFeeBps?: number;
 }): string {
   const baseUnits = typeof params.amount === 'bigint' ? params.amount : BigInt(params.amount);
   if (baseUnits <= 0n) {
@@ -150,14 +155,20 @@ export function computeFiatAmount(params: {
   if (!Number.isInteger(marginBps) || marginBps <= -10_000) {
     throw new Error(`Invalid marginBps: ${marginBps}`);
   }
+  const feeBps = params.buyerFeeBps ?? 0;
+  if (!Number.isInteger(feeBps) || feeBps < 0 || feeBps > MAX_BUYER_FEE_BPS) {
+    throw new Error(`Invalid buyerFeeBps: ${feeBps}`);
+  }
 
   const [wholePart, fracPart = ''] = params.unitPrice.split('.');
   const priceDecimals = BigInt(fracPart.length);
   const scaledPrice = BigInt(wholePart + fracPart);
 
-  // fiatCents = baseUnits * scaledPrice * (10000 + marginBps) * 100 / (10^assetDecimals * 10^priceDecimals * 10000)
-  const numerator = baseUnits * scaledPrice * BigInt(10_000 + marginBps) * 100n;
-  const denominator = 10n ** BigInt(params.assetDecimals) * 10n ** priceDecimals * 10_000n;
+  // fiatCents = baseUnits * scaledPrice * (10000 + marginBps) * (10000 + feeBps) * 100
+  //             / (10^assetDecimals * 10^priceDecimals * 10000 * 10000)
+  // A single rounding at the end, so a fee of 0 gives exactly the amount it gave before fees existed.
+  const numerator = baseUnits * scaledPrice * BigInt(10_000 + marginBps) * BigInt(10_000 + feeBps) * 100n;
+  const denominator = 10n ** BigInt(params.assetDecimals) * 10n ** priceDecimals * 10_000n * 10_000n;
   const cents = (numerator + denominator / 2n) / denominator;
 
   const wholeFiat = cents / 100n;
@@ -234,6 +245,14 @@ export function validateTradeTerms(terms: TradeTerms): void {
     }
   }
   validateTradeFees(terms);
+  if (terms.buyerFeeBps !== undefined) {
+    if (!Number.isInteger(terms.buyerFeeBps) || terms.buyerFeeBps <= 0 || terms.buyerFeeBps > MAX_BUYER_FEE_BPS) {
+      throw new Error(`buyerFeeBps must be a whole number of basis points between 1 and ${MAX_BUYER_FEE_BPS}`);
+    }
+    if (!terms.fees || terms.fees.length === 0) {
+      throw new Error('buyerFeeBps needs fees for the buyer to pay back');
+    }
+  }
 }
 
 // Validates the trade-terms JSON bytes and returns their 32-byte SHA-256 (`tradeId`).

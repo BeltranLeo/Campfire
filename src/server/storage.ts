@@ -94,6 +94,8 @@ export interface StoredTrade {
   oraclePk?: string;
   // Fee outputs fixed when the trade is requested, from the rates in force then, and copied into the terms.
   fees?: TradeFee[];
+  // On a sell offer, the buyer who took it pays the fees back on top of the price (protocol section 5.1).
+  buyerFeeBps?: number;
   refundTime?: number;
   nonce?: string;
   terms?: TradeTerms;

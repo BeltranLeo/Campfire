@@ -49,6 +49,7 @@ import {
   buildReleaseRequest,
   cashAddressToPkh,
   computeFiatAmount,
+  feePkh,
   computeTradeId,
   createEscrowContract,
   decodeOfferOpReturn,
@@ -390,6 +391,15 @@ describe('oracle quotes, trade terms, tradeId and arbiter verdicts (section 3.3 
     ).toBe('12.22');
   });
 
+  it('adds the buyer\'s service fee on top of the price, with one rounding at the end', () => {
+    // 1,025.00 ARS (the case above) + 100 bps (1%) = 1,035.25 ARS
+    expect(computeFiatAmount({ amount: '250000', assetDecimals: BCH_DECIMALS, unitPrice: '400000', marginBps: 250, buyerFeeBps: 100 })).toBe('1035.25');
+    // A fee of 0 gives exactly what the amount gave before fees existed.
+    expect(computeFiatAmount({ amount: 1234n, assetDecimals: PUSD_DECIMALS, unitPrice: '1.00', marginBps: -100, buyerFeeBps: 0 })).toBe('12.22');
+    expect(() => computeFiatAmount({ amount: '1', assetDecimals: 8, unitPrice: '1', buyerFeeBps: -1 })).toThrow(/buyerFeeBps/);
+    expect(() => computeFiatAmount({ amount: '1', assetDecimals: 8, unitPrice: '1', buyerFeeBps: 1001 })).toThrow(/buyerFeeBps/);
+  });
+
   it('validates trade terms, enforces refundTime >= 500,000,000 and computes tradeId', () => {
     const sellerSession = generateSessionKeyPair();
     const buyerSession = generateSessionKeyPair();
@@ -434,6 +444,14 @@ describe('oracle quotes, trade terms, tradeId and arbiter verdicts (section 3.3 
       timestamp: 1_794_900_000,
     });
     expect(() => validateTradeTerms({ ...terms, quote: badQuote })).toThrow(/Invalid oracle signature/);
+
+    // The buyer's share of the fees comes only with fees to pay back, and within the cap.
+    const fees = [{ role: 'arbiter' as const, pkh: feePkh(arbiterPk), satoshis: '625' }];
+    expect(() => validateTradeTerms({ ...terms, fees, buyerFeeBps: 25 })).not.toThrow();
+    expect(() => validateTradeTerms({ ...terms, buyerFeeBps: 25 })).toThrow(/needs fees/);
+    expect(() => validateTradeTerms({ ...terms, fees, buyerFeeBps: 0 })).toThrow(/between 1 and 1000/);
+    expect(() => validateTradeTerms({ ...terms, fees, buyerFeeBps: 1001 })).toThrow(/between 1 and 1000/);
+    expect(() => validateTradeTerms({ ...terms, fees, buyerFeeBps: 2.5 })).toThrow(/between 1 and 1000/);
 
     // Arbiter verdict signing and verification.
     const sigBuyer = signVerdict(arbiterSk, tradeId, VERDICT_BUYER);

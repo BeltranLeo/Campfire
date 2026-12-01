@@ -348,8 +348,8 @@ export const ES_TEXT: Record<string, string> = {
   'Once to sign in, the first time you connect in a browser: it is free and moves no funds. After that, only when coins move: publishing a sell offer, locking coins, releasing them, or cancelling. Buttons that open your wallet say so.':
     'Una vez para iniciar sesión, la primera vez que conectas en un navegador: es gratis y no mueve fondos. Después, solo cuando se mueven monedas: al publicar una oferta de venta, bloquear monedas, liberarlas o cancelar. Los botones que abren tu billetera lo indican.',
   'How much does it cost?': '¿Cuánto cuesta?',
-  'Nothing for the buyer. The seller pays the network fee and a small fee to the arbiter and, at market price, to the price oracle: 0.5% each today. The fees are shown before anything is locked, and Campfire pays the fee to publish a buy offer.':
-    'Nada para el comprador. El vendedor paga la comisión de la red y una pequeña tarifa al árbitro y, con precio de mercado, al oráculo de precios: hoy, 0,5 % cada una. Las tarifas se muestran antes de bloquear nada, y Campfire paga la comisión para publicar una oferta de compra.',
+  'Publishing an offer has no service fee: whoever takes it pays a small fee to the arbiter and, at market price, to the price oracle, 0.5% each today. A buyer who takes a sell offer pays it with the price and needs no BCH; a seller who takes a buy offer pays it in BCH with the deposit. The seller also pays the network fee. The fee is shown before you take an offer, and Campfire pays the network fee to publish a buy offer.':
+    'Publicar una oferta no paga comisión del servicio: la paga quien la toma, una pequeña tarifa al árbitro y, con precio de mercado, al oráculo de precios, hoy 0,5 % cada una. El comprador que toma una oferta de venta la paga junto con el precio y no necesita BCH; el vendedor que toma una oferta de compra la paga en BCH junto con el depósito. El vendedor también paga la comisión de la red. La tarifa se muestra antes de tomar la oferta, y Campfire paga la comisión de red para publicar una oferta de compra.',
   'Can I trade PUSD?': '¿Puedo operar con PUSD?',
   'Yes. PUSD is a dollar token on Bitcoin Cash (1 PUSD stays close to 1 US dollar). Offers can sell or buy Bitcoin Cash or PUSD.':
     'Sí. PUSD es un token en dólares sobre Bitcoin Cash (1 PUSD se mantiene cerca de 1 dólar estadounidense). Las ofertas pueden vender o comprar Bitcoin Cash o PUSD.',
@@ -401,7 +401,7 @@ export const ES_TEXT: Record<string, string> = {
   'A buyer takes it: accept and lock': 'Un comprador la toma: acepta y bloquea',
   'Accept within an hour, then lock the BCH within 30 minutes. Your wallet signs.': 'Acepta dentro de la hora y bloquea los BCH dentro de los 30 minutos. Firma tu billetera.',
   'The coins go into a contract made only for this trade. Your payment details reach the buyer encrypted.': 'Las monedas entran a un contrato hecho solo para esta operación. Tus datos de pago le llegan cifrados al comprador.',
-  'Pick an offer and type how much you pay. Taking an offer is free.': 'Elige una oferta y escribe cuánto pagas. Tomar una oferta es gratis.',
+  'Pick an offer and type how much you pay. The service fee is included.': 'Elige una oferta y escribe cuánto pagas. La comisión del servicio está incluida.',
   'The seller has an hour to accept, at the price of that moment. You need no BCH, only a wallet to receive.': 'El vendedor tiene una hora para aceptar, al precio de ese momento. No necesitas BCH, solo una billetera donde recibir.',
   'The seller accepts and locks the BCH': 'El vendedor acepta y bloquea los BCH',
   'Wait. Don\'t pay yet.': 'Espera. Todavía no pagues.',
@@ -435,7 +435,7 @@ export const ES_TEXT: Record<string, string> = {
   'Bitcoin Cash': 'Bitcoin Cash',
   'PUSD': 'PUSD',
   'How much BCH do you sell?': '¿Cuántos BCH vendes?',
-  'Taking is free and locks nothing. The buyer has an hour to accept.': 'Tomarla es gratis y no bloquea nada. El comprador tiene una hora para aceptar.',
+  'Taking locks nothing yet; you pay the service fee when you lock. The buyer has an hour to accept.': 'Tomarla todavía no bloquea nada; pagas la comisión del servicio cuando bloqueas. El comprador tiene una hora para aceptar.',
   'Take this offer': 'Tomar esta oferta',
   'Price signed when you take it. The seller has an hour to accept, at the price of that moment.': 'El precio se firma al tomarla. El vendedor tiene una hora para aceptar, al precio de ese momento.',
   'Waiting for the buyer to accept': 'Esperando que el comprador acepte',

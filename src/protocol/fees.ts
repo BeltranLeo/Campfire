@@ -1,6 +1,8 @@
 // Service fees for the arbiter and the oracle, paid by the seller in the escrow funding transaction
 // (protocol section 5.1). The escrow contract does not change: the fees are extra outputs next to the
 // escrow output, fixed in the trade terms and checked by the service before it counts the trade as funded.
+// The one who takes the offer bears them: a seller who takes a buy offer pays them outright, and a buyer who
+// takes a sell offer pays them back to the seller inside the fiat amount (buyerFeeBps in the terms).
 
 import { binToHex, hash160 } from '@bitauth/libauth';
 import { isBytes20Hex, toBytes } from './keys.js';
@@ -28,6 +30,9 @@ export const DEFAULT_FEE_RATES: FeeRates = { arbiterBps: 25, oracleBps: 25 };
 // Upper bound for each rate. Clients refuse terms above it, so the service cannot raise a fee on a trade
 // beyond what a person would notice.
 export const MAX_FEE_BPS = 500;
+
+// The buyer's share covers at most both roles at their highest rate.
+export const MAX_BUYER_FEE_BPS = 2 * MAX_FEE_BPS;
 
 // A P2PKH output below this value is non-standard dust and would not relay; such a fee is left out.
 export const FEE_DUST_LIMIT_SATS = 546n;
@@ -94,6 +99,14 @@ export function computeTradeFees(params: {
   add('arbiter', params.arbiterPk, params.rates.arbiterBps);
   add('oracle', params.oraclePk, params.rates.oracleBps);
   return fees;
+}
+
+/**
+ * The rate the buyer pays on top of the price when the buyer bears the fees: the sum of the rates of the roles
+ * that are actually paid, so a fee left out as dust is not charged either. 0 when no fee is paid.
+ */
+export function feeBpsOf(fees: readonly TradeFee[] | undefined, rates: FeeRates): number {
+  return (fees ?? []).reduce((sum, f) => sum + (f.role === 'arbiter' ? rates.arbiterBps : rates.oracleBps), 0);
 }
 
 /** Total satoshis of the fee outputs. */

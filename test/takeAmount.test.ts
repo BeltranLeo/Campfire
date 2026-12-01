@@ -1,5 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { effectiveMode, resolveAmount, usablePrice } from '../src/web/takeAmount';
+import { PUSD_CATEGORY } from '../src/protocol/offers.js';
+import { effectiveMode, fiatDifference, resolveAmount, takerFeeBps, usablePrice } from '../src/web/takeAmount';
+
+describe('takerFeeBps', () => {
+  const rates = { arbiterBps: 50, oracleBps: 50 };
+  it('charges the arbiter always and the oracle only at market price', () => {
+    expect(takerFeeBps(rates, 'BCH', true)).toBe(100);
+    expect(takerFeeBps(rates, 'BCH', false)).toBe(50);
+    expect(takerFeeBps(rates, PUSD_CATEGORY, true)).toBe(100);
+  });
+  it('charges nothing on other tokens, or before the rates are known', () => {
+    expect(takerFeeBps(rates, 'ab'.repeat(32), true)).toBe(0);
+    expect(takerFeeBps(null, 'BCH', true)).toBe(0);
+  });
+  it('tells the fee in money from the total and the price', () => {
+    expect(fiatDifference('1010.00', '1000.00')).toBe('10.00');
+    expect(fiatDifference('1000.05', '1000.00')).toBe('0.05');
+    expect(fiatDifference('999.00', '1000.00')).toBeNull();
+  });
+});
 
 const base = { min: 100_000n, max: 10_000_000n, assetDecimals: 8, unitPrice: '500000', marginBps: 0 };
 

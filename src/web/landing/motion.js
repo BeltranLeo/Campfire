@@ -118,7 +118,7 @@ export function startLanding(root) {
      (offers list, create offer, the trade's action card with its four named steps). Example data only. */
   const FLOWS = {
     'buy-take': [
-      ['act', 'Your turn', 'Take a sell offer', 'Pick an offer and type how much you pay. Taking an offer is free.', 'The seller has an hour to accept, at the price of that moment. You need no BCH, only a wallet to receive.'],
+      ['act', 'Your turn', 'Take a sell offer', 'Pick an offer and type how much you pay. The service fee is included.', 'The seller has an hour to accept, at the price of that moment. You need no BCH, only a wallet to receive.'],
       ['wait', 'Waiting', 'The seller accepts and locks the BCH', 'Wait. Don\'t pay yet.', 'The seller has up to an hour to accept, then 30 minutes to lock the coins in this trade\'s contract.'],
       ['chain', 'On-chain', 'Your browser checks the lock', 'Watch the check finish.', 'Your browser rebuilds the contract and waits 5 seconds for a double-spend proof: Safe at 0-conf.'],
       ['act', 'Your turn', 'Send the payment, mark it as paid', 'Pay with the seller\'s method, then tap I\'ve sent the payment. No signature needed.', 'If the time to pay ends first, the arbiter returns the coins to the seller. You aren\'t charged.'],
@@ -302,7 +302,7 @@ export function startLanding(root) {
         st = { pick: st.pick ?? 0, amount: st.amount ?? 0.5, win: 60 };
         scr.innerHTML = `${page('Offers', 'Sell BCH')}<div class="r-tabs"><span>Buy</span><span class="on">Sell</span></div><div class="r-list">${offerRows(OFFERS.sell, 'Buyer')}</div>
           <div class="field"><label for="tAmt">How much BCH do you sell?</label><input id="tAmt" type="number" min="0.001" max="5" step="0.1" value="${st.amount}"></div>
-          <div class="r-card r-soft"><div class="row"><span class="muted">You get</span><b class="mono" id="tGet"></b></div><span class="r-small">Taking is free and locks nothing. The buyer has an hour to accept.</span></div>
+          <div class="r-card r-soft"><div class="row"><span class="muted">You get</span><b class="mono" id="tGet"></b></div><span class="r-small">Taking locks nothing yet; you pay the service fee when you lock. The buyer has an hour to accept.</span></div>
           <button class="ab" type="button" id="tGo">Take this offer</button>`;
         const upd = () => { const o = OFFERS.sell[st.pick]; st.fiat = price(o.p) * st.amount; st.win = o.w; st.method = o.m; $('#tGet').textContent = fmtUsd(st.fiat); $('#tGo').disabled = !(st.amount > 0); };
         pickOffers(upd); $('#tAmt').oninput = (e) => { st.amount = +e.target.value; upd(); }; $('#tGo').onclick = next; upd();

@@ -20,22 +20,43 @@ export function parseFiatCents(input: string): bigint | null {
 /**
  * The base units of the coin that cost at most `fiatCents` at this price, rounded down so the person never pays
  * more than they typed. `unitPrice` is the price of one whole coin as a decimal string, before the margin.
+ * `buyerFeeBps` is the service fee a buyer pays on top of the price, so the typed amount includes it.
  */
-export function unitsForFiat(params: { fiatCents: bigint; unitPrice: string; marginBps?: number; assetDecimals: number }): bigint | null {
+export function unitsForFiat(params: {
+  fiatCents: bigint;
+  unitPrice: string;
+  marginBps?: number;
+  buyerFeeBps?: number;
+  assetDecimals: number;
+}): bigint | null {
   const match = params.unitPrice.match(/^(\d+)(?:\.(\d+))?$/);
   const marginBps = params.marginBps ?? 0;
-  if (!match || params.fiatCents <= 0n || marginBps <= -10_000) return null;
+  const feeBps = params.buyerFeeBps ?? 0;
+  if (!match || params.fiatCents <= 0n || marginBps <= -10_000 || feeBps < 0) return null;
   const priceDecimals = BigInt(match[2]?.length ?? 0);
   const scaledPrice = BigInt(match[1] + (match[2] ?? ''));
   if (scaledPrice === 0n) return null;
-  // Inverse of computeFiatAmount: units = cents * 10^decimals * 10^priceDecimals * 10000 / (scaledPrice * (10000 + margin) * 100)
-  const numerator = params.fiatCents * 10n ** BigInt(params.assetDecimals) * 10n ** priceDecimals * 10_000n;
-  const denominator = scaledPrice * BigInt(10_000 + marginBps) * 100n;
+  // Inverse of computeFiatAmount:
+  // units = cents * 10^decimals * 10^priceDecimals * 10000 * 10000 / (scaledPrice * (10000 + margin) * (10000 + fee) * 100)
+  const numerator = params.fiatCents * 10n ** BigInt(params.assetDecimals) * 10n ** priceDecimals * 10_000n * 10_000n;
+  const denominator = scaledPrice * BigInt(10_000 + marginBps) * BigInt(10_000 + feeBps) * 100n;
   return numerator / denominator;
 }
 
 /** What the trade will really cost for these units, as a decimal string ("9999.98"), using the protocol's rounding. */
-export function fiatForUnits(params: { units: bigint; unitPrice: string; marginBps?: number; assetDecimals: number }): string | null {
+export function fiatForUnits(params: {
+  units: bigint;
+  unitPrice: string;
+  marginBps?: number;
+  buyerFeeBps?: number;
+  assetDecimals: number;
+}): string | null {
   if (params.units <= 0n) return null;
-  return computeFiatAmount({ amount: params.units, assetDecimals: params.assetDecimals, unitPrice: params.unitPrice, marginBps: params.marginBps });
+  return computeFiatAmount({
+    amount: params.units,
+    assetDecimals: params.assetDecimals,
+    unitPrice: params.unitPrice,
+    marginBps: params.marginBps,
+    buyerFeeBps: params.buyerFeeBps,
+  });
 }

@@ -29,6 +29,7 @@ import {
   buildReleaseRequest,
   computeFiatAmount,
   computeTradeFees,
+  feeBpsOf,
   computeTradeId,
   createEscrowContract,
   decryptChatMessage,
@@ -989,8 +990,9 @@ export class CampfireService {
   async feesFor(
     doc: Pick<OfferDocument, 'asset' | 'assetDecimals' | 'arbiter' | 'oracle'> & { price: Pick<OfferDocument['price'], 'type'> },
     amount: string,
+    rates?: FeeRates,
   ): Promise<TradeFee[]> {
-    const rates = await this.getFeeRates();
+    rates ??= await this.getFeeRates();
     const oraclePk = doc.price.type === 'floating' ? doc.oracle?.toLowerCase() : undefined;
     if (rates.arbiterBps === 0 && (rates.oracleBps === 0 || !oraclePk)) return [];
     const isPusd = doc.asset.toLowerCase() === PUSD_CATEGORY;
@@ -1041,7 +1043,8 @@ export class CampfireService {
 
   // The price of the trade: signed quote and margin for a floating offer, the fixed price otherwise. A floating
   // quote taken here is the reference the taker agreed to; the price is quoted again when the publisher accepts.
-  private async priceRequest(doc: OfferDocument, amount: string, now: number) {
+  // A buyer who takes a sell offer also pays the service fees back, as buyerFeeBps on top of the price.
+  private async priceRequest(doc: OfferDocument, amount: string, now: number, buyerFeeBps?: number) {
     const requestExpiresAt = now + REQUEST_WINDOW_SEC;
     if (doc.price.type === 'floating') {
       const quote = await this.options.oracle.createQuote(doc.price.pair);
@@ -1050,14 +1053,14 @@ export class CampfireService {
         quote,
         marginBps,
         requestExpiresAt,
-        fiatAmount: computeFiatAmount({ amount, assetDecimals: doc.assetDecimals, unitPrice: quote.price, marginBps }),
+        fiatAmount: computeFiatAmount({ amount, assetDecimals: doc.assetDecimals, unitPrice: quote.price, marginBps, buyerFeeBps }),
       };
     }
     return {
       quote: undefined,
       marginBps: undefined,
       requestExpiresAt,
-      fiatAmount: computeFiatAmount({ amount, assetDecimals: doc.assetDecimals, unitPrice: doc.price.value }),
+      fiatAmount: computeFiatAmount({ amount, assetDecimals: doc.assetDecimals, unitPrice: doc.price.value, buyerFeeBps }),
     };
   }
 
@@ -1078,7 +1081,13 @@ export class CampfireService {
     const move = ((after - before) / before) * 10_000;
     const against = takerIsBuyer ? move : -move;
     trade.quote = quote;
-    trade.fiatAmount = computeFiatAmount({ amount: trade.amount, assetDecimals: trade.assetDecimals, unitPrice: quote.price, marginBps: trade.marginBps });
+    trade.fiatAmount = computeFiatAmount({
+      amount: trade.amount,
+      assetDecimals: trade.assetDecimals,
+      unitPrice: quote.price,
+      marginBps: trade.marginBps,
+      buyerFeeBps: trade.buyerFeeBps,
+    });
     if (against > REQUOTE_MAX_MOVE_BPS) {
       trade.repricedAt = now;
       // The taker gets a fresh hour to confirm, and the publisher another after that.
@@ -1114,6 +1123,11 @@ export class CampfireService {
 
     const now = this.nowSeconds();
     const doc = offerView.document;
+    // The buyer took the offer, so the buyer bears the fees: the seller still pays them in the deposit, and the
+    // buyer pays them back inside the fiat amount. The publisher pays nothing for having offered liquidity.
+    const rates = await this.getFeeRates();
+    const fees = await this.feesFor(doc, params.amount, rates);
+    const buyerFeeBps = feeBpsOf(fees, rates) || undefined;
     const trade: StoredTrade = {
       id: binToHex(randomBytes(16)),
       offerTxid: offerView.offerTxid,
@@ -1125,7 +1139,7 @@ export class CampfireService {
       assetDecimals: doc.assetDecimals,
       amount: params.amount,
       fiat: doc.fiat,
-      ...(await this.priceRequest(doc, params.amount, now)),
+      ...(await this.priceRequest(doc, params.amount, now, buyerFeeBps)),
       buyerPk: params.buyerPk.toLowerCase(),
       buyerDefiIndex: params.buyerDefiIndex,
       buyerPayoutPkh: params.buyerPayoutPkh.toLowerCase(),
@@ -1133,7 +1147,8 @@ export class CampfireService {
       buyerSessionPk: params.buyerSessionPk.toLowerCase(),
       arbiterPk: doc.arbiter.toLowerCase(),
       oraclePk: doc.oracle?.toLowerCase(),
-      fees: await this.feesFor(doc, params.amount),
+      fees,
+      ...(buyerFeeBps ? { buyerFeeBps } : {}),
       createdAt: now,
       updatedAt: now,
     };
@@ -1167,6 +1182,7 @@ export class CampfireService {
 
     const now = this.nowSeconds();
     const doc = offerView.document;
+    // The seller took the offer, so the seller bears the fees, paid in the deposit; the buyer pays the price only.
     const trade: StoredTrade = {
       id: binToHex(randomBytes(16)),
       offerTxid: offerView.offerTxid,
@@ -1242,6 +1258,7 @@ export class CampfireService {
       refundTime,
       nonce,
       ...(trade.fees && trade.fees.length > 0 ? { fees: trade.fees } : {}),
+      ...(trade.buyerFeeBps ? { buyerFeeBps: trade.buyerFeeBps } : {}),
     };
 
     const termsJson = JSON.stringify(terms);

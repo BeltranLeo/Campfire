@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { verifyPriceQuote } from '../../protocol/trades.js';
 import { expectedEscrowFunding } from '../../protocol/escrow.js';
 import { aliasFor } from '../alias';
-import { ApiError, apiGet, apiPost, type Offer, type PriceQuote, type Reputation, type TradeSummary } from '../api';
+import { ApiError, apiGet, apiPost, type FeeRatesInfo, type Offer, type PriceQuote, type Reputation, type TradeSummary } from '../api';
 import { assetInfo, type AssetInfo } from '../assets';
 import { Button } from '../components/Button';
 import { CoinIcon } from '../components/CoinIcon';
@@ -36,7 +36,7 @@ import {
   savePendingSession,
 } from '../take';
 import { DORMANT_DAYS } from '../sell';
-import { effectiveMode, resolveAmount, usablePrice, type AmountMode } from '../takeAmount';
+import { effectiveMode, fiatDifference, resolveAmount, takerFeeBps, usablePrice, type AmountMode } from '../takeAmount';
 import { useWallet } from '../wallet';
 import { useMessages } from '../lang';
 
@@ -131,15 +131,20 @@ function TakeOffer({ offer }: { offer: Offer }) {
   const unitPrice = price.type === 'fixed' ? price.value : verified?.price ?? null;
   const marginBps = price.type === 'floating' ? price.marginBps : 0;
 
-  // --- Amount: money by default, because that is what the buyer has in mind ---
-  const asked = { min: BigInt(doc.min), max: BigInt(doc.max), assetDecimals: doc.assetDecimals, unitPrice, marginBps };
+  // --- The service fee: the buyer took the offer, so the buyer pays it, on top of the price ---
+  const rates = usePoll(() => apiGet<FeeRatesInfo>('/api/fees'), 'fees');
+  const buyerFeeBps = takerFeeBps(rates.data, doc.asset, price.type === 'floating');
+
+  // --- Amount: money by default, because that is what the buyer has in mind. Every fiat figure includes the fee ---
+  const asked = { min: BigInt(doc.min), max: BigInt(doc.max), assetDecimals: doc.assetDecimals, unitPrice, marginBps, buyerFeeBps };
   const priced = usablePrice(unitPrice, marginBps, doc.assetDecimals);
   const [wanted, setWanted] = useState<AmountMode>('fiat');
   const [fiatInput, setFiatInput] = useState<string | null>(null);
   const [coinInput, setCoinInput] = useState(() => toAmountInput(doc.min, asset));
   const mode = effectiveMode(wanted, { hasPrice: priced });
-  const priceArgs = unitPrice ? { unitPrice, marginBps, assetDecimals: doc.assetDecimals } : null;
-  const fiatOf = (units: bigint) => (priceArgs && priced ? fiatForUnits({ units, ...priceArgs }) : null);
+  const priceArgs = unitPrice ? { unitPrice, marginBps, buyerFeeBps, assetDecimals: doc.assetDecimals } : null;
+  // Until the rates arrive the fee is unknown, so no fiat figure is shown rather than one that would grow.
+  const fiatOf = (units: bigint) => (priceArgs && priced && rates.data ? fiatForUnits({ units, ...priceArgs }) : null);
   // Until the buyer types, the field offers the fiat price of the smallest amount.
   const input = mode === 'fiat' ? (fiatInput ?? fiatOf(BigInt(doc.min)) ?? '') : coinInput;
   const result = resolveAmount({ ...asked, mode, input });
@@ -154,6 +159,8 @@ function TakeOffer({ offer }: { offer: Offer }) {
   // What the buyer pays is recomputed from the units that will be sent, never from the number typed.
   const payFiat = amount !== null && amount > 0n ? fiatOf(amount) : null;
   const youPay = payFiat ? formatFiatAmount(payFiat, doc.fiat) : null;
+  const feeFiat = payFiat && priceArgs && buyerFeeBps > 0 ? fiatDifference(payFiat, fiatForUnits({ units: amount!, ...priceArgs, buyerFeeBps: 0 }) ?? payFiat) : null;
+  const feeLine = feeFiat ? t.feeIncluded(buyerFeeBps / 100, formatFiatAmount(feeFiat, doc.fiat)) : null;
 
   function chooseMode(next: AmountMode) {
     // Carry the amount across so switching does not lose what was typed.
@@ -292,7 +299,8 @@ function TakeOffer({ offer }: { offer: Offer }) {
                 fiat={doc.fiat}
                 asset={asset}
                 holds={t.priceHeldTake}
-                loading={price.type === 'floating' && quote.loading && !quote.data}
+                fee={feeLine}
+                loading={(price.type === 'floating' && quote.loading && !quote.data) || (rates.loading && !rates.data)}
               />
             )}
 
@@ -408,6 +416,19 @@ function TakeBuyOffer({ offer }: { offer: Offer }) {
       ? fiatForUnits({ units: amount, unitPrice, marginBps, assetDecimals: doc.assetDecimals })
       : null;
   const youReceive = receiveFiat ? formatFiatAmount(receiveFiat, doc.fiat) : null;
+
+  // The seller took the offer, so the seller pays the service fee, in BCH with the deposit. Shown here as its
+  // share of what the seller receives, so it can be weighed before sending the request.
+  const rates = usePoll(() => apiGet<FeeRatesInfo>('/api/fees'), 'fees');
+  const sellerFeeBps = takerFeeBps(rates.data, doc.asset, price.type === 'floating');
+  const feeLine = (() => {
+    if (sellerFeeBps === 0 || !receiveFiat) return null;
+    const cents = parseAmount(receiveFiat, 2);
+    if (cents === null) return null;
+    const feeCents = (cents * BigInt(sellerFeeBps)) / 10_000n;
+    const fee = `${feeCents / 100n}.${(feeCents % 100n).toString().padStart(2, '0')}`;
+    return t.feeYouPay(sellerFeeBps / 100, formatFiatAmount(fee, doc.fiat));
+  })();
 
   // The seller deposits once the buyer accepts, so the wallet must already hold the deposit: a request the seller
   // cannot fund would only make the buyer wait for nothing.
@@ -530,6 +551,7 @@ function TakeBuyOffer({ offer }: { offer: Offer }) {
                 fiat={doc.fiat}
                 asset={asset}
                 holds={t.priceHeldRequest}
+                fee={feeLine}
                 loading={price.type === 'floating' && quote.loading && !quote.data}
               />
             )}
@@ -663,6 +685,8 @@ function TakeWell(props: {
   asset: AssetInfo;
   /** When the final price is signed and how long it holds, worded for this side. */
   holds: string;
+  /** The service fee the one taking the offer pays, when there is one. */
+  fee?: string | null;
   loading: boolean;
 }) {
   const t = useMessages().take;
@@ -677,6 +701,7 @@ function TakeWell(props: {
       ) : props.loading ? null : (
         <p className="cf-small cf-muted">{t.priceUnavailable}</p>
       )}
+      {props.fee && <p className="cf-small cf-muted">{props.fee}</p>}
     </div>
   );
 }

@@ -791,6 +791,7 @@ function PaymentDetails({ trade, fiat }: { trade: Trade; fiat: string }) {
       <dt>{t.amount}</dt>
       <dd>
         <span className="cf-num">{fiat}</span>
+        {trade.buyerFeeBps ? <span className="cf-small cf-muted"> {t.includesFee(trade.buyerFeeBps / 100)}</span> : null}
       </dd>
     </>
   );
@@ -1155,6 +1156,7 @@ function OnChainDetails(props: {
                 <dt>{t.fiatAmount}</dt>
                 <dd>
                   <span className="cf-num">{props.fiat}</span>
+                  {trade.buyerFeeBps ? <span className="cf-small cf-muted"> {t.includesFee(trade.buyerFeeBps / 100)}</span> : null}
                 </dd>
                 <dt>{t.paidTo}</dt>
                 <dd>

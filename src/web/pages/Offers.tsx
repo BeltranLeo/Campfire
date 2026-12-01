@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { aliasFor } from '../alias';
-import { ApiError, apiGet, type Offer, type PriceQuote } from '../api';
+import { ApiError, apiGet, type FeeRatesInfo, type Offer, type PriceQuote } from '../api';
 import { assetInfo, type AssetInfo } from '../assets';
 import { Button } from '../components/Button';
 import { OfferHeader, OfferRow, OfferRowSkeleton, type OfferColumns } from '../components/OfferRow';
@@ -19,6 +19,7 @@ import {
 } from '../format';
 import { fiatForUnits, parseFiatCents, unitsForFiat } from '../fiatAmount';
 import { parseAmount } from '../take';
+import { takerFeeBps } from '../takeAmount';
 import { usePoll } from '../hooks/usePoll';
 import { useMessages } from '../lang';
 import type { Messages } from '../messages';
@@ -106,6 +107,10 @@ export function Offers() {
         (!method || offerTakes(offer.document.paymentMethods, offer.document.fiat, method)),
     );
 
+  // A buyer who takes a sell offer pays the service fee on top of the price, so the money typed buys a little less;
+  // the rates differ between fixed and market prices, so leaving the fee out would also misrank the offers.
+  const rates = usePoll(() => apiGet<FeeRatesInfo>('/api/fees'), 'fees');
+
   // The pay field needs one currency. Use the filtered one, else the one most listed offers are in.
   const payFiat = fiat || majority(filtered.map(({ offer }) => offer.document.fiat));
   const payCents = intent === 'buy' ? parseFiatCents(amount) : null;
@@ -123,7 +128,13 @@ export function Offers() {
     let outside: 'below' | 'above' | false = false;
     if (hasAmount && rate) {
       if (payCents !== null && doc.fiat === payFiat) {
-        const units = unitsForFiat({ fiatCents: payCents, unitPrice: rate.unitPrice, marginBps: rate.marginBps, assetDecimals: asset.decimals });
+        const units = unitsForFiat({
+          fiatCents: payCents,
+          unitPrice: rate.unitPrice,
+          marginBps: rate.marginBps,
+          buyerFeeBps: takerFeeBps(rates.data, doc.asset, doc.price.type === 'floating'),
+          assetDecimals: asset.decimals,
+        });
         if (units === null) result = null;
         else if (units < BigInt(doc.min)) outside = 'below';
         else if (units > BigInt(doc.max)) outside = 'above';

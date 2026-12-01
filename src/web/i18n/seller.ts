@@ -132,8 +132,10 @@ const en = {
   backToTrades: 'Back to My trades',
   // Service fees
   feeTo: (amount: string, oracle: boolean) => `${amount} to the ${oracle ? 'price oracle' : 'arbiter'}`,
-  feeNote: (parts: string) =>
-    `The same transaction pays the service fees: ${parts}. They are paid in BCH and are not returned if the trade is cancelled or refunded.`,
+  feeNote: (parts: string, paidBack: boolean) =>
+    `The same transaction pays the service fees: ${parts}. They are paid in BCH and are not returned if the trade is cancelled or refunded.${
+      paidBack ? ' The buyer took your offer, so the buyer pays them back: they are included in the amount you receive.' : ''
+    }`,
   // seller.ts
   writeDetails: 'Write the payment details the buyer should pay to.',
   writeHow: 'Write how the buyer should pay you.',
@@ -289,8 +291,10 @@ const es: typeof en = {
   droppedBody: 'La solicitud se rechazó o no se financió a tiempo. No se bloqueó nada.',
   backToTrades: 'Volver a Mis operaciones',
   feeTo: (amount, oracle) => `${amount} ${oracle ? 'al oráculo de precios' : 'al árbitro'}`,
-  feeNote: (parts) =>
-    `La misma transacción paga las comisiones del servicio: ${parts}. Se pagan en BCH y no se devuelven si la operación se cancela o se reembolsa.`,
+  feeNote: (parts, paidBack) =>
+    `La misma transacción paga las comisiones del servicio: ${parts}. Se pagan en BCH y no se devuelven si la operación se cancela o se reembolsa.${
+      paidBack ? ' El comprador tomó tu oferta, así que te las devuelve: están incluidas en el monto que recibes.' : ''
+    }`,
   writeDetails: 'Escribe los datos de pago a los que debe pagar el comprador.',
   writeHow: 'Escribe cómo debe pagarte el comprador.',
   depositNeedsToken: (need, name, have) =>

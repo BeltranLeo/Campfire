@@ -27,6 +27,14 @@ describe('unitsForFiat', () => {
     expect(back).toBeLessThanOrEqual(10_000);
     expect(back).toBeGreaterThan(9_999.98);
   });
+  it('includes the buyer\'s service fee in the typed amount', () => {
+    // 10,000 ARS with a 1% fee buys what 9,900.99 ARS buys without it.
+    const withFee = unitsForFiat({ fiatCents: 1_000_000n, unitPrice: '359771', buyerFeeBps: 100, assetDecimals: 8 })!;
+    expect(withFee).toBe(unitsForFiat({ fiatCents: 990_099n, unitPrice: '359771', assetDecimals: 8 }));
+    const back = Number(fiatForUnits({ units: withFee, unitPrice: '359771', buyerFeeBps: 100, assetDecimals: 8 }));
+    expect(back).toBeLessThanOrEqual(10_000);
+    expect(back).toBeGreaterThan(9_999.98);
+  });
   it('returns null for a price it cannot read', () => {
     expect(unitsForFiat({ fiatCents: 100n, unitPrice: '0', assetDecimals: 8 })).toBeNull();
     expect(unitsForFiat({ fiatCents: 100n, unitPrice: '1e5', assetDecimals: 8 })).toBeNull();

@@ -248,6 +248,8 @@ export interface Trade extends TradeSummary {
   oraclePk?: string;
   /** Service fees the seller pays in the deposit, fixed when the trade was requested (protocol section 5.1). */
   fees?: TradeFee[];
+  /** On a sell offer: the buyer who took it pays the fees back, this many basis points on top of the price. */
+  buyerFeeBps?: number;
   refundTime?: number;
   termsJson?: string;
   escrowAddress?: string;

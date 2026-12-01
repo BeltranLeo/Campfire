@@ -274,9 +274,12 @@ When the seller accepts, both clients hold the same trade-terms document:
   "fees": [
     { "role": "arbiter", "pkh": "…", "satoshis": "625" },
     { "role": "oracle", "pkh": "…", "satoshis": "625" }
-  ]
+  ],
+  "buyerFeeBps": 50
 }
 ```
+
+`fiatAmount` is the price of `amount` with the margin, plus `buyerFeeBps` of it when present: the buyer took this sell offer and pays the service fees back (section 5.1). `fiatAmount = amount × price × (1 + marginBps/10000) × (1 + buyerFeeBps/10000)`, rounded half-up to cents once, at the end.
 
 `tradeId` = SHA-256 of these bytes. It is a constructor parameter of the escrow contract, so the escrow address commits to every term: the price, the oracle that signed it, the fiat amount, the session keys and the service fees (section 5.1). Anyone holding the document can recompute the address and check it against the chain.
 
@@ -469,7 +472,9 @@ The same contract handles BCH and any CashToken, because the payout rule copies 
 
 ### 5.1 Service fees
 
-The seller pays a fee to the arbiter and, on a floating-price trade, to the price oracle. The fees are extra outputs of the funding transaction, next to the escrow output, so the escrow contract does not change.
+Whoever takes an offer pays a fee to the arbiter and, on a floating-price trade, to the price oracle; publishing is free, which rewards those who bring liquidity. The fees are extra outputs of the funding transaction, next to the escrow output, so the escrow contract does not change.
+
+- **Who pays.** The seller always builds the funding transaction, so the seller always pays the fee outputs. On a buy offer the seller is the taker, and that is the end of it. On a sell offer the buyer is the taker and pays them back with the price, in fiat: the terms carry `buyerFeeBps`, the sum of the rates of the roles actually paid, and `fiatAmount` includes it (section 3.3). The buyer therefore needs no BCH. When the price is quoted again at acceptance, the same `buyerFeeBps` applies to the new price.
 
 - **Rates.** Basis points of the trade's value, one rate per role (0.25% each by default). The administrator changes them with `POST /api/admin/fees` (admin token), from the arbiter console; `GET /api/fees` returns them. Each rate is a whole number between 0 and 500 (5%).
 - **Fixed per trade.** The service computes the fees when the trade is requested, shows them with the request and copies them into the trade terms (`fees`), so they are part of `tradeId`. A later change of rates does not affect a trade already requested.
@@ -480,7 +485,8 @@ The seller pays a fee to the arbiter and, on a floating-price trade, to the pric
 - **Fixed-price offers** have no oracle, so they pay no oracle fee.
 - **Checks.** The terms are refused if a fee pays a key other than its role's, appears twice, is below the dust limit, or, on a BCH trade, is above 5% of the amount. The seller's client refuses terms whose fees differ from the ones shown with the request. The service counts the trade as funded only if the funding transaction has an output of at least each fee to its address.
 - **Not refundable.** The fees are paid with the deposit, so they stay paid if the trade is later cancelled or refunded.
-- Trades whose terms have no `fees` field (all trades before this section existed) pay no fee.
+- Trades whose terms have no `fees` field (all trades before this section existed) pay no fee. Trades whose terms have `fees` but no `buyerFeeBps` (buy offers, and sell offers requested before the taker paid) leave the fees with the seller.
+- **Checks on `buyerFeeBps`.** A whole number from 1 to 1,000 (both roles at the highest rate), and only with `fees`. The arbiter console recomputes `fiatAmount` with it, so a dispute can check what the buyer owed.
 
 ## 6. Payment details and chat
 

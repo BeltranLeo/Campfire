@@ -210,6 +210,8 @@ const en = {
   marketPrice: 'market price',
   quoteSigned: 'Quote signed by oracle',
   fiatAmount: 'Fiat amount',
+  // `percent` is 1 for 1%: the service fee the buyer pays back when they took a sell offer (protocol section 5.1).
+  includesFee: (percent: number) => `Includes the ${percent}% service fee, paid by whoever takes an offer.`,
   paidTo: 'Paid to',
   chosenOnAccept: 'Chosen when the buyer accepts',
   yourAddress: 'An address of your wallet',
@@ -427,6 +429,7 @@ const es: typeof en = {
   marketPrice: 'precio de mercado',
   quoteSigned: 'Cotización firmada por el oráculo',
   fiatAmount: 'Monto en moneda local',
+  includesFee: (percent) => `Incluye la comisión del servicio del ${String(percent).replace('.', ',')} %, que paga quien toma una oferta.`,
   paidTo: 'Se paga a',
   chosenOnAccept: 'Se elige cuando el comprador acepta',
   yourAddress: 'Una dirección de tu billetera',

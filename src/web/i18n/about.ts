@@ -16,7 +16,7 @@ const en = {
     },
     {
       title: 'A buyer takes it',
-      body: 'The buyer picks an amount. The price is locked with a quote signed by the price oracle. Taking an offer is free and needs no signature, and the buyer does not need any BCH.',
+      body: 'The buyer picks an amount. The price is locked with a quote signed by the price oracle. Taking an offer needs no signature, the buyer does not need any BCH, and the service fee is included in what the buyer pays.',
     },
     {
       title: 'The seller locks the coins',
@@ -71,7 +71,7 @@ const en = {
     { q: 'Do I need BCH to buy?', a: 'No. The seller locks the coins first. You only need a wallet to receive them.' },
     {
       q: 'What does it cost?',
-      a: 'Nothing for the buyer. The seller pays the network fee and a small fee to the arbiter and, at market price, to the price oracle: 0.5% each today. The fees are shown before anything is locked, and Campfire pays the fee to publish a buy offer.',
+      a: 'Publishing an offer has no service fee: whoever takes it pays a small fee to the arbiter and, at market price, to the price oracle, 0.5% each today. A buyer who takes a sell offer pays it with the price and needs no BCH; a seller who takes a buy offer pays it in BCH with the deposit. The seller also pays the network fee. The fee is shown before you take an offer, and Campfire pays the network fee to publish a buy offer.',
     },
     {
       q: 'Who holds the coins during a trade?',
@@ -112,7 +112,7 @@ const es: typeof en = {
     },
     {
       title: 'Un comprador la toma',
-      body: 'El comprador elige un monto. El precio queda fijo con una cotización firmada por el oráculo de precios. Tomar una oferta es gratis y no hace falta firmar, y el comprador no necesita tener BCH.',
+      body: 'El comprador elige un monto. El precio queda fijo con una cotización firmada por el oráculo de precios. Tomar una oferta no requiere firma, el comprador no necesita tener BCH y la comisión del servicio va incluida en lo que paga.',
     },
     {
       title: 'El vendedor bloquea las monedas',
@@ -167,7 +167,7 @@ const es: typeof en = {
     { q: '¿Necesito BCH para comprar?', a: 'No. Primero el vendedor bloquea las monedas. Solo necesitas una billetera para recibirlas.' },
     {
       q: '¿Cuánto cuesta?',
-      a: 'Nada para el comprador. El vendedor paga la comisión de la red y una pequeña tarifa al árbitro y, con precio de mercado, al oráculo de precios: hoy, 0,5 % cada una. Las tarifas se muestran antes de bloquear nada, y Campfire paga la comisión para publicar una oferta de compra.',
+      a: 'Publicar una oferta no paga comisión del servicio: la paga quien la toma, una pequeña tarifa al árbitro y, con precio de mercado, al oráculo de precios, hoy 0,5 % cada una. El comprador que toma una oferta de venta la paga junto con el precio y no necesita BCH; el vendedor que toma una oferta de compra la paga en BCH junto con el depósito. El vendedor también paga la comisión de la red. La tarifa se muestra antes de tomar la oferta, y Campfire paga la comisión de red para publicar una oferta de compra.',
     },
     {
       q: '¿Quién tiene las monedas durante una operación?',
