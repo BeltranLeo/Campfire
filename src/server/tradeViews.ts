@@ -1,7 +1,7 @@
 // What a trade record looks like over HTTP, by who asks (protocol section 6, "Who reads a trade").
 //
 // A trade record links two identities to an amount, a fiat sum, payout addresses and, in a dispute, a reason in
-// plain text. Only the two parties and the arbiter need that link. Everyone else, a judge without a wallet
+// plain text. Only the two parties and the arbiter need that link. Everyone else, a visitor without a wallet
 // included, gets the public view: what the chain shows anyway (escrow, deposit, settlement) and the state.
 
 import type { StoredTrade } from './storage.js';

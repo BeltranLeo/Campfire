@@ -1,7 +1,7 @@
 import { setAdvanced, useAdvanced } from '../advanced';
 import { useMessages } from '../lang';
 
-// The switch for technical details, in the footer, where a visitor without a wallet (a judge, say) finds it too.
+// The switch for technical details, in the footer, where a visitor without a wallet finds it too.
 // A real checkbox with role="switch", so keyboards and screen readers get it for free.
 export function AdvancedSwitch({ compact }: { compact?: boolean }) {
   const on = useAdvanced();

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
-import { BANNER_LINKS, PROTOCOL_SPEC_URL, REPO_URL, SLIDES_URL, VOTING_ADDRESS } from '../links';
+import { PROTOCOL_SPEC_URL, REPO_URL } from '../links';
 import { setLang, useLang, useMessages } from '../lang';
 import type { Lang, Messages } from '../messages';
 import { alertsOn, askToNotify, canAskToNotify, setAlertsOn } from '../alerts';
@@ -9,13 +9,12 @@ import { useWallet } from '../wallet';
 import logoDark from '../logos/logo-dark.svg';
 import logoSymbol from '../logos/symbol-64.png';
 import { AdvancedSwitch } from './AdvancedSwitch';
-import { CopyButton } from './CopyButton';
 import { Icon, type IconName } from './Icon';
 import { NavBadge, NotificationsProvider } from './Notifications';
 import { BottomNav, WalletButton, WalletError } from './Wallet';
 
-// One nav with and without a wallet, so connecting only adds the `app` pages and a judge keeps How it works and
-// Transparency while trading. Without a wallet the logo leads to the landing page at "/"; with one, "/" is Home.
+// One nav with and without a wallet, so connecting only adds the `app` pages and How it works and Transparency
+// stay in reach while trading. Without a wallet the logo leads to the landing page at "/"; with one, "/" is Home.
 // Trades counts the trades waiting for this person, Chats the unread messages (components/Notifications.tsx).
 // Below 720px, with a wallet, this nav is hidden: BottomNav takes over and the wallet menu links the two site pages.
 const NAV: { to: string; label: keyof Messages['nav']; app?: boolean }[] = [
@@ -35,13 +34,12 @@ export function Shell() {
   useWalletCoinsSync();
   const nav = NAV.filter((item) => connected || !item.app);
   const t = useMessages().nav;
-  // The landing page (a visitor at "/") brings its own header and footer: only the hackathon banner stays above it.
+  // The landing page (a visitor at "/") brings its own header and footer.
   const landing = useLocation().pathname === '/' && wallet.status !== 'connected' && wallet.status !== 'connecting';
 
   // The provider is always there, so connecting or disconnecting never remounts the page; it is idle without a wallet.
   return (
     <NotificationsProvider identity={connected ? wallet.identity : null}>
-      <Banner />
       {!landing && (
         <header className="cf-header">
           <div className="s-headerbar">
@@ -73,68 +71,19 @@ export function Shell() {
   );
 }
 
-// The hackathon banner is on every page, in English in both languages: it is for the judges. On a phone the five
-// links fold behind one line, so the banner takes one row instead of four; it never disappears. The CashTokens
-// address for the vote has a row of its own, in full and with a copy button, on every screen size.
-function Banner() {
-  const links = (
-    <span className="cf-banner__links">
-      {BANNER_LINKS.map((link) =>
-        link.url ? (
-          <a key={link.label} href={link.url} target="_blank" rel="noreferrer">
-            {link.label}
-          </a>
-        ) : (
-          <span key={link.label}>{link.label}</span>
-        ),
-      )}
-    </span>
-  );
-  return (
-    <>
-      <div className="cf-banner">
-        <strong>BCH BLAZE 2026 · Mainnet track</strong>
-        <span className="s-desktoponly">{links}</span>
-        <details className="s-bannerfold">
-          <summary>Slides, code &amp; demo</summary>
-          {links}
-        </details>
-      </div>
-      {VOTING_ADDRESS && (
-        <div className="cf-banner s-bannervote">
-          <span>Vote with CashTokens:</span>
-          <span className="cf-mono s-bannervote__address">{VOTING_ADDRESS}</span>
-          <CopyButton value={VOTING_ADDRESS} label="Copy" copiedLabel="Copied" />
-        </div>
-      )}
-    </>
-  );
-}
-
-// The hackathon banner above stays in English in both languages: it is for the judges.
 function Footer() {
   const t = useMessages().footer;
   return (
     <footer className="cf-footer">
       <div className="s-footer">
-        <div className="s-vote">
-          <span className="cf-label">{t.vote}</span>
-          <span className="cf-row" data-nowrap>
-            <span className="cf-mono" style={{ overflowWrap: 'anywhere' }}>
-              {VOTING_ADDRESS ?? 'bitcoincash:z[VOTING ADDRESS]'}
-            </span>
-            {VOTING_ADDRESS && <CopyButton value={VOTING_ADDRESS} />}
-          </span>
-        </div>
         <div className="cf-row" style={{ gap: 'var(--space-4)' }}>
           <a href={REPO_URL}>GitHub</a>
           <a href={PROTOCOL_SPEC_URL}>{t.spec}</a>
-          <a href={SLIDES_URL}>{t.slides}</a>
           <Link to="/roadmap">{t.roadmap}</Link>
           <span>{t.mainnet}</span>
         </div>
         {/* Display settings stay in view in one compact row, so nothing opens and the footer never shifts. The
-            technical-details switch is here too, so a visitor without a wallet (a judge, say) sees it right away and
+            technical-details switch is here too, so a visitor without a wallet sees it right away and
             can open every technical detail at once. */}
         <div className="s-footsettings">
           <LangSwitch />

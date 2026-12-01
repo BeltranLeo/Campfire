@@ -60,9 +60,7 @@ const en = {
     transparency: 'Transparency',
   },
   footer: {
-    vote: 'Vote for Campfire with CashTokens',
     spec: 'Protocol spec',
-    slides: 'Pitch slides',
     roadmap: 'Roadmap',
     mainnet: 'Mainnet. Real funds.',
     language: 'Language',
@@ -268,9 +266,7 @@ const es: Messages = {
     transparency: 'Transparencia',
   },
   footer: {
-    vote: 'Vota por Campfire con CashTokens',
     spec: 'Especificación del protocolo',
-    slides: 'Diapositivas del pitch',
     roadmap: 'Hoja de ruta',
     mainnet: 'Mainnet. Fondos reales.',
     language: 'Idioma',

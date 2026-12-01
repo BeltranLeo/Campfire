@@ -249,7 +249,7 @@ function WalletMenu({ onClose }: { onClose: () => void }) {
 
 // On a phone the wallet is usually on the same device, so the link comes first and the QR code is folded.
 // On a computer the QR code is the way in, with the same link in plain view below it: some wallets take it pasted,
-// and a wallet on this computer opens it directly (a BCH Blaze judge asked for it).
+// and a wallet on this computer opens it directly.
 function PairingDialog({ uri, qrUri, onClose }: { uri: string; qrUri: string; onClose: () => void }) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);

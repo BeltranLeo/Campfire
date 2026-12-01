@@ -28,8 +28,8 @@ import wall from '../landing/img/wall.png';
 
 // The front page for a visitor, exactly as Aye designed it (design/landing.src.html on the design branch): the
 // markup and styles are hers, kept in src/web/landing/, and only the buttons are wired to the app's pages.
-// The page brings its own header and footer, so the Shell draws only the hackathon banner above it; the app's
-// wallet button goes into her header, at the top right, as the hackathon rules ask.
+// The page brings its own header and footer, so the Shell draws neither; the app's wallet button goes into her
+// header, at the top right, where people look for it.
 
 const IMAGES: Record<string, string> = {
   BAND_I2N: bandI2n,

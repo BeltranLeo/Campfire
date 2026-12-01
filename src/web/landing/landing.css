@@ -607,17 +607,16 @@
   .lp .coin, .lp .map-coin { display: none; }
   .lp .badge { opacity: 1; transform: none; }
 }
-/* In the app the hackathon banner sits above the page, so the header sticks to the top once the banner scrolls
-   away instead of being fixed over the banner, the hero slides up under it as in the sketch, and the progress bar
-   rides at the header's bottom edge. */
+/* In the app the header sticks to the top of the page instead of being fixed, the hero slides up under it as in
+   the sketch, and the progress bar rides at the header's bottom edge. */
 /* As a page body `overflow-x: hidden` was harmless; on this wrapper it would make it a scroll box and stop every
    sticky part (header, contract map, phone, FAQ side) from sticking. `clip` hides the overflow the same way. */
 .lp { overflow-x: clip; }
 .lp .nav { position: sticky; }
 .lp .progress { position: absolute; top: 100%; }
 .lp .hero { margin-top: calc(-1 * var(--header)); }
-/* The hackathon rules want the wallet connection at the top right: the app's button, dressed like the header's
-   outline button on night blue. */
+/* The wallet connection sits at the top right: the app's button, dressed like the header's outline button on
+   night blue. */
 .lp .nav-wallet { display: contents; }
 .lp .nav-wallet .cf-btn { min-height: 40px; padding: 0 16px; font: 600 14px/20px var(--font-sans); background: transparent; border: 1px solid rgba(244,243,238,.45); border-radius: var(--r-md); color: var(--pearl); box-shadow: none; }
 .lp .nav-wallet .cf-btn:hover { background: rgba(244,243,238,.08); }
