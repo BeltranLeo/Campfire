@@ -1181,7 +1181,7 @@ describe('Who reads a trade (protocol section 6)', () => {
     expect(list.data.trades).toHaveLength(1);
     expect(list.data.trades[0].public).toBe(true);
     expect(list.data.trades[0].disputeReason).toBeUndefined();
-    expect(list.data.stats).toEqual({ completed: 0, bchSats: '0', demo: 0 });
+    expect(list.data.stats).toEqual({ completed: 0, bchSats: '0' });
     expect(list.data.nextCursor).toBeNull();
     expect((await ctx.jsonReq('GET', '/api/trades?limit=0x10')).status).toBe(400);
     expect((await ctx.jsonReq('GET', '/api/trades?limit=101')).status).toBe(400);

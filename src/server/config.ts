@@ -4,7 +4,7 @@
 import { secp256k1 } from '@bitauth/libauth';
 import { ElectrumNetworkProvider, type NetworkProvider } from 'cashscript';
 import { toBytes } from '../protocol/index.js';
-import { DemoSeller, deriveDemoSellerWallet } from './demo.js';
+import { SponsorWallet, deriveSponsorWallet } from './sponsor.js';
 import { createApiHandler } from './http.js';
 import { LivePriceFeed, OracleService, type PriceFeedProvider } from './oracle.js';
 import { createPgStorage } from './postgres.js';
@@ -21,7 +21,7 @@ export interface CampfireApp {
   handler: (req: Request) => Promise<Response>;
   service: CampfireService;
   storage: StorageAdapter;
-  demo?: DemoSeller;
+  sponsor?: SponsorWallet;
 }
 
 // Error messages name the variable, never its value.
@@ -49,8 +49,6 @@ export async function createAppFromEnv(
     provider?: NetworkProvider;
     priceFeed?: PriceFeedProvider;
     createStorage?: (databaseUrl: string) => StorageAdapter;
-    // The platform's way to finish work after the response (Vercel's waitUntil); see createApiHandler.
-    waitUntil?: (work: Promise<unknown>) => void;
   } = {},
 ): Promise<CampfireApp> {
   const errors: string[] = [];
@@ -79,13 +77,14 @@ export async function createAppFromEnv(
     errors.push(`ADMIN_TOKEN must be at least ${MIN_ADMIN_TOKEN_LENGTH} characters`);
   }
 
-  let demoWallet: ReturnType<typeof deriveDemoSellerWallet> | undefined;
-  const demoSeed = env.DEMO_SELLER_SEED?.trim();
-  if (demoSeed) {
-    if (!/^[0-9a-f]{32,128}$/i.test(demoSeed) || demoSeed.length % 2 !== 0) {
-      errors.push('DEMO_SELLER_SEED must be 16 to 64 bytes in hexadecimal');
+  // The wallet that pays for publishing buy offers. Without it, buy offers cannot be published.
+  let sponsorKeys: ReturnType<typeof deriveSponsorWallet> | undefined;
+  const sponsorSeed = env.SPONSOR_WALLET_SEED?.trim();
+  if (sponsorSeed) {
+    if (!/^[0-9a-f]{32,128}$/i.test(sponsorSeed) || sponsorSeed.length % 2 !== 0) {
+      errors.push('SPONSOR_WALLET_SEED must be 16 to 64 bytes in hexadecimal');
     } else {
-      demoWallet = deriveDemoSellerWallet(demoSeed);
+      sponsorKeys = deriveSponsorWallet(sponsorSeed);
     }
   }
 
@@ -103,25 +102,22 @@ export async function createAppFromEnv(
     provider,
     oracle,
     arbiterPrivateKey: arbiterKey,
-    demoSellerIdentity: demoWallet?.identity,
     offerCategory,
   });
 
-  let demo: DemoSeller | undefined;
-  if (demoWallet) {
-    demo = new DemoSeller({
-      service,
-      provider,
-      wallet: demoWallet,
-      withLock: storage.withLock ? (name, fn) => storage.withLock!(name, fn) : undefined,
-    });
-    await demo.init();
-  }
+  const sponsor = sponsorKeys
+    ? new SponsorWallet({
+        service,
+        provider,
+        wallet: sponsorKeys,
+        withLock: storage.withLock ? (name, fn) => storage.withLock!(name, fn) : undefined,
+      })
+    : undefined;
 
   return {
-    handler: createApiHandler({ service, oracle, demo, adminToken, waitUntil: deps.waitUntil }),
+    handler: createApiHandler({ service, oracle, sponsor, adminToken }),
     service,
     storage,
-    demo,
+    sponsor,
   };
 }

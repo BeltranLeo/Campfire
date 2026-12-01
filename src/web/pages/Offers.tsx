@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { SIMULATED_PAYMENT_METHOD } from '../../protocol/offers.js';
 import { aliasFor } from '../alias';
 import { ApiError, apiGet, type Offer, type PriceQuote } from '../api';
 import { assetInfo, type AssetInfo } from '../assets';
@@ -24,7 +23,7 @@ import { usePoll } from '../hooks/usePoll';
 import { useMessages } from '../lang';
 import type { Messages } from '../messages';
 import { myOffers } from '../mytrades';
-import { isSimulatedOffer, loadQuotes, loadReputations, priceOf, unique } from '../offerData';
+import { loadQuotes, loadReputations, priceOf, unique } from '../offerData';
 import { filterOptions, offerTakes } from '../paymentMethods';
 import { useWallet } from '../wallet';
 
@@ -144,8 +143,8 @@ export function Offers() {
   const rows = hasAmount
     ? // Answers first (most for the money), then offers that cannot answer, in the service's order.
       [...quoted].sort((a, b) => (b.result?.sortKey ?? -1) - (a.result?.sortKey ?? -1))
-    : // Demo offers first (the way in for a first visit), then BCH before tokens; otherwise the service's order.
-      [...quoted].sort((a, b) => Number(b.offer.isDemo) - Number(a.offer.isDemo) || Number(b.asset.isBch) - Number(a.asset.isBch));
+    : // BCH before tokens; otherwise the service's order.
+      [...quoted].sort((a, b) => Number(b.asset.isBch) - Number(a.asset.isBch));
 
   const showSkeleton = offers.loading && !offers.data;
   const failed = !offers.data && Boolean(offers.error);
@@ -320,19 +319,14 @@ export function Offers() {
                   key={offer.offerTxid}
                   to={`/offers/${offer.offerTxid}`}
                   columns={columns}
-                  party={
-                    offer.isDemo
-                      ? { initials: t.demoSellerInitials, name: t.demoSeller, detail: t.runByCampfire, demo: true }
-                      : { initials: alias.initials, name: alias.name, detail: trades === null ? null : t.trades(trades), demo: false }
-                  }
+                  party={{ initials: alias.initials, name: alias.name, detail: trades === null ? null : t.trades(trades) }}
                   price={price === null ? null : formatFiat(price, doc.fiat)}
                   asset={asset}
                   priceKind={priceKind(doc.price, t)}
                   limits={main}
                   limitsTone={tone}
                   limitsDetail={tone || !limits.fiat ? (limits.fiat ?? limits.coin) : limits.coin}
-                  methods={doc.paymentMethods.filter((m) => m !== SIMULATED_PAYMENT_METHOD).map(paymentMethodLabel)}
-                  simulated={isSimulatedOffer(offer)}
+                  methods={doc.paymentMethods.map(paymentMethodLabel)}
                   paymentWindow={formatPaymentWindow(doc.paymentWindowSec)}
                   action={intent === 'buy' ? m.common.buy : m.common.sell}
                 />

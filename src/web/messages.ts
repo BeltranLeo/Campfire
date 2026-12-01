@@ -171,11 +171,9 @@ const en = {
     copied: 'Copied',
     tryAgain: 'Try again',
     onChain: 'On-chain',
-    simulated: 'Simulated',
     offChain: 'Off-chain',
     onChainDetails: 'On-chain details',
     openInExplorer: (value: string) => `${value}, open in block explorer`,
-    simulatedPayment: 'Simulated payment',
     // Campfire's suggested methods (paymentMethods.ts) as shown on screen. Offers store the English name, so only the
     // label changes with the language and the offer filter keeps finding them.
     methodNames: {
@@ -376,11 +374,9 @@ const es: Messages = {
     copied: 'Copiado',
     tryAgain: 'Reintentar',
     onChain: 'En la cadena',
-    simulated: 'Simulado',
     offChain: 'Fuera de la cadena',
     onChainDetails: 'Detalles en la cadena',
     openInExplorer: (value: string) => `${value}, abrir en el explorador de bloques`,
-    simulatedPayment: 'Pago simulado',
     methodNames: {
       'Alias transfer': 'Transferencia a alias',
       'Bank transfer (CBU)': 'Transferencia bancaria (CBU)',

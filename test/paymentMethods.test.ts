@@ -21,7 +21,7 @@ describe('payment methods', () => {
     expect(offerTakes(['zelle', 'Payoneer'], 'USD', 'Zelle')).toBe(true);
     expect(offerTakes(['Bank transfer'], 'ARS', 'Bank transfer (CBU)')).toBe(true);
     expect(offerTakes(['Bank transfer'], 'USD', 'Bank transfer (CBU)')).toBe(false);
-    expect(offerTakes(['simulated'], 'USD', 'Zelle')).toBe(false);
+    expect(offerTakes(['Wise'], 'USD', 'Zelle')).toBe(false);
   });
 
   it('warns only about methods whose payments can be reversed', () => {

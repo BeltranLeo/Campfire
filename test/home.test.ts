@@ -1,20 +1,7 @@
 import { deriveHdPath, deriveHdPrivateNodeFromSeed, deriveHdPublicNode, encodeHdPublicKey, sha256, utf8ToBin } from '@bitauth/libauth';
 import { describe, expect, it } from 'vitest';
 import { freshReceiveAddress, type WalletScan } from '../src/web/coins.js';
-import type { Offer } from '../src/web/api.js';
-import { demoFirst } from '../src/web/offerData.js';
 import { derivePayoutPkhFromXpub, pkhToCashAddress } from '../src/protocol/keys.js';
-
-describe('the offers on Home', () => {
-  const offer = (id: string, isDemo = false): Offer => ({ offerTxid: id, isDemo }) as unknown as Offer;
-  const ids = (offers: Offer[]) => offers.map((o) => o.offerTxid);
-
-  it('puts the demo offers first and keeps the service order otherwise, dropping nothing', () => {
-    const offers = [offer('a'), offer('b'), offer('demo', true), offer('c')];
-    expect(ids(demoFirst(offers))).toEqual(['demo', 'a', 'b', 'c']);
-    expect(ids(demoFirst([offer('a'), offer('b')]))).toEqual(['a', 'b']);
-  });
-});
 
 describe('the receive address shown on Home', () => {
   const seed = new Uint8Array(64);

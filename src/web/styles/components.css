@@ -1,8 +1,8 @@
 /* Campfire components. The values follow the design system kit (campfire.css and its component guidelines); the
    selectors are the app's own, so the markup did not have to change. Every colour has one meaning:
    action = your turn · attention = a deadline · escrow = the contract or the other party is working ·
-   verified = confirmed on the network · arbiter = a dispute · danger = real or irreversible danger ·
-   simulated = the demo. Only line widths (1–4 px) and status dots stay as literal sizes. */
+   verified = confirmed on the network · arbiter = a dispute · danger = real or irreversible danger.
+   Only line widths (1–4 px) and status dots stay as literal sizes. */
 
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -78,17 +78,12 @@
 @media (prefers-reduced-motion: no-preference) { .cf-btn { transition: background-color .15s, color .15s; } }
 
 /* ---------- Provenance: the honesty rule ---------- */
-/* On-chain = green chip with a solid edge and a link out. Simulated = dashed edge on clear glass with the word
-   "Simulated": the shape and the text tell them apart, never the hue alone. */
+/* On-chain = green chip with a solid edge and a link out. Off-chain = a hollow dot and the word "Off-chain": the
+   shape and the text tell them apart, never the hue alone. */
 .cf-tag { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); border: 1px solid currentColor; font: 600 12px/16px var(--font-text); white-space: nowrap; color: var(--text-muted); background: transparent; }
 .cf-tag::before { content: ""; width: 8px; height: 8px; border-radius: var(--radius-pill); background: currentColor; }
 .cf-tag[data-kind="chain"] { color: var(--verified); background: var(--verified-bg); }
-.cf-tag[data-kind="sim"] { color: var(--simulated); border-style: dashed; background: var(--glass); }
-.cf-tag[data-kind="sim"]::before, .cf-tag[data-kind="offchain"]::before { background: transparent; border: 2px solid currentColor; }
-
-.cf-simbox { position: relative; border: 1px dashed var(--simulated); border-radius: var(--radius-lg); padding: var(--space-4); background: var(--glass); }
-.cf-simbox > .cf-simbox__label { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); color: var(--simulated); font-size: 13px; line-height: 18px; font-weight: 600; }
-.cf-simbox__body { background: var(--surface); border-radius: var(--radius-md); padding: var(--space-3); }
+.cf-tag[data-kind="offchain"]::before { background: transparent; border: 2px solid currentColor; }
 
 /* A chain reference: Geist Mono, shortened in the middle, opens the explorer. Explorer links are verifiable, so green. */
 .cf-hash { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; font-family: var(--font-data); font-size: 13px; line-height: 18px; font-weight: 400; color: var(--verified) !important; text-decoration: none; }
@@ -106,7 +101,6 @@
 .cf-pill[data-tone="verified"] { color: var(--verified); background: var(--verified-bg); }
 .cf-pill[data-tone="arbiter"] { color: var(--arbiter); background: var(--arbiter-bg); }
 .cf-pill[data-tone="danger"] { color: var(--danger); background: var(--danger-bg); }
-.cf-pill[data-tone="simulated"] { color: var(--simulated); border-style: dashed; background: var(--glass); }
 
 /* ---------- Glass: the contract's metaphor, it protects but you can see through it ---------- */
 /* Only for the wallet card, the contract panel, the navigation bars and the wallet menu; never behind forms,

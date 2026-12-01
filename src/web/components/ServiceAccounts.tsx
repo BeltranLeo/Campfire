@@ -14,7 +14,7 @@ import { Notice, Skeleton } from './States';
 
 const isError = (a: AccountBalance | AccountError): a is AccountError => 'error' in a;
 
-/** Addresses and balances of the demo seller bot and of the addresses the oracle and arbiter fees are paid to. */
+/** Addresses and balances of the wallet that pays for buy offers and of the addresses the oracle and arbiter fees are paid to. */
 export function ServiceAccounts({ token }: { token: string }) {
   const config = useConfig();
   const accounts = usePoll(() => apiGet<Accounts>('/api/admin/accounts', token), `accounts:${token}`);
@@ -33,7 +33,7 @@ export function ServiceAccounts({ token }: { token: string }) {
     );
   }
 
-  const { bot, oracle, arbiter, bchUsd } = accounts.data;
+  const { sponsor, oracle, arbiter, bchUsd } = accounts.data;
   return (
     <div className="cf-stack">
       <div className="cf-row" data-between>
@@ -45,27 +45,15 @@ export function ServiceAccounts({ token }: { token: string }) {
         </Button>
       </div>
 
-      {bot === null ? (
-        <p className="cf-small cf-muted">The demo seller is not enabled on this deployment.</p>
+      {sponsor === null ? (
+        <p className="cf-small cf-muted">The publication wallet is not configured on this deployment, so buy offers cannot be published.</p>
       ) : (
         <Account
-          title="Demo seller bot"
-          note="Funds the demo trades and pays for publishing offers. Send BCH to its address and PUSD to its token address."
-          account={bot}
+          title="Publication wallet"
+          note="Pays for publishing buy offers: about 1,500 sats each, the marker included. Send BCH to its address."
+          account={sponsor}
           pusd={pusd}
-        >
-          {!isError(bot) && (
-            <>
-              {bot.addressCount > 1 && (
-                <p className="cf-small cf-muted">
-                  The balance adds up {bot.addressCount} addresses: the main one and the payout addresses of trades that returned coins to the bot.
-                </p>
-              )}
-              <FundingCheck ok={bot.canFundMax.BCH} amount={formatBch(bot.maxBchSats)} />
-              <FundingCheck ok={bot.canFundMax.PUSD} amount={pusd(bot.maxPusdUnits)} pusd />
-            </>
-          )}
-        </Account>
+        />
       )}
       <Account
         title="Oracle"
@@ -124,24 +112,5 @@ function Account(props: {
       </dl>
       {props.children}
     </div>
-  );
-}
-
-/** Whether the bot can fund one trade at its maximum, by the same rule it decides with. */
-function FundingCheck({ ok, amount, pusd }: { ok: boolean | null; amount: string; pusd?: boolean }) {
-  if (ok === true) return null;
-  if (ok === null) {
-    return (
-      <Notice title={`Could not check a ${amount} trade`}>
-        The fees of a PUSD trade need the BCH price, and the price feed did not answer. Refresh in a moment.
-      </Notice>
-    );
-  }
-  return (
-    <Notice tone="attention" title={`Not enough for a ${amount} trade`}>
-      {pusd
-        ? 'A PUSD trade needs the tokens, plus about 0.0001 BCH for the escrow, the fees and the network fee. Send what is missing.'
-        : 'A BCH trade needs the amount, the fees and about 0.00003 BCH for the network fee. Send BCH to the address above.'}
-    </Notice>
   );
 }

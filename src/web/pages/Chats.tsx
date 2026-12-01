@@ -259,9 +259,8 @@ function ChatPane({ entry }: { entry: ChatEntry }) {
   );
 }
 
-/** The other side of the trade as the list names them: the demo bot by what it is, anyone else by role and name. */
+/** The other side of the trade as the list names them: by role and name. */
 function otherParty(t: Messages['chats'], trade: Trade, role: ChatEntry['role']): string {
-  if (trade.isDemo) return role === 'buyer' ? t.demoSeller : t.demoBuyer; // Invented copy
   // Invented copy: mirrors the design's "Seller …"
   return role === 'buyer' ? t.sellerNamed(aliasFor(trade.sellerIdentity).name) : t.buyerNamed(aliasFor(trade.buyerIdentity).name);
 }

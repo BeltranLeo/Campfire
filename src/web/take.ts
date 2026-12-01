@@ -135,15 +135,6 @@ export function parseAmount(input: string, decimals: number): bigint | null {
   return BigInt((match[1] || '0') + (match[2] ?? '').padEnd(decimals, '0'));
 }
 
-/** Which of the demo seller's limits a 429 refers to (the three Take-* screens), from the server's wording. */
-export function demoLimitKind(message: string): 'busy' | 'daily' | 'funds' | null {
-  const text = message.toLowerCase();
-  if (text.includes('busy')) return 'busy';
-  if (text.includes('daily limit')) return 'daily';
-  if (text.includes('run out of funds')) return 'funds';
-  return null;
-}
-
 /**
  * After a take whose answer was lost (a timeout, or an error after the trade was recorded), finds the
  * trade this browser started by its session key: the buyer's on a sell offer, the seller's on a buy offer.

@@ -111,7 +111,7 @@ describe('what changed', () => {
   });
 
   it('stays quiet about a new trade the person started, even one that already waits for them', () => {
-    // Taking a demo offer returns the trade already funded: the buyer's turn, but they know.
+    // A trade the person started is theirs to follow, even when it already waits for them.
     expect(diff(snap([]), snap([trade('Funded')]), 'buyer', () => 0, NOW)).toEqual([]);
   });
 

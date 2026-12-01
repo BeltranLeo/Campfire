@@ -1,4 +1,4 @@
-// The admin token that lets a person act as the arbiter of trades the demo does not cover. It is only held
+// The admin token that lets a person act as the arbiter of trades that name Campfire's arbiter key. It is only held
 // in this module's memory: not in localStorage, not in the URL, gone on reload. Anything that can read the
 // page can read it, so it stays out of every place that outlives the tab.
 

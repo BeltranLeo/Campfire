@@ -29,8 +29,6 @@ a.o-row:focus-visible { outline-offset: -2px; border-radius: var(--radius-md); }
 .o-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .o-name { font-size: 15px; line-height: 20px; font-weight: 600; overflow-wrap: anywhere; }
 .o-avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--radius-pill); border: 1px solid var(--border); background: var(--bg); color: var(--text); font: 600 13px/1 var(--font-display); }
-/* The demo seller's mark is dashed like every other simulated thing. */
-.o-avatar[data-demo] { border: 1px dashed var(--simulated); color: var(--simulated); }
 
 /* Amounts are data: Geist Mono with tabular figures. */
 .o-value { font: 500 15px/20px var(--font-data); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

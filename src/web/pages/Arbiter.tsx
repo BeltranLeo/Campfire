@@ -10,7 +10,7 @@ import { ArbiterTokenForm } from '../components/ArbiterTokenForm';
 import { sinceFor, mergeById } from '../chat';
 import { Button } from '../components/Button';
 import { ChatPlaintext } from '../components/ChatImage';
-import { HashLink, ProvenanceTag, SimBox } from '../components/Provenance';
+import { HashLink, ProvenanceTag } from '../components/Provenance';
 import { EmptyState, Notice, Skeleton } from '../components/States';
 import { StatusPill } from '../components/StatusPill';
 import { useConfig } from '../config';
@@ -20,15 +20,11 @@ import { usePoll } from '../hooks/usePoll';
 import { useMessages } from '../lang';
 import { checkEscrow, checkForArbiter, isFinal, newerTrade, signedPayoutPkh, signedTerms, type EscrowCheck } from '../trade';
 
-// The arbiter console. Two kinds of trade reach it:
-//  - Against the demo seller (Arbiter-* screens): any visitor may decide a disputed one; the service signs the
-//    verdict with the real arbiter key and settles the real escrow. Who decides is simulated.
-//  - Between two wallets: only whoever holds the admin token (arbiterToken.ts) may decide, when the offer names
-//    the service's arbiter key. The design has no screens for this one; its copy is invented and marked.
+// The arbiter console (Arbiter-* screens). Only whoever holds the admin token (arbiterToken.ts) may decide a trade,
+// and only when its offer names the service's arbiter key. Copy the design does not have is invented and marked.
 //
 // The page reads the trade with the admin token when there is one: without it the service sends only the public
-// view, except on a disputed demo trade. Only the decrypted chat needs ?arbiter=true, and only while the trade
-// is disputed.
+// view. Only the decrypted chat needs ?arbiter=true, and only while the trade is disputed.
 
 const POLL_MS = 3000;
 
@@ -39,8 +35,7 @@ export function Arbiter() {
 }
 
 function ArbiterLoader({ id }: { id: string }) {
-  // With the admin token the service sends the whole record; without it, the public view, except on a demo
-  // trade that went to dispute, whose console is open to every visitor.
+  // With the admin token the service sends the whole record; without it, the public view.
   const token = useArbiterToken();
   const [trade, setTrade] = useState<Trade>();
   const accept = useCallback((incoming: Trade) => setTrade((current) => newerTrade(current, incoming)), []);
@@ -75,7 +70,6 @@ function Console({ trade, onUpdate }: { trade: Trade; onUpdate: (t: Trade) => vo
   const [chatError, setChatError] = useState<string | null>(null);
   const t = useMessages().arbiter;
 
-  const demo = trade.isDemo === true;
   // A resolution without a dispute is the payment window ending, which no arbiter decides.
   const decided = (trade.status === 'ResolvedBuyer' || trade.status === 'ResolvedSeller') && trade.verdict !== undefined && trade.disputedAt !== undefined;
   const disputed = trade.status === 'Disputed';
@@ -86,12 +80,12 @@ function Console({ trade, onUpdate }: { trade: Trade; onUpdate: (t: Trade) => vo
       <ConsoleFrame trade={trade}>
         {/* The first line of the ended variant is invented; the design only has the "not in dispute" notice. */}
         <Denied tradeId={trade.id} title={ended ? t.ended : t.notDisputed}>
-          {t.onlyDisputed(demo, trade.status, ended)}
+          {t.onlyDisputed(trade.status, ended)}
         </Denied>
       </ConsoleFrame>
     );
   }
-  if (!demo && (!decided || trade.public)) {
+  if (!decided || trade.public) {
     // Invented copy from here to the end of this block.
     if (config && config.arbiterPk.toLowerCase() !== trade.arbiterPk.toLowerCase()) {
       return (
@@ -119,16 +113,15 @@ function Console({ trade, onUpdate }: { trade: Trade; onUpdate: (t: Trade) => vo
     if (trade.public) return <ConsoleLoading />;
   }
 
-  const real = !demo;
   return (
     <ConsoleFrame trade={trade} open>
-      {disputed && <ChatFeed id={trade.id} token={real ? (token ?? undefined) : undefined} onData={setChat} onError={setChatError} />}
+      {disputed && <ChatFeed id={trade.id} token={token ?? undefined} onData={setChat} onError={setChatError} />}
       <div className="s-cols">
         <div className="s-col">
           {decided ? (
             <DecidedCard trade={trade} amount={amount} />
           ) : (
-            <DecisionCard trade={trade} amount={amount} tokenAware={!asset.isBch} token={real ? (token ?? undefined) : undefined} onUpdate={onUpdate} />
+            <DecisionCard trade={trade} amount={amount} tokenAware={!asset.isBch} token={token ?? ''} onUpdate={onUpdate} />
           )}
           <DisputeCard trade={trade} />
           <ChatCard trade={trade} chat={chat} error={chatError} />
@@ -142,9 +135,8 @@ function Console({ trade, onUpdate }: { trade: Trade; onUpdate: (t: Trade) => vo
   );
 }
 
-// Title, state and, for the demo, the violet box that says the arbiter is simulated.
+// Title, state and what deciding means.
 function ConsoleFrame({ trade, open, children }: { trade: Trade; open?: boolean; children: ReactNode }) {
-  const demo = trade.isDemo === true;
   const token = useArbiterToken();
   const t = useMessages().arbiter;
   return (
@@ -153,13 +145,12 @@ function ConsoleFrame({ trade, open, children }: { trade: Trade; open?: boolean;
         <Link className="s-back" to={`/trade/${trade.id}`}>
           {t.backTrade}
         </Link>
-        <h1 className="cf-title">{demo ? t.demoConsole : t.console}</h1>
+        <h1 className="cf-title">{t.console}</h1>
         {open && (
           <div className="cf-row">
             <StatusPill state={trade.status} role="visitor" side={trade.side} />
-            {demo && <ProvenanceTag kind="sim">{t.simulatedArbiter}</ProvenanceTag>}
             {trade.fundingTxid && <ProvenanceTag kind="chain">{t.realEscrow}</ProvenanceTag>}
-            {!demo && token && (
+            {token && (
               // Invented copy.
               <Button size="sm" variant="ghost" onClick={() => setArbiterToken(null)}>
                 {t.forgetToken}
@@ -168,14 +159,7 @@ function ConsoleFrame({ trade, open, children }: { trade: Trade; open?: boolean;
           </div>
         )}
       </div>
-      {open && demo && (
-        <SimBox tag={t.simulatedArbiter} label={t.playing}>
-          <p className="cf-small">{t.playingBody}</p>
-        </SimBox>
-      )}
-      {open && !demo && (
-        <p className="cf-muted">{t.deciding}</p>
-      )}
+      {open && <p className="cf-muted">{t.deciding}</p>}
       {children}
     </main>
   );
@@ -207,12 +191,11 @@ function DecisionCard(props: {
   trade: Trade;
   amount: string;
   tokenAware: boolean;
-  /** The admin token for a trade between two wallets; undefined for the demo console. */
-  token: string | undefined;
+  /** The admin token. */
+  token: string;
   onUpdate: (t: Trade) => void;
 }) {
   const { trade, amount, token } = props;
-  const real = token !== undefined;
   const [busy, setBusy] = useState<VerdictHex | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A verdict on a real trade moves real money and cannot be undone, so it asks once more (invented copy).
@@ -225,9 +208,11 @@ function DecisionCard(props: {
     setError(null);
     try {
       const note = reason.trim();
-      const { trade: decided } = real
-        ? await apiPost<{ trade: Trade }>(`/api/trades/${trade.id}/verdict`, { verdict, ...(note && { reason: note }) }, token)
-        : await apiPost<{ trade: Trade }>(`/api/demo/trades/${trade.id}/verdict`, { verdict });
+      const { trade: decided } = await apiPost<{ trade: Trade }>(
+        `/api/trades/${trade.id}/verdict`,
+        { verdict, ...(note && { reason: note }) },
+        token,
+      );
       props.onUpdate(decided);
     } catch (err) {
       // The verdict is broadcast inside the request, so its answer can be lost after the escrow was settled.
@@ -244,7 +229,7 @@ function DecisionCard(props: {
     }
   }
 
-  const choose = (verdict: VerdictHex) => (real ? setPending(verdict) : decide(verdict));
+  const choose = (verdict: VerdictHex) => setPending(verdict);
   const toBuyer = pending === VERDICT_BUYER;
   const payout = pending && signedPayoutPkh(trade, toBuyer ? 'buyer' : 'seller');
 
@@ -308,7 +293,6 @@ function DecisionCard(props: {
 
 function DecidedCard({ trade, amount }: { trade: Trade; amount: string }) {
   const forBuyer = trade.status === 'ResolvedBuyer';
-  const demo = trade.isDemo === true;
   const t = useMessages().arbiter;
   return (
     <section className="cf-card" data-flush>
@@ -335,17 +319,12 @@ function DecidedCard({ trade, amount }: { trade: Trade; amount: string }) {
             </dd>
             <dt>{t.decidedBy}</dt>
             <dd>
-              {demo ? (
-                <>
-                  <ProvenanceTag kind="sim">{t.simulatedArbiter}</ProvenanceTag>
-                  {t.demoVisitor}
-                </>
-              ) : (
+              {
                 // Invented copy.
                 t.campfireKey
-              )}
+              }
             </dd>
-            {!demo && trade.verdictReason && (
+            {trade.verdictReason && (
               <>
                 <dt>{t.reasonLabel}</dt>
                 <dd>{trade.verdictReason}</dd>
@@ -393,15 +372,6 @@ function DisputeCard({ trade }: { trade: Trade }) {
           <dt>{t.markedSent}</dt>
           <dd>{trade.paidAt !== undefined ? t.markedYes(formatHourMinute(new Date(trade.paidAt * 1000))) : t.markedNo}
           </dd>
-          {trade.isDemo && (
-            <>
-              <dt>{t.fiat}</dt>
-              <dd>
-                <ProvenanceTag kind="sim">{t.simulatedFiat}</ProvenanceTag>
-                {t.noMoney}
-              </dd>
-            </>
-          )}
         </dl>
       </div>
     </section>
@@ -700,7 +670,7 @@ function ConsoleError({ error, id, onRetry }: { error: unknown; id: string; onRe
         <Link className="s-back" to="/offers">
           {t.backOffers}
         </Link>
-        <h1 className="cf-title">{t.demoConsole}</h1>
+        <h1 className="cf-title">{t.console}</h1>
       </div>
       <section className="cf-card" data-flush>
         <div className="cf-card__section">

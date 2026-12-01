@@ -2,14 +2,13 @@ import type { ReactNode } from 'react';
 import { useMessages } from '../lang';
 import type { Messages } from '../messages';
 
-// The honesty rule (design principle 2): on-chain and simulated must never be confused.
-// On-chain is solid, green and links to the explorer; simulated is dashed, violet and striped.
+// The honesty rule (design principle 2): what is on-chain and what is not must never be confused.
+// On-chain is solid, green and links to the explorer; off-chain has a hollow dot.
 
-export type Provenance = 'chain' | 'sim' | 'offchain';
+export type Provenance = 'chain' | 'offchain';
 
 const DEFAULT_LABEL: Record<Provenance, keyof Messages['common']> = {
   chain: 'onChain',
-  sim: 'simulated',
   offchain: 'offChain',
 };
 
@@ -20,34 +19,6 @@ export function ProvenanceTag({ kind, children }: { kind: Provenance; children?:
     <span className="cf-tag" data-kind={kind}>
       {children ?? (t[DEFAULT_LABEL[kind]] as string)}
     </span>
-  );
-}
-
-/** Wraps every simulated block of the demo: payment details, the demo arbiter, and so on. */
-export function SimBox({
-  tag,
-  label,
-  children,
-  bodyGap,
-}: {
-  /** Text of the tag, e.g. "Simulated arbiter". */
-  tag?: string;
-  /** One line saying what is simulated. */
-  label: ReactNode;
-  children: ReactNode;
-  /** Stack the body's children with this gap (as `.cf-stack[data-gap]`). */
-  bodyGap?: 2 | 3;
-}) {
-  return (
-    <div className="cf-simbox">
-      <div className="cf-simbox__label">
-        <ProvenanceTag kind="sim">{tag}</ProvenanceTag>
-        <span>{label}</span>
-      </div>
-      <div className={bodyGap ? 'cf-simbox__body cf-stack' : 'cf-simbox__body'} data-gap={bodyGap}>
-        {children}
-      </div>
-    </div>
   );
 }
 

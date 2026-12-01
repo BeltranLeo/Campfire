@@ -31,12 +31,12 @@ import {
 } from '../src/protocol/index.js';
 import {
   CampfireService,
-  DemoSeller,
   MemoryStorage,
   OracleService,
   StaticPriceFeed,
   createApiHandler,
-  deriveDemoSellerWallet,
+  SponsorWallet,
+  deriveSponsorWallet,
   type SponsorshipLimits,
   type StoredOffer,
   type StoredTrade,
@@ -71,10 +71,10 @@ function makeWallet(label: string) {
 const buyer = makeWallet('buyoffer-buyer');
 const buyer2 = makeWallet('buyoffer-buyer-2');
 const seller = makeWallet('buyoffer-seller');
-const botWallet = deriveDemoSellerWallet(sha256.hash(utf8ToBin('buyoffer-bot-seed')));
+const sponsorWallet = deriveSponsorWallet(sha256.hash(utf8ToBin('buyoffer-sponsor-seed')));
 const ADMIN_TOKEN = 'buyoffer-admin';
 
-async function setup(options?: { limits?: Partial<SponsorshipLimits>; botSats?: bigint; withBot?: boolean }) {
+async function setup(options?: { limits?: Partial<SponsorshipLimits>; sponsorSats?: bigint; withSponsor?: boolean }) {
   let now = 1_794_900_000;
   const nowSeconds = () => now;
   const provider = new MockNetworkProvider();
@@ -84,23 +84,20 @@ async function setup(options?: { limits?: Partial<SponsorshipLimits>; botSats?: 
     feed: new StaticPriceFeed({ 'BCH/USD': '450.00', 'BCH/ARS': '500000.00' }),
     nowSeconds,
   });
+  const storage = new MemoryStorage();
   const service = new CampfireService({
-    storage: new MemoryStorage(),
+    storage,
     provider,
     oracle,
     arbiterPrivateKey: sha256.hash(utf8ToBin('buyoffer-arbiter')),
     nowSeconds,
-    demoSellerIdentity: botWallet.identity,
     fundingLookupDelayMs: 0,
     sponsorshipLimits: options?.limits,
   });
-  const demo =
-    options?.withBot === false
-      ? undefined
-      : new DemoSeller({ service, provider, wallet: botWallet, nowSeconds, indexPollMs: 0 });
-  await demo?.init();
-  provider.addUtxo(botWallet.receiveAddress(0), randomUtxo({ satoshis: options?.botSats ?? 500_000n }));
-  const api = createApiHandler({ service, oracle, demo, adminToken: ADMIN_TOKEN });
+  const sponsor =
+    options?.withSponsor === false ? undefined : new SponsorWallet({ service, provider, wallet: sponsorWallet, indexPollMs: 0 });
+  provider.addUtxo(sponsorWallet.receiveAddress(0), randomUtxo({ satoshis: options?.sponsorSats ?? 500_000n }));
+  const api = createApiHandler({ service, oracle, sponsor, adminToken: ADMIN_TOKEN });
 
   const req = async <T = any>(
     method: string,
@@ -139,13 +136,13 @@ async function setup(options?: { limits?: Partial<SponsorshipLimits>; botSats?: 
     ...overrides,
   });
   const publish = (identity: string, doc: OfferDocument, markerReceiveIndex = 0) =>
-    req<{ offer: StoredOffer; trade: StoredTrade | null; error?: string }>('POST', '/api/offers/sponsored', {
+    req<{ offer: StoredOffer; error?: string }>('POST', '/api/offers/sponsored', {
       buyerIdentity: identity,
       offerJson: JSON.stringify(doc),
       markerReceiveIndex,
     });
 
-  return { provider, service, req, register, buyOffer, publish, advance: (s: number) => (now += s), now: () => now };
+  return { provider, service, storage, req, register, buyOffer, publish, advance: (s: number) => (now += s), now: () => now };
 }
 
 type Ctx = Awaited<ReturnType<typeof setup>>;
@@ -190,11 +187,9 @@ describe('Buy offers published and paid for by the service', () => {
 
     const published = await ctx.publish(buyerId, ctx.buyOffer());
     expect(published.status).toBe(201);
-    expect(published.data.trade).toBeNull();
     const offer = published.data.offer;
     expect(offer.document.side).toBe('buy');
     expect(offer.sellerIdentity).toBe(buyerId); // the publisher
-    expect(offer.isDemo).toBeFalsy();
     // The marker went to a fresh address of the buyer, so the buyer can close the offer alone.
     expect(offer.markerAddress).toBe(buyer.receiveAddr(0));
     const marker = (await ctx.provider.getUtxos(buyer.receiveAddr(0)))[0];
@@ -218,7 +213,6 @@ describe('Buy offers published and paid for by the service', () => {
     expect(trade).toMatchObject({ status: 'Requested', side: 'buy', buyerIdentity: buyerId, sellerIdentity: sellerId });
     expect(trade.fiatAmount).toBe('1005.00'); // 0.002 BCH at 500,000 ARS + 0.5%
     expect(trade.buyerPk).toBeUndefined();
-    expect(trade.isDemo).toBeFalsy();
 
     // Both parties find it under their own identity.
     for (const id of [buyerId, sellerId]) {
@@ -484,13 +478,13 @@ describe('Limits on offers the service pays for', () => {
   });
 
   it('says so when the service has no money to pay with, and when it is not enabled at all', async () => {
-    const poor = await setup({ botSats: 1_000n });
+    const poor = await setup({ sponsorSats: 1_000n });
     const a = await poor.register(buyer);
     const res = await poor.publish(a, poor.buyOffer());
     expect(res.status).toBe(429);
     expect(res.data.error).toMatch(/cannot pay for new offers/);
 
-    const off = await setup({ withBot: false });
+    const off = await setup({ withSponsor: false });
     const b = await off.register(buyer);
     expect((await off.publish(b, off.buyOffer())).status).toBe(404);
     expect((await off.req('GET', '/api/offers/sponsored')).data).toEqual({ enabled: false });
@@ -547,75 +541,45 @@ describe('Refund time chosen by the party who accepts', () => {
   });
 });
 
-describe('The demo seller and buy offers', () => {
-  it('takes an offer that names the simulated payment, deposits once the buyer accepts, and releases', async () => {
+describe('What is left of the retired demo seller', () => {
+  it('refuses to pay for an offer that names its made-up payment method', async () => {
     const ctx = await setup();
     const buyerId = await ctx.register(buyer);
-    const published = await ctx.publish(buyerId, ctx.buyOffer({ paymentMethods: ['simulated'], fiat: 'USD', price: { type: 'floating', pair: 'BCH/USD', marginBps: 0 }, min: '5000', max: '50000' }));
-    expect(published.status).toBe(201);
-    const request = published.data.trade!;
-    // The smallest amount the bot sells, with itself as the seller and the demo flag set by the service.
-    expect(request).toMatchObject({ status: 'Requested', side: 'buy', amount: '5000', buyerIdentity: buyerId, sellerIdentity: botWallet.identity, isDemo: true });
-
-    // Nothing is deposited until the buyer accepts: reading the trade does not move it.
-    expect((await ctx.req<{ trade: StoredTrade }>('GET', `/api/trades/${request.id}`)).data.trade.status).toBe('Requested');
-
-    const buyerSession = generateSessionKeyPair();
-    const accepted = await ctx.req<{ trade: StoredTrade }>('POST', `/api/trades/${request.id}/accept`, { buyerIdentity: buyerId, ...buyerKeys(buyer, 0, buyerSession) });
-    expect(accepted.status).toBe(200);
-    // The bot deposits a real escrow within the same request and sends its simulated details with it.
-    expect(accepted.data.trade.status).toBe('Funded');
-    const details = JSON.parse(await decryptPaymentDetails(buyerSession.privateKey, accepted.data.trade.sellerSessionPk!, accepted.data.trade.encryptedPaymentDetails!));
-    expect(details.simulated).toBe(true);
-
-    const paid = await ctx.req<{ trade: StoredTrade }>('POST', `/api/trades/${request.id}/paid`, { buyerIdentity: buyerId });
-    expect(paid.data.trade.status).toBe('Released');
-    expect((await ctx.provider.getUtxos(buyer.receiveAddr(0))).some((u) => u.satoshis >= 5_000n)).toBe(true);
+    const before = await ctx.provider.getUtxos(sponsorWallet.receiveAddress(0));
+    const res = await ctx.publish(buyerId, ctx.buyOffer({ paymentMethods: ['simulated', 'bank-transfer'] }));
+    expect(res.status).toBe(400);
+    expect(res.data.error).toMatch(/not a payment method/);
+    expect(await ctx.provider.getUtxos(sponsorWallet.receiveAddress(0))).toEqual(before);
   });
 
-  it('leaves alone offers that do not ask for the simulated payment or are out of its range', async () => {
-    const ctx = await setup();
-    const buyerId = await ctx.register(buyer);
-    const real = await ctx.publish(buyerId, ctx.buyOffer());
-    expect(real.data.trade).toBeNull();
-    const big = await ctx.publish(buyerId, ctx.buyOffer({ paymentMethods: ['simulated'], min: '30000', max: '90000' }), 1);
-    expect(big.status).toBe(201);
-    expect(big.data.trade).toBeNull();
-    const ars = await ctx.publish(buyerId, ctx.buyOffer({ paymentMethods: ['simulated'], min: '5000', max: '20000' }), 2);
-    expect(ars.status).toBe(201);
-    expect(ars.data.trade?.fiatAmount).toBe('25.13'); // the bot takes it too: 5,000 sats at 500,000 ARS + 0.5%, rounded up
-  });
-
-  it('lets only the demo seller answer an offer whose payment is simulated alone', async () => {
+  it('shows its old offers as closed, so nobody can take them', async () => {
     const ctx = await setup();
     const buyerId = await ctx.register(buyer);
     const sellerId = await ctx.register(seller);
-    const demoOnly = (await ctx.publish(buyerId, ctx.buyOffer({ paymentMethods: ['simulated'], fiat: 'USD', price: { type: 'floating', pair: 'BCH/USD', marginBps: 0 }, min: '5000', max: '50000' }))).data.offer;
-    const human = await ctx.req<{ error: string }>('POST', '/api/trades', { offerTxid: demoOnly.offerTxid, amount: '20000', sellerIdentity: sellerId, ...sellerKeys(0) });
-    expect(human.status).toBe(400);
-    expect(human.data.error).toMatch(/Only the demo seller/);
-
-    // Next to a real method, a real seller may answer: the buyer can pay for real.
-    const mixed = (await ctx.publish(buyerId, ctx.buyOffer({ paymentMethods: ['simulated', 'Bank transfer'], fiat: 'USD', price: { type: 'floating', pair: 'BCH/USD', marginBps: 0 }, min: '5000', max: '50000' }), 1)).data.offer;
-    const real = await ctx.req<{ trade: StoredTrade }>('POST', '/api/trades', { offerTxid: mixed.offerTxid, amount: '20000', sellerIdentity: sellerId, ...sellerKeys(1) });
-    expect(real.status).toBe(201);
-    expect(real.data.trade.isDemo).toBe(false);
+    const { offer } = (await ctx.publish(buyerId, ctx.buyOffer())).data;
+    const stored = (await ctx.storage.getOffer(offer.offerTxid))!;
+    await ctx.storage.saveOffer({ ...stored, isDemo: true });
+    expect((await ctx.req<{ offer: StoredOffer }>('GET', `/api/offers/${offer.offerTxid}`)).data.offer.status).toBe('Closed');
+    const taken = await ctx.req<{ error: string }>('POST', '/api/trades', { offerTxid: offer.offerTxid, amount: '200000', sellerIdentity: sellerId, ...sellerKeys(0) });
+    expect(taken.status).toBe(400);
+    expect(taken.data.error).toMatch(/not open/);
   });
 
-  it('retries the deposit on the next read when it failed right after the buyer accepted', async () => {
-    const ctx = await setup({ botSats: 500_000n });
+  it('leaves its old trades out of every list, total and reputation, but a link still opens them', async () => {
+    const ctx = await setup();
     const buyerId = await ctx.register(buyer);
-    const request = (await ctx.publish(buyerId, ctx.buyOffer({ paymentMethods: ['simulated'], fiat: 'USD', price: { type: 'fixed', value: '450' }, oracle: undefined, min: '5000', max: '20000' }))).data.trade!;
-    const realSend = ctx.provider.sendRawTransaction.bind(ctx.provider);
-    let fail = true;
-    ctx.provider.sendRawTransaction = async (hex: string) => {
-      if (fail) throw new Error('simulated network error');
-      return realSend(hex);
-    };
-    const accepted = await ctx.req<{ trade: StoredTrade }>('POST', `/api/trades/${request.id}/accept`, { buyerIdentity: buyerId, ...buyerKeys(buyer, 0) });
-    expect(accepted.status).toBe(200);
-    expect(accepted.data.trade.status).toBe('Accepted');
-    fail = false;
-    expect((await ctx.req<{ trade: StoredTrade }>('GET', `/api/trades/${request.id}`)).data.trade.status).toBe('Funded');
+    const sellerId = await ctx.register(seller);
+    const { offer } = (await ctx.publish(buyerId, ctx.buyOffer())).data;
+    const { taken } = await takeAndAccept(ctx, offer.offerTxid, buyerId, sellerId);
+    const stored = (await ctx.storage.getTrade(taken.data.trade.id))!;
+    await ctx.storage.saveTrade({ ...stored, status: 'Released', isDemo: true });
+
+    expect((await ctx.req<{ trades: StoredTrade[] }>('GET', `/api/trades?identity=${buyerId}`)).data.trades).toEqual([]);
+    const page = (await ctx.req<{ trades: unknown[]; stats: { completed: number } }>('GET', '/api/trades')).data;
+    expect(page.trades).toEqual([]);
+    expect(page.stats.completed).toBe(0);
+    const rep = (await ctx.req<{ completedAsSeller: number }>('GET', `/api/identities/${sellerId}/reputation`)).data;
+    expect(rep.completedAsSeller).toBe(0);
+    expect((await ctx.req('GET', `/api/trades/${stored.id}`)).status).toBe(200);
   });
 });

@@ -6,7 +6,7 @@ import { assetInfo } from '../assets';
 import { Button } from '../components/Button';
 import { CopyButton } from '../components/CopyButton';
 import { Icon } from '../components/Icon';
-import { HashLink, ProvenanceTag } from '../components/Provenance';
+import { HashLink } from '../components/Provenance';
 import { EmptyState, Notice, Skeleton } from '../components/States';
 import { StatusPill } from '../components/StatusPill';
 import { Countdown } from '../components/Timeline';
@@ -19,7 +19,7 @@ import { formatAmount, formatBchBalance, formatDate, formatFiat, formatFiatAmoun
 import { useNow } from '../hooks/useNow';
 import { usePoll } from '../hooks/usePoll';
 import { isActive, nextStep, rowTitle, sortActive, sortHistory, historyNote } from '../mytrades';
-import { demoFirst, describeReputation, isSimulatedOffer, loadQuotes, loadReputations, priceOf } from '../offerData';
+import { describeReputation, loadQuotes, loadReputations, priceOf } from '../offerData';
 import { roleOf } from '../trade';
 import { refreshWalletCoins, useWalletCoins } from '../walletCoins';
 import { useWallet } from '../wallet';
@@ -267,7 +267,7 @@ function Attention({ items, sideOf }: { items: ReturnType<typeof sortActive>; si
 function ForYou() {
   const config = useConfig();
   const offers = usePoll(() => apiGet<{ offers: Offer[] }>('/api/offers?onlyOpen=true').then((r) => r.offers), 'offers', REFRESH_MS * 3);
-  const ranked = demoFirst(offers.data ?? []).slice(0, FOR_YOU);
+  const ranked = (offers.data ?? []).slice(0, FOR_YOU);
 
   const pairs = [...new Set(ranked.flatMap((o) => (o.document.price.type === 'floating' ? [o.document.price.pair] : [])))];
   const quotes = usePoll(() => loadQuotes(pairs), pairs.join(','), pairs.length ? 30_000 : undefined);
@@ -323,11 +323,6 @@ function ForYou() {
                   {formatRange(doc.min, doc.max, asset)} · {doc.paymentMethods.map(paymentMethodLabel).join(', ')}
                   {rep && ` · ${describeReputation(rep, doc.side)}`}
                 </span>
-                {isSimulatedOffer(offer) && (
-                  <span>
-                    <ProvenanceTag kind="sim">{t.simulatedFiat}</ProvenanceTag>
-                  </span>
-                )}
               </span>
               <span className="cf-btn" data-size="sm">
                 {verb}

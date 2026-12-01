@@ -37,7 +37,6 @@ const base: Trade = {
   buyerPk: '02',
   buyerPayoutPkh: '00',
   arbiterPk: '02',
-  isDemo: true,
   createdAt: 1000,
   updatedAt: 1100,
   fundingTxid: 'f'.repeat(64),
@@ -93,7 +92,7 @@ describe('trade page model (web)', () => {
       'done:You marked the payment as sent',
       'done:Seller released 15,000 sats to your wallet',
     ]);
-    expect(timeline(released, 'buyer', '15,000 sats')[2].simulated).toBe(true);
+    expect(timeline(released, 'buyer', '15,000 sats')[2].offchain).toBe(true);
     expect(titles(released, 'visitor')[3]).toBe('done:Seller released 15,000 sats to the buyer');
   });
 
@@ -265,7 +264,7 @@ describe('cancelling as the buyer', () => {
   });
 });
 
-describe('what the demo arbiter checks', () => {
+describe('what the arbiter checks', () => {
   const oracleSk = sha256.hash(utf8ToBin('oracle'));
   const oraclePk = binToHex(secp256k1.derivePublicKeyCompressed(oracleSk) as Uint8Array);
   const quote = signPriceQuote(oracleSk, { pair: 'BCH/USD', price: '465.12', timestamp: 1_790_000_000 });
@@ -308,10 +307,10 @@ describe('what the demo arbiter checks', () => {
 });
 
 describe('reading the seller payment details', () => {
-  it('reads the demo seller JSON as labelled fields', () => {
-    expect(readPaymentDetails('{"method":"simulated","reference":"CF-1","simulated":true}')).toEqual({
+  it('reads a JSON object as labelled fields', () => {
+    expect(readPaymentDetails('{"method":"Bank transfer","reference":"CF-1"}')).toEqual({
       kind: 'fields',
-      fields: { method: 'simulated', reference: 'CF-1', simulated: true },
+      fields: { method: 'Bank transfer', reference: 'CF-1' },
     });
   });
 

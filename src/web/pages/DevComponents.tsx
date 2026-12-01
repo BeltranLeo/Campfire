@@ -6,7 +6,7 @@ import type { TradeState } from '../api';
 import { Button } from '../components/Button';
 import { Details } from '../components/Details';
 import { Icon, type IconName } from '../components/Icon';
-import { HashLink, ProvenanceTag, SimBox } from '../components/Provenance';
+import { HashLink, ProvenanceTag } from '../components/Provenance';
 import { EmptyState, Notice, Skeleton } from '../components/States';
 import { StatusPill, type TradeRole } from '../components/StatusPill';
 
@@ -42,26 +42,14 @@ export function DevComponents() {
       <Section title="Provenance">
         <div className="cf-row">
           <ProvenanceTag kind="chain" />
-          <ProvenanceTag kind="sim" />
           <ProvenanceTag kind="offchain" />
           <ProvenanceTag kind="chain">Real escrow on mainnet</ProvenanceTag>
-          <ProvenanceTag kind="sim">Demo seller · simulated fiat</ProvenanceTag>
         </div>
         <div className="cf-row">
           <HashLink value={SAMPLE_TX} kind="transaction" />
           <HashLink value={SAMPLE_ADDRESS} kind="address" />
           <HashLink value={SAMPLE_ID} kind="plain" />
         </div>
-        <SimBox label="Demo payment details. Do not send any money.">
-          <dl className="cf-dl">
-            <dt>Method</dt>
-            <dd>simulated</dd>
-            <dt>Reference</dt>
-            <dd>
-              <span className="cf-mono">DEMO-9F3A21C0</span>
-            </dd>
-          </dl>
-        </SimBox>
       </Section>
 
       <Section title="Buttons">

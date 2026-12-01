@@ -87,7 +87,6 @@ export interface Step {
   /** The deposit's confirmation count, shown next to its transaction. */
   confirmations?: number;
   offchain?: boolean;
-  simulated?: boolean;
   note?: string;
   /** Whose move a current step is, for its colour: Brasa when it is yours, blue while someone else works, violet for the arbiter. */
   turn?: Turn;
@@ -192,7 +191,7 @@ function storySteps(trade: Trade, role: Role, amount: string): Step[] {
   // Step 3: the buyer pays off-chain and marks it.
   const pays = t.pays(v);
   if (paid) {
-    steps.push({ state: 'done', title: t.markedPaid(v), at: trade.paidAt, offchain: true, simulated: trade.isDemo });
+    steps.push({ state: 'done', title: t.markedPaid(v), at: trade.paidAt, offchain: true });
   } else if (s === 'Funded') {
     steps.push({ state: 'current', title: pays, note: windowNote(trade) });
   } else if (s === 'Requested' || s === 'Accepted') {
@@ -265,11 +264,11 @@ export function disputeKeyHex(sessionPrivateKey: string | null, peerSessionPk: s
   }
 }
 
-/** The seller's payment details as the buyer reads them: labelled fields (the demo seller's JSON) or plain text. */
+/** The seller's payment details as the buyer reads them: labelled fields (a JSON object) or plain text. */
 export type PaymentDetailsView = { kind: 'fields'; fields: Record<string, unknown> } | { kind: 'text'; text: string };
 
 /**
- * A real seller types the details as free text ("Bank, CBU, alias"); the demo seller sends a JSON object. Only an
+ * The seller's browser sends the details as a JSON object of labelled fields; older ones sent free text. Only an
  * object is read as fields: a bare number such as an account number is valid JSON but is text.
  */
 export function readPaymentDetails(plaintext: string): PaymentDetailsView {

@@ -20,7 +20,6 @@ import {
   PUSD_CATEGORY,
   markerCommitment,
   IDENTITY_RECEIVE_INDEX,
-  onlySimulatedPayment,
   VERDICT_BUYER,
   VERDICT_SELLER,
   buildArbitrateSpend,
@@ -197,6 +196,18 @@ function assertReceiveXpub(receiveXpub: string): void {
   }
 }
 
+// Campfire once ran a demo seller that paid with a made-up fiat method. Its offers, and the buy offers that asked it
+// for an answer, are shown as closed: nobody answers them any more, and a real seller would lock coins for nothing.
+const RETIRED_DEMO_PAYMENT_METHOD = 'simulated';
+function isRetiredDemoOffer(offer: Pick<StoredOffer, 'isDemo' | 'document'>): boolean {
+  return offer.isDemo === true || offer.document.paymentMethods?.includes(RETIRED_DEMO_PAYMENT_METHOD) === true;
+}
+function assertNoRetiredMethod(document: Pick<OfferDocument, 'paymentMethods'>): void {
+  if (document.paymentMethods.includes(RETIRED_DEMO_PAYMENT_METHOD)) {
+    throw new Error(`"${RETIRED_DEMO_PAYMENT_METHOD}" is not a payment method: the demo seller it was for is gone`);
+  }
+}
+
 export class CampfireService {
   readonly arbiterPublicKeyHex: string;
 
@@ -223,8 +234,6 @@ export class CampfireService {
       oracle: OracleService;
       arbiterPrivateKey: Uint8Array | string;
       nowSeconds?: () => number;
-      // Identity of the demo seller bot (protocol section 8). Only its offers and trades are marked as demo.
-      demoSellerIdentity?: string;
       // Delay between escrow lookups after broadcasting a funding transaction (the indexer may lag the mempool).
       fundingLookupDelayMs?: number;
       sponsorshipLimits?: Partial<SponsorshipLimits>;
@@ -251,18 +260,9 @@ export class CampfireService {
     return this.options.oracle.publicKeyHex;
   }
 
-  get demoSellerIdentity(): string | undefined {
-    return this.options.demoSellerIdentity;
-  }
-
   // Coins at an address, for the balances of the service's own accounts (accounts.ts).
   getAddressUtxos(address: string): Promise<Utxo[]> {
     return this.options.provider.getUtxos(address);
-  }
-
-  // A trade is a demo trade only when the demo seller bot is its seller; clients cannot claim it.
-  isDemoTrade(trade: Pick<StoredTrade, 'sellerIdentity'>): boolean {
-    return this.options.demoSellerIdentity !== undefined && trade.sellerIdentity === this.options.demoSellerIdentity;
   }
 
   // --- Identity & Reputation (Section 1) ---
@@ -282,21 +282,20 @@ export class CampfireService {
   // Signing in takes either a signed sign-in challenge or a session token from an earlier sign-in with the same
   // keys, so a returning visitor is not asked to sign again on the same browser. Either way the answer carries a
   // fresh session token, which every request that acts for the identity must carry (protocol section 1).
-  // `trusted` is for the service's own demo seller, whose keys the server holds and which never uses HTTP.
-  async registerIdentity(
-    params: { defiXpub: string; receiveXpub: string; proof?: SignInProof; sessionToken?: string | null },
-    options: { trusted?: boolean } = {},
-  ): Promise<{ record: UserIdentityRecord; sessionToken?: string }> {
+  async registerIdentity(params: {
+    defiXpub: string;
+    receiveXpub: string;
+    proof?: SignInProof;
+    sessionToken?: string | null;
+  }): Promise<{ record: UserIdentityRecord; sessionToken: string }> {
     const identity = identityFromDefiXpub(params.defiXpub);
     assertReceiveXpub(params.receiveXpub);
     const now = this.nowSeconds();
     const existing = await this.options.storage.getIdentity(identity);
-    if (!options.trusted) {
-      const unchanged = existing?.receiveXpub === params.receiveXpub.trim();
-      const resumed = unchanged && this.sessionIdentity(params.sessionToken) === identity;
-      if (params.proof || !resumed) {
-        this.checkSignInProof(identity, params);
-      }
+    const unchanged = existing?.receiveXpub === params.receiveXpub.trim();
+    const resumed = unchanged && this.sessionIdentity(params.sessionToken) === identity;
+    if (params.proof || !resumed) {
+      this.checkSignInProof(identity, params);
     }
     const record: UserIdentityRecord = {
       identity,
@@ -306,7 +305,7 @@ export class CampfireService {
       updatedAt: now,
     };
     await this.options.storage.saveIdentity(record);
-    return options.trusted ? { record } : { record, sessionToken: this.issueSessionToken(identity) };
+    return { record, sessionToken: this.issueSessionToken(identity) };
   }
 
   // A session token is `identity.expiresAt.mac`, with an HMAC by a key only the service has. It is checked by
@@ -366,7 +365,8 @@ export class CampfireService {
       }
     };
 
-    for (const t of trades) {
+    // Trades against the former demo seller had a simulated fiat payment, so they prove nothing about a person.
+    for (const t of trades.filter((trade) => !trade.isDemo)) {
       // Section 1: "A trade counts when its escrow was spent by release, or by arbitrate in favour of that party."
       if (t.sellerIdentity === identity) {
         if (t.status === 'Released' || t.status === 'ResolvedSeller') {
@@ -396,7 +396,7 @@ export class CampfireService {
   private toOfferView(offer: StoredOffer): OfferView {
     const now = this.nowSeconds();
     const status: OfferStatus =
-      offer.status === 'Closed'
+      offer.status === 'Closed' || isRetiredDemoOffer(offer)
         ? 'Closed'
         : now >= offer.document.expiresAt
           ? 'Expired'
@@ -448,6 +448,7 @@ export class CampfireService {
     if (verified.document.side === 'buy' && !params.sponsored) {
       throw new Error('Buy offers are published through the sponsored route, which Campfire pays for');
     }
+    assertNoRetiredMethod(verified.document);
 
     // Check that the marker output pays the seller's receive/<markerReceiveIndex> address.
     const markerLockHex = binToHex(markerOut.lockingBytecode);
@@ -511,7 +512,6 @@ export class CampfireService {
       markerReceiveIndex: params.markerReceiveIndex,
       ...(nft ? { markerCategory: this.options.offerCategory!.toLowerCase() } : {}),
       status: 'Published',
-      isDemo: this.isDemoTrade({ sellerIdentity: params.sellerIdentity }),
       ...(params.sponsored ? { sponsored: true } : {}),
       createdAt: now,
       updatedAt: now,
@@ -545,6 +545,7 @@ export class CampfireService {
     if (document.side !== 'buy') {
       throw new Error('Campfire only pays for buy offers');
     }
+    assertNoRetiredMethod(document);
     const now = this.nowSeconds();
     if (document.expiresAt <= now) {
       throw new Error('Offer expiresAt is already in the past');
@@ -900,8 +901,7 @@ export class CampfireService {
     return next;
   }
 
-  // The oracle is paid only when the offer floats with the market, so it signed the trade's price. Public so the
-  // demo seller can count the fees before it takes a buy offer, or before a trade it might fund.
+  // The oracle is paid only when the offer floats with the market, so it signed the trade's price.
   async feesFor(
     doc: Pick<OfferDocument, 'asset' | 'assetDecimals' | 'arbiter' | 'oracle'> & { price: Pick<OfferDocument['price'], 'type'> },
     amount: string,
@@ -1015,7 +1015,6 @@ export class CampfireService {
       arbiterPk: doc.arbiter.toLowerCase(),
       oraclePk: doc.oracle?.toLowerCase(),
       fees: await this.feesFor(doc, params.amount),
-      isDemo: this.isDemoTrade({ sellerIdentity: offerView.sellerIdentity }),
       createdAt: now,
       updatedAt: now,
     };
@@ -1035,14 +1034,8 @@ export class CampfireService {
     sellerPayoutPkh: string;
     sellerReceiveIndex: number;
     sellerSessionPk: string;
-    // Only for the service's own demo seller, which derives its session key from the record id.
-    recordId?: string;
   }): Promise<StoredTrade> {
     const offerView = await this.offerToTake(params.offerTxid, 'buy', params.amount, params.sellerIdentity);
-    // A buyer who asked for a demo answer pays in simulated fiat: a real seller would lock real coins for nothing.
-    if (onlySimulatedPayment(offerView.document.paymentMethods) && !this.isDemoTrade({ sellerIdentity: params.sellerIdentity })) {
-      throw new Error('Only the demo seller answers this offer: its fiat payment is simulated');
-    }
     await this.verifyParty('seller', {
       identity: params.sellerIdentity,
       pk: params.sellerPk,
@@ -1055,7 +1048,7 @@ export class CampfireService {
     const now = this.nowSeconds();
     const doc = offerView.document;
     const trade: StoredTrade = {
-      id: params.recordId ?? binToHex(randomBytes(16)),
+      id: binToHex(randomBytes(16)),
       offerTxid: offerView.offerTxid,
       side: 'buy',
       // The publisher of a buy offer is the buyer.
@@ -1075,7 +1068,6 @@ export class CampfireService {
       arbiterPk: doc.arbiter.toLowerCase(),
       oraclePk: doc.oracle?.toLowerCase(),
       fees: await this.feesFor(doc, params.amount),
-      isDemo: this.isDemoTrade({ sellerIdentity: params.sellerIdentity }),
       createdAt: now,
       updatedAt: now,
     };
@@ -1304,21 +1296,6 @@ export class CampfireService {
     trade.updatedAt = trade.withdrawnAt;
     await this.options.storage.saveTrade(trade);
     return this.sanitizeTrade(trade, params.identity);
-  }
-
-  // Stores the signed funding transaction before it is broadcast, so any later attempt (from this
-  // or another server instance) rebroadcasts the same transaction instead of funding twice.
-  async recordFundingAttempt(tradeRecordId: string, fundingTxHex: string): Promise<void> {
-    const trade = await this.options.storage.getTrade(tradeRecordId);
-    if (!trade) {
-      throw new Error('Trade not found');
-    }
-    if (trade.status !== 'Accepted') {
-      throw new Error(`Cannot record a funding attempt for trade in state "${trade.status}"`);
-    }
-    trade.pendingFundingTxHex = fundingTxHex;
-    trade.updatedAt = this.nowSeconds();
-    await this.options.storage.saveTrade(trade);
   }
 
   // Nothing here takes the caller's word for the chain: the deposit is looked up at the escrow address, and how many
@@ -1698,8 +1675,10 @@ export class CampfireService {
     return this.sanitizeTrade(evaluated, viewerIdentity, isArbiter);
   }
 
+  // Trades against the former demo seller are left out of every list and total: their fiat payment was simulated, so
+  // showing them next to real trades would pass them off as real. A direct read by id still finds them.
   async listTrades(filter?: { identity?: string; offerTxid?: string }): Promise<StoredTrade[]> {
-    const trades = await this.options.storage.listTrades(filter);
+    const trades = (await this.options.storage.listTrades(filter)).filter((t) => !t.isDemo);
     const results: StoredTrade[] = [];
     for (const t of trades) {
       const evaluated = await this.evaluateDeadlines(t);

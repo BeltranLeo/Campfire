@@ -68,8 +68,6 @@
 .cf-pill[data-tone="arbiter"] { color: var(--violeta-700); background: var(--violeta-50); }
 .cf-pill[data-tone="danger"] { color: var(--alerta-700); background: var(--alerta-50); }
 .cf-tag[data-kind="chain"] { color: var(--verde-700); background: var(--verde-50); }
-/* Simulated keeps its dashed edge: what is not real must never look like what is. */
-.cf-pill[data-tone="simulated"], .cf-tag[data-kind="sim"] { border: 1px dashed currentColor; background: rgba(91, 103, 133, 0.1); }
 .cf-tag[data-kind="offchain"] { border: 1px solid var(--line-control); }
 
 /* ---------- Surfaces: white cards with the landing page's soft shadow ---------- */

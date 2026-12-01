@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { AssetInfo } from '../assets';
 import { CoinIcon } from './CoinIcon';
-import { ProvenanceTag } from './Provenance';
 import { Skeleton } from './States';
 import { useMessages } from '../lang';
 
@@ -25,10 +24,8 @@ export interface OfferRowProps {
   party: {
     initials: string;
     name: string;
-    /** "21 trades", "No trades yet", "Run by Campfire". Null while the reputation loads. */
+    /** "21 trades", "No trades yet". Null while the reputation loads. */
     detail: string | null;
-    /** The service's demo seller: its trades are practice, so it shows no reputation. */
-    demo: boolean;
   };
   /** The coin on offer, named with its logo in the price's detail line so BCH and PUSD rows tell apart at a glance. */
   asset: Pick<AssetInfo, 'symbol' | 'coin' | 'logo'>;
@@ -41,9 +38,8 @@ export interface OfferRowProps {
   limitsTone?: 'answer' | 'outside';
   /** The range in the coin, under the main line. */
   limitsDetail: string | null;
-  /** Payment methods as people read them; the simulated one is shown as a tag instead. */
+  /** Payment methods as people read them. */
   methods: string[];
-  simulated: boolean;
   /** "60 min to pay". */
   paymentWindow: string;
   action: string;
@@ -70,7 +66,7 @@ export function OfferRow(props: OfferRowProps) {
       {/* The whole row is the link: a bigger target on a phone, and one stop per offer for the keyboard. */}
       <Link className="o-row" to={props.to}>
         <span className="o-cell o-party">
-          <span className="o-avatar" data-demo={props.party.demo || undefined} aria-hidden="true">
+          <span className="o-avatar" aria-hidden="true">
             {props.party.initials}
           </span>
           <span className="o-who">
@@ -102,7 +98,6 @@ export function OfferRow(props: OfferRowProps) {
         <Cell label={props.columns.payment}>
           <span className="o-methods">
             {props.methods.length > 0 && <span>{props.methods.join(', ')}</span>}
-            {props.simulated && <ProvenanceTag kind="sim" />}
           </span>
           <span className="o-sub">{props.paymentWindow}</span>
         </Cell>

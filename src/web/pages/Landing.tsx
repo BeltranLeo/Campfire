@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
-import { apiGet, type Offer } from '../api';
 import { WalletButton } from '../components/Wallet';
-import { usePoll } from '../hooks/usePoll';
 import { setLang, useLang } from '../lang';
 import markupEn from '../landing/landing.html?raw';
 import { startLanding } from '../landing/motion.js';
@@ -55,13 +53,6 @@ export function Landing() {
   const [walletSlot, setWalletSlot] = useState<HTMLElement | null>(null);
   const navigate = useNavigate();
   const lang = useLang();
-  const offers = usePoll(
-    () => apiGet<{ offers: Offer[] }>('/api/offers?onlyOpen=true').then((r) => r.offers),
-    'offers',
-  );
-  const demoOffer =
-    offers.data?.find((o) => o.isDemo && o.document.asset === 'BCH') ?? offers.data?.find((o) => o.isDemo);
-  const demoPath = demoOffer ? `/offers/${demoOffer.offerTxid}` : '/offers';
 
   const html = useMemo(() => markupEn.replace(/\{\{(\w+)\}\}/g, (_, key: string) => IMAGES[key] ?? ''), []);
 
@@ -85,7 +76,7 @@ export function Landing() {
     };
   }, [html, lang]);
 
-  // Buttons marked data-to open the app's pages without reloading it ("demo" is the demo offer), section links
+  // Buttons marked data-to open the app's pages without reloading it, section links
   // scroll, and the footer's language links switch the language. `lang` is here because the page is redrawn
   // (a new element) when the language changes.
   useEffect(() => {
@@ -109,13 +100,12 @@ export function Landing() {
       const link = (event.target as Element).closest<HTMLAnchorElement>('a[data-to]');
       if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
       event.preventDefault();
-      const to = link.dataset.to === 'demo' ? demoPath : link.dataset.to!;
       window.scrollTo(0, 0);
-      navigate(to);
+      navigate(link.dataset.to!);
     };
     el.addEventListener('click', onClick);
     return () => el.removeEventListener('click', onClick);
-  }, [demoPath, navigate, lang]);
+  }, [navigate, lang]);
 
   return (
     <>

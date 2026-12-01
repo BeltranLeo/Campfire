@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { verifyPriceQuote, computeFiatAmount } from '../../protocol/trades.js';
 import { MARKER_SATOSHIS, buildPublishOfferTransaction } from '../../protocol/offers.js';
 import { IDENTITY_RECEIVE_INDEX, buildPublishNftOfferTransaction, findMinterUtxos } from '../../protocol/marker.js';
-import { ApiError, apiGet, apiPost, type DemoInfo, type Offer, type PriceQuote, type SponsorshipStatus, type TradeSummary } from '../api';
+import { ApiError, apiGet, apiPost, type Offer, type PriceQuote, type SponsorshipStatus } from '../api';
 import { Button } from '../components/Button';
 import { Details } from '../components/Details';
 import { noWalletNote } from '../components/NoWalletNote';
-import { HashLink, ProvenanceTag, SimBox } from '../components/Provenance';
+import { HashLink, ProvenanceTag } from '../components/Provenance';
 import { Notice, Skeleton } from '../components/States';
 import { describeScan, spendableBch } from '../coins';
 import { useConfig } from '../config';
@@ -33,7 +33,6 @@ import {
   DEFAULT_RANGE,
   OFFER_COINS,
   buildOfferDocument,
-  formatCoin,
   marginRange,
   parseFixedPrice,
   parseMarginBps,
@@ -79,7 +78,6 @@ export function CreateOffer() {
   const messages = useMessages();
   const t = messages.create;
   const config = useConfig();
-  const navigate = useNavigate();
   const [params] = useSearchParams();
   // A buy offer starts from a buyer's typical margin; the seller's default stays as it was.
   const [form, setForm] = useState<OfferForm>(() =>
@@ -141,12 +139,11 @@ export function CreateOffer() {
   // page is open shows up without reloading. A buy offer spends nothing of the wallet, so it does not ask.
   const scan = useWalletCoins(buying ? undefined : COINS_REFRESH_MS);
 
-  // What is left of the buy offers Campfire pays for, and the demo seller's range for the hint.
+  // What is left of the buy offers Campfire pays for.
   const sponsorship = usePoll(
     () => (buying ? apiGet<SponsorshipStatus>(`/api/offers/sponsored${identity ? `?identity=${identity}` : ''}`) : Promise.resolve(null)),
     `${form.side}:${identity ?? ''}`,
   );
-  const demo = usePoll(() => (buying ? apiGet<DemoInfo>('/api/demo').catch(() => null) : Promise.resolve(null)), form.side);
 
   // The oracle signs both coins against both currencies: BCH/ARS, BCH/USD, PUSD/ARS and PUSD/USD.
   const pair = `${coin}/${form.fiat}`;
@@ -176,11 +173,6 @@ export function CreateOffer() {
   const status = sponsorship.data ?? null;
   const maxExpirySec = buying ? status?.maxExpirySec : undefined;
   const expiries = EXPIRIES_SEC.filter((s) => maxExpirySec === undefined || s <= maxExpirySec);
-  // The demo seller's limit, known before the form is built so a demo offer it would skip is caught here. A service
-  // without a demo seller answers `{ enabled: false }`, with no limits.
-  const demoLimits = demo.data?.enabled ? demo.data.limits : undefined;
-  const demoMaxText = coin === 'BCH' ? demoLimits?.maxBchSats : demoLimits?.maxPusdUnits;
-  const demoMaxUnits = demoMaxText !== undefined ? BigInt(demoMaxText) : undefined;
   const built = config
     ? buildOfferDocument({
         form,
@@ -188,7 +180,6 @@ export function CreateOffer() {
         oracle: config.oraclePk,
         now: Math.floor(Date.now() / 1000),
         maxExpirySec,
-        demoMaxUnits,
         pusdCategory: config.pusdCategory,
       })
     : null;
@@ -257,17 +248,15 @@ export function CreateOffer() {
     void refreshWalletCoins();
   }
 
-  // Campfire builds and pays for the transaction. If the demo seller took the offer at once, its request is already
-  // waiting, with the 10-minute quote running: the buyer goes straight to it.
+  // Campfire builds and pays for the transaction.
   async function publishBuy() {
     if (!built?.ok || !identity || !prep.data || markerIndex === null) return;
-    const { offer, trade } = await apiPost<{ offer: Offer; trade: TradeSummary | null }>('/api/offers/sponsored', {
+    const { offer } = await apiPost<{ offer: Offer }>('/api/offers/sponsored', {
       buyerIdentity: identity,
       offerJson: built.json,
       markerReceiveIndex: markerIndex,
     });
-    if (trade) navigate(`/trade/${trade.id}`);
-    else setPublished(offer);
+    setPublished(offer);
   }
 
   async function publish() {
@@ -294,19 +283,11 @@ export function CreateOffer() {
 
   if (published) return <Published offer={published} />;
 
-  const demoMax = demoMaxUnits;
-  // Turning the demo on brings the smallest trade within the demo seller's reach, and says so under the switch.
-  const toggleDemo = (on: boolean) => {
-    const min = parseAmount(form.min, decimals);
-    if (on && demoMax !== undefined && (min === null || min > demoMax)) edit('min', { demo: on, min: toAmountInput(demoMax, coinAsset) });
-    else set({ demo: on });
-  };
   const nextSlot = status?.nextSlotAt ? formatDateTime(status.nextSlotAt) : null;
 
   // The wizard only decides which part of the one form is on screen.
   const priceFields: FormField[] = [form.priceType === 'market' ? 'margin' : 'fixedPrice', 'min', 'max'];
   const priceOk = priceFields.every((f) => !errors[f]);
-  const demoOn = buying && form.demo === true;
   const chosen = selectedMethods(form.methods);
   const chipNames = methodChips(form.fiat);
   const isChosen = (name: string) => chosen.some((n) => n.toLowerCase() === name.toLowerCase());
@@ -317,7 +298,7 @@ export function CreateOffer() {
   // Whoever receives the fiat carries the risk of a payment that can be clawed back: the seller of a sell offer.
   // On a buy offer the seller who answers sees the same warning (Take.tsx).
   const reversibleNote = buying ? null : reversibleWarning(chosen, form.fiat);
-  const methodsMessage = shown('methods') ? methodsProblem(form.methods, demoOn ? 1 : 0) ?? shown('methods') : undefined;
+  const methodsMessage = shown('methods') ? methodsProblem(form.methods) ?? shown('methods') : undefined;
 
   const priceLine = describeYourPrice({
     priceType: form.priceType,
@@ -334,7 +315,7 @@ export function CreateOffer() {
   const chooseSide = (side: 'sell' | 'buy') => {
     // The margin follows the side's default only while the person has not typed their own.
     const margin = form.margin === defaultMargin(form.side) ? defaultMargin(side) : form.margin;
-    set({ side, margin, demo: side === 'buy' ? form.demo : false });
+    set({ side, margin });
   };
   // A new coin starts from that coin's amounts: 0.001 BCH and 1.00 PUSD are not the same kind of number.
   const chooseCoin = (next: OfferCoin) => {
@@ -354,14 +335,14 @@ export function CreateOffer() {
   const nextFromMethods = () => {
     if (errors.methods) setTouched((current) => new Set(current).add('methods'));
     else if (!priceOk) {
-      // Something from the price step broke since (the demo switch lowers the smallest trade): show it there.
+      // Something from the price step broke since: show it there.
       setTouched((current) => new Set([...current, ...priceFields]));
       setStep(2);
     } else setStep('review');
   };
 
   const rangeText = `${toAmountInput(parseAmount(form.min, decimals) ?? 0n, coinAsset)} ${t.rangeTo} ${toAmountInput(parseAmount(form.max, decimals) ?? 0n, coinAsset)} ${coin}`;
-  const payNames = [...chosen.map(paymentMethodLabel), ...(demoOn ? [t.simulatedMethod] : [])];
+  const payNames = chosen.map(paymentMethodLabel);
   const windowMinutes = form.paymentWindowSec / 60;
   const openFor = t.days(form.expirySec / 86_400);
 
@@ -646,19 +627,6 @@ export function CreateOffer() {
                   )}
                 </div>
               </div>
-
-              {/* The demo is chosen, not discovered: a visible switch instead of typing a magic payment method. */}
-              {buying && demoMax !== undefined && (
-                <SimBox label={t.demo}>
-                  <label className="s-tick">
-                    <input type="checkbox" checked={form.demo === true} onChange={(e) => toggleDemo(e.target.checked)} />
-                    <span className="cf-stack" data-gap="1">
-                      <strong>{t.demoAnswer(form.fiat)}</strong>
-                      <span className="cf-small cf-muted">{t.demoBody(formatCoin(demoMax, coin), coin)}</span>
-                    </span>
-                  </label>
-                </SimBox>
-              )}
 
               <div className="s-actions">
                 <Button variant="primary" onClick={nextFromMethods}>

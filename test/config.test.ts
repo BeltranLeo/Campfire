@@ -7,12 +7,12 @@ import {
   PostgresStorage,
   StaticPriceFeed,
   createAppFromEnv,
-  deriveDemoSellerWallet,
+  deriveSponsorWallet,
 } from '../src/server/index.js';
 
 const arbiterHex = binToHex(sha256.hash(utf8ToBin('config-test-arbiter')));
 const oracleHex = binToHex(sha256.hash(utf8ToBin('config-test-oracle')));
-const seedHex = binToHex(sha256.hash(utf8ToBin('config-test-demo-seed')));
+const seedHex = binToHex(sha256.hash(utf8ToBin('config-test-sponsor-seed')));
 const adminToken = 'a'.repeat(64);
 
 function deps() {
@@ -44,12 +44,12 @@ describe('createAppFromEnv (fails closed)', () => {
       ARBITER_PRIVATE_KEY: secretLooking,
       ORACLE_PRIVATE_KEY: 'ff'.repeat(32), // above the curve order: not a valid private key
       ADMIN_TOKEN: 'short',
-      DEMO_SELLER_SEED: 'xyz',
+      SPONSOR_WALLET_SEED: 'xyz',
     });
     expect(message).toContain('ARBITER_PRIVATE_KEY must be 64 hexadecimal characters');
     expect(message).toContain('ORACLE_PRIVATE_KEY is not a valid secp256k1 private key');
     expect(message).toContain('ADMIN_TOKEN must be at least 32 characters');
-    expect(message).toContain('DEMO_SELLER_SEED must be 16 to 64 bytes');
+    expect(message).toContain('SPONSOR_WALLET_SEED must be 16 to 64 bytes');
     expect(message).not.toContain(secretLooking);
     expect(message).not.toContain('short');
   });
@@ -68,14 +68,14 @@ describe('createAppFromEnv (fails closed)', () => {
     expect(message).toContain('DATABASE_URL is required on Vercel');
   });
 
-  it('starts with valid keys, uses the database when configured and enables the demo seller', async () => {
+  it('starts with valid keys, uses the database when configured and sets up the publication wallet', async () => {
     const urls: string[] = [];
     const app = await createAppFromEnv(
       {
         ARBITER_PRIVATE_KEY: arbiterHex,
         ORACLE_PRIVATE_KEY: oracleHex,
         ADMIN_TOKEN: adminToken,
-        DEMO_SELLER_SEED: seedHex,
+        SPONSOR_WALLET_SEED: seedHex,
         VERCEL: '1',
         DATABASE_URL: 'postgres://example.invalid/campfire',
       },
@@ -90,20 +90,18 @@ describe('createAppFromEnv (fails closed)', () => {
     expect(urls).toEqual(['postgres://example.invalid/campfire']);
 
     const res = await app.handler(new Request('http://localhost/api/config'));
-    const config = (await res.json()) as { arbiterPk: string; oraclePk: string; demoSellerIdentity: string };
+    const config = (await res.json()) as { arbiterPk: string; oraclePk: string };
     const expectedArbiterPk = secp256k1.derivePublicKeyCompressed(sha256.hash(utf8ToBin('config-test-arbiter')));
     expect(config.arbiterPk).toBe(binToHex(expectedArbiterPk as Uint8Array));
-    expect(config.demoSellerIdentity).toBe(deriveDemoSellerWallet(seedHex).identity);
+    expect(app.sponsor?.mainAddress).toBe(deriveSponsorWallet(seedHex).receiveAddress(0));
 
-    // The admin routes accept the configured token.
-    const offers = await app.handler(
-      new Request('http://localhost/api/demo/offers', {
-        method: 'POST',
-        headers: { authorization: `Bearer ${adminToken}` },
-        body: JSON.stringify({ assets: [] }),
-      }),
+    // The admin routes accept the configured token, and the panel lists the publication wallet.
+    const accounts = await app.handler(
+      new Request('http://localhost/api/admin/accounts', { headers: { authorization: `Bearer ${adminToken}` } }),
     );
-    expect(offers.status).toBe(201);
+    expect(accounts.status).toBe(200);
+    expect(((await accounts.json()) as { sponsor: { address: string } }).sponsor.address).toBe(app.sponsor?.mainAddress);
+    expect((await app.handler(new Request('http://localhost/api/offers/sponsored'))).status).toBe(200);
   });
 });
 
@@ -146,7 +144,7 @@ describe('PostgresStorage advisory lock', () => {
       }),
     });
 
-    const result = await storage.withLock('campfire-demo-seller', async () => {
+    const result = await storage.withLock('campfire-sponsor-wallet', async () => {
       calls.push('run');
       return 42;
     });
@@ -155,7 +153,7 @@ describe('PostgresStorage advisory lock', () => {
 
     calls.length = 0;
     await expect(
-      storage.withLock('campfire-demo-seller', async () => {
+      storage.withLock('campfire-sponsor-wallet', async () => {
         throw new Error('boom');
       }),
     ).rejects.toThrow('boom');

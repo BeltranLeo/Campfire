@@ -4,7 +4,7 @@
 
 import { binToHex, hexToBin } from '@bitauth/libauth';
 import type { NetworkProvider } from 'cashscript';
-import { SIMULATED_PAYMENT_METHOD, buildCloseOfferTransaction, isPositiveDecimalString, validateOfferDocument, type OfferDocument } from '../protocol/offers.js';
+import { buildCloseOfferTransaction, isPositiveDecimalString, validateOfferDocument, type OfferDocument } from '../protocol/offers.js';
 import { buildCloseNftOfferTransaction } from '../protocol/marker.js';
 import { cashAddressToPkh, derivePayoutPkhFromXpub, pkhToCashAddress, pkhToLockingBytecode, type WalletSpendableUtxo, type WalletTransactionRequest } from '../protocol/keys.js';
 import type { Offer as ListedOffer, OfferDocument as ListedOfferDocument } from './api';
@@ -35,12 +35,7 @@ export interface OfferForm {
   methods: string;
   paymentWindowSec: number;
   expirySec: number;
-  /** Buy offers only: ask the demo seller to answer, with a simulated fiat payment. */
-  demo?: boolean;
 }
-
-/** The payment method the demo seller answers to (src/server/demo.ts). The fiat payment is simulated. */
-export const DEMO_METHOD = SIMULATED_PAYMENT_METHOD;
 
 export type FormField = 'margin' | 'fixedPrice' | 'min' | 'max' | 'methods';
 export type FormErrors = Partial<Record<FormField, string>>;
@@ -136,10 +131,10 @@ export function keepMethodsFor(methods: string, fiat: string): string {
 }
 
 /** What is wrong with the chosen payment methods, in words that fit chips. Null if nothing. */
-export function methodsProblem(methods: string, reserved = 0): string | null {
+export function methodsProblem(methods: string): string | null {
   const names = selectedMethods(methods);
-  if (names.length === 0 && reserved === 0) return text().create.chooseOne;
-  if (names.length > MAX_METHODS - reserved) return text().create.chooseUpTo(MAX_METHODS - reserved);
+  if (names.length === 0) return text().create.chooseOne;
+  if (names.length > MAX_METHODS) return text().create.chooseUpTo(MAX_METHODS);
   if (names.some((n) => n.length > MAX_METHOD_LENGTH)) return text().create.nameTooLong(MAX_METHOD_LENGTH);
   return null;
 }
@@ -178,8 +173,6 @@ export function buildOfferDocument(params: {
   now: number;
   /** The longest expiry Campfire pays for, for buy offers. */
   maxExpirySec?: number;
-  /** The largest trade the demo seller takes, in the coin's base units: above it the demo seller silently skips the offer. */
-  demoMaxUnits?: bigint;
   /** The PUSD token category the service names; needed for a PUSD offer. */
   pusdCategory?: string;
 }): OfferBuild {
@@ -206,15 +199,9 @@ export function buildOfferDocument(params: {
   if (max === null || max <= 0n) errors.max = text().create.badMax(coin, DEFAULT_RANGE[coin].max);
   else if (min !== null && max < min) errors.max = text().create.maxBelowMin;
 
-  // A demo buy offer carries the simulated method the demo seller looks for; real methods are optional then.
-  const demo = form.side === 'buy' && form.demo === true;
-  const typed = demo && form.methods.trim() === '' ? [] : parseMethods(form.methods);
-  const methods = typed && demo && !typed.includes(DEMO_METHOD) ? [...typed, DEMO_METHOD] : typed;
+  const methods = parseMethods(form.methods);
   if (!methods || methods.length > MAX_METHODS) {
-    errors.methods = text().create.badMethods(MAX_METHODS - (demo ? 1 : 0), MAX_METHOD_LENGTH);
-  }
-  if (demo && params.demoMaxUnits !== undefined && min !== null && min > params.demoMaxUnits && !errors.min) {
-    errors.min = text().create.demoMin(formatCoin(params.demoMaxUnits, coin));
+    errors.methods = text().create.badMethods(MAX_METHODS, MAX_METHOD_LENGTH);
   }
   // Without the service's PUSD category there is no token to name: the form waits for the configuration.
   if (coin === 'PUSD' && !params.pusdCategory) errors.min ??= text().create.pusdLoading;

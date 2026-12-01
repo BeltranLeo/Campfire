@@ -4,7 +4,7 @@ import { ApiError, apiGet, type PublicTrade, type PublicTradePage, type Trade } 
 import { assetInfo } from '../assets';
 import { Button } from '../components/Button';
 import { CopyButton } from '../components/CopyButton';
-import { HashLink, ProvenanceTag, SimBox } from '../components/Provenance';
+import { HashLink, ProvenanceTag } from '../components/Provenance';
 import { EmptyState, Notice, Skeleton } from '../components/States';
 import { StatusPill } from '../components/StatusPill';
 import { useConfig } from '../config';
@@ -15,7 +15,7 @@ import { CONTRACT_PATHS } from '../proof';
 import { useWallet } from '../wallet';
 import { useMessages } from '../lang';
 
-// Transparency (Transparency-* screens): one real transaction per contract path, what the demo simulates,
+// Transparency (Transparency-* screens): one real transaction per contract path,
 // recent trades and the contract's keys. Paths that have not run on mainnet yet say so.
 
 export function Transparency() {
@@ -80,17 +80,6 @@ export function Transparency() {
         </div>
       </section>
 
-      <SimBox label={t.simulatedTitle} bodyGap={2}>
-        <p className="cf-small">
-          <strong>{t.simFiat}</strong>
-          {t.simFiatBody}
-        </p>
-        <p className="cf-small">
-          <strong>{t.simArbiter}</strong>
-          {t.simArbiterBody}
-        </p>
-      </SimBox>
-
       <section className="cf-card" data-flush>
         <div className="s-sechead">
           <h2 className="cf-heading">{t.recent}</h2>
@@ -137,7 +126,6 @@ export function Transparency() {
                   <th>{t.amount}</th>
                   <th>{t.state}</th>
                   <th>{t.settlement}</th>
-                  <th>{t.fiat}</th>
                   <th>{t.updated}</th>
                 </tr>
               </thead>
@@ -166,7 +154,6 @@ export function Transparency() {
                         <span className="cf-muted">{t.nothingOnChain}</span>
                       )}
                     </td>
-                    <td data-label={t.fiat}>{row.isDemo && <ProvenanceTag kind="sim">{t.simulatedFiat}</ProvenanceTag>}</td>
                     <td data-label={t.updated} className="cf-muted">
                       {formatDayMonth(row.updatedAt)}, {formatHourMinute(new Date(row.updatedAt * 1000))}
                     </td>

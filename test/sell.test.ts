@@ -341,39 +341,6 @@ describe('closing an offer', () => {
   });
 });
 
-describe('the demo switch on a buy offer', () => {
-  const buy = { side: 'buy' as const, min: '0.0001', max: '0.0002' };
-  const demoBuild = (patch: Partial<OfferForm> = {}) =>
-    buildOfferDocument({ form: { ...form, ...buy, demo: true, ...patch }, arbiter, oracle, now: 1_800_000_000, demoMaxUnits: 20_000n });
-
-  it('adds the simulated method the demo seller answers to', () => {
-    const built = demoBuild();
-    expect(built.ok && built.document.paymentMethods).toEqual(['bank-transfer', 'mercadopago', 'simulated']);
-  });
-
-  it('needs no real payment method and never repeats the simulated one', () => {
-    const empty = demoBuild({ methods: '' });
-    expect(empty.ok && empty.document.paymentMethods).toEqual(['simulated']);
-    const typed = demoBuild({ methods: 'simulated, bank' });
-    expect(typed.ok && typed.document.paymentMethods).toEqual(['simulated', 'bank']);
-  });
-
-  it('says when the smallest trade is above what the demo seller takes', () => {
-    const built = demoBuild({ min: '0.001', max: '0.02' });
-    expect(!built.ok && built.errors.min).toMatch(/demo answer/);
-  });
-
-  it('keeps room for the simulated method among the five allowed', () => {
-    const built = demoBuild({ methods: 'a, b, c, d, e' });
-    expect(!built.ok && built.errors.methods).toMatch(/1 to 4/);
-  });
-
-  it('is ignored on a sell offer', () => {
-    const built = buildOfferDocument({ form: { ...form, demo: true }, arbiter, oracle, now: 1_800_000_000, demoMaxUnits: 20_000n });
-    expect(built.ok && built.document.paymentMethods).toEqual(['bank-transfer', 'mercadopago']);
-  });
-});
-
 describe('payment method chips', () => {
   it('suggests names per currency', () => {
     expect(methodChips('ARS')).toEqual(['Alias transfer', 'Bank transfer (CBU)']);
@@ -415,9 +382,7 @@ describe('payment method chips', () => {
   it('describes what is wrong in words that fit chips', () => {
     expect(methodsProblem('')).toMatch(/at least one/);
     expect(methodsProblem('')).not.toBeNull();
-    expect(methodsProblem('', 1)).toBeNull();
     expect(methodsProblem('a, b, c, d, e, f')).toMatch(/up to 5/);
-    expect(methodsProblem('a, b, c, d, e', 1)).toMatch(/up to 4/);
     expect(methodsProblem('x'.repeat(31))).toMatch(/30 characters/);
     expect(methodsProblem('Zelle')).toBeNull();
   });
@@ -437,9 +402,6 @@ describe('payment method chips', () => {
     // One cent is the smallest PUSD trade; without the token's category there is nothing to offer.
     expect(buildOfferDocument({ form: { ...form, coin: 'PUSD', min: '0.001' }, arbiter, oracle, now: 1, pusdCategory: pusd })).toMatchObject({ ok: false, errors: { min: /0.01 PUSD/ } });
     expect(buildOfferDocument({ form: { ...form, coin: 'PUSD', min: '1', max: '2' }, arbiter, oracle, now: 1 })).toMatchObject({ ok: false, errors: { min: /PUSD token/ } });
-    // The demo seller's PUSD limit is in cents.
-    const demo = buildOfferDocument({ form: { ...form, side: 'buy', demo: true, coin: 'PUSD', min: '0.20', max: '1' }, arbiter, oracle, now: 1, pusdCategory: pusd, demoMaxUnits: 10n });
-    expect(demo).toMatchObject({ ok: false, errors: { min: 'For a demo answer, keep the smallest trade at 0.10 PUSD or less.' } });
   });
 
   it('compares margins only with offers of the same coin', () => {

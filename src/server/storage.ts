@@ -43,6 +43,7 @@ export interface StoredOffer {
   markerCategory?: string;
   status: 'Published' | 'Closed';
   closeTxid?: string;
+  // Set on the offers of the demo seller Campfire ran until December 2026; such offers are shown as closed.
   isDemo?: boolean;
   // Published and paid for by the service (buy offers only); counted against the daily limit.
   sponsored?: boolean;
@@ -92,7 +93,7 @@ export interface StoredTrade {
   encryptedPaymentDetails?: string;
   // Buy offers: the seller's session-key signature over the ciphertext (protocol section 6).
   paymentDetailsSignature?: string;
-  // Signed funding transaction already broadcast by the demo seller; retries rebroadcast exactly this one.
+  // Older records only: the signed deposit of the former demo seller, kept for its retries. Never sent to clients.
   pendingFundingTxHex?: string;
   fundingDeadline?: number;
   fundingTxid?: string;
@@ -114,6 +115,7 @@ export interface StoredTrade {
   verdictReason?: string;
   verdictIssuedAt?: number;
   settlementTxid?: string;
+  // Set on the trades of the demo seller Campfire ran until December 2026, whose fiat payment was simulated.
   isDemo?: boolean;
   createdAt: number;
   updatedAt: number;

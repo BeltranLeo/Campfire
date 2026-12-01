@@ -38,7 +38,6 @@ const en = {
   offersError: 'We could not load the offers.',
   noOffers: 'No open offers right now.',
   verb: (sellOffer: boolean): string => (sellOffer ? 'Buy' : 'Sell'),
-  simulatedFiat: 'Simulated fiat',
   seeAllOffers: 'See all offers',
   // Activity
   activityError: 'We could not load your activity',
@@ -86,7 +85,6 @@ const es: typeof en = {
   offersError: 'No pudimos cargar las ofertas.',
   noOffers: 'No hay ofertas abiertas por ahora.',
   verb: (sellOffer) => (sellOffer ? 'Comprar' : 'Vender'),
-  simulatedFiat: 'Pago simulado',
   seeAllOffers: 'Ver todas las ofertas',
   activityError: 'No pudimos cargar tu actividad',
   activityErrorBody: 'Tus operaciones están a salvo: viven en el contrato y en el servicio.',

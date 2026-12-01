@@ -12,7 +12,7 @@ import { Button } from '../components/Button';
 import { DisputeForm } from '../components/DisputeForm';
 import { CopyButton } from '../components/CopyButton';
 import { Details } from '../components/Details';
-import { HashLink, ProvenanceTag, SimBox } from '../components/Provenance';
+import { HashLink, ProvenanceTag } from '../components/Provenance';
 import { EmptyState, Notice, Skeleton } from '../components/States';
 import { StatusPill } from '../components/StatusPill';
 import { TradeChat } from '../components/TradeChat';
@@ -184,7 +184,6 @@ function TradeView({ trade, role, onUpdate, reload }: { trade: Trade; role: Role
             ) : (
               <ProvenanceTag kind="offchain">{isFinal(trade) ? t.nothingWentOnChain : t.nothingOnChain}</ProvenanceTag>
             )}
-            {trade.isDemo && <ProvenanceTag kind="sim">{t.simulatedPayment}</ProvenanceTag>}
           </div>
           {(view === 'buyer' || view === 'seller') && <PartyLine trade={trade} view={view} />}
         </div>
@@ -497,7 +496,7 @@ function BuyerAction(props: {
           }
         >
           <EscrowCheckNotice check={props.check} />
-          <ZeroConfNotice ds={props.ds} isDemo={trade.isDemo === true} confirmed={(trade.fundingConfirmations ?? 0) > 0} />
+          <ZeroConfNotice ds={props.ds} confirmed={(trade.fundingConfirmations ?? 0) > 0} />
           <PaymentDetails trade={trade} fiat={props.fiat} />
           {failure}
           {confirmingPaid ? (
@@ -553,16 +552,6 @@ function BuyerAction(props: {
       return (
         <ActionCard turn="arbiter" title={t.reviewing}>
           <p className="cf-muted">{t.disputeBy(trade.disputedBy === 'seller', opened)}</p>
-          {trade.isDemo && (
-            <SimBox tag={t.simulatedArbiter} label={t.decideYourself} bodyGap={3}>
-              <p className="cf-small">{t.realArbiterOnly}</p>
-              <div>
-                <Button variant="primary" to={`/trade/${trade.id}/arbiter`}>
-                  {t.openConsole}
-                </Button>
-              </div>
-            </SimBox>
-          )}
           {failure}
           {cancelButton}
         </ActionCard>
@@ -661,7 +650,7 @@ function BuyRequest(props: { trade: Trade; amount: string; fiat: string; onUpdat
 
 // The deposit at zero confirmations (Bitcoin Cash 0-conf): watched for a double-spend proof for a few
 // seconds, then safe to act on. Without the check the page falls back to asking for one confirmation.
-function ZeroConfNotice({ ds, isDemo, confirmed }: { ds: DoubleSpendState; isDemo: boolean; confirmed: boolean }) {
+function ZeroConfNotice({ ds, confirmed }: { ds: DoubleSpendState; confirmed: boolean }) {
   const t = useMessages().tradePage;
   // Once the deposit is in a block the double-spend watch stops; the buyer still gets the quiet good-news line.
   if (confirmed && ds.phase !== 'proof') {
@@ -706,11 +695,7 @@ function ZeroConfNotice({ ds, isDemo, confirmed }: { ds: DoubleSpendState; isDem
         </Notice>
       );
     case 'error':
-      return isDemo ? (
-        <Notice tone="attention" title={t.noDsCheck}>
-          {t.noDsCheckDemo}
-        </Notice>
-      ) : (
+      return (
         <Notice tone="attention" title={t.noDsCheck}>
           {t.noDsCheckReal}
         </Notice>
@@ -807,7 +792,7 @@ function PaymentDetails({ trade, fiat }: { trade: Trade; fiat: string }) {
       </div>
     );
   }
-  const { simulated, notice: _notice, method, reference, ...rest } = state.view.fields;
+  const { notice: _notice, method, reference, ...rest } = state.view.fields;
   const detailLabels = text().seller.detailLabels;
   const rows = (
     <dl className="cf-dl">
@@ -835,12 +820,7 @@ function PaymentDetails({ trade, fiat }: { trade: Trade; fiat: string }) {
       {amount}
     </dl>
   );
-  // Only details the seller marked as simulated go in the violet box; the demo seller marks its own.
-  return simulated === true ? (
-    <SimBox label={t.demoDetails}>{rows}</SimBox>
-  ) : (
-    <div className="cf-well">{rows}</div>
-  );
+  return <div className="cf-well">{rows}</div>;
 }
 
 // --- Endings ---
@@ -1205,11 +1185,10 @@ function OnChainDetails(props: {
           <div className="cf-card__section">
             <div className="cf-row" data-between style={{ marginBottom: 'var(--space-2)' }}>
               <h2 className="cf-heading">{party === 'buyer' ? t.buyer : t.seller}</h2>
-              {party === 'seller' && trade.isDemo && <ProvenanceTag kind="sim">{m.trade.simulatedFiat}</ProvenanceTag>}
             </div>
             <div className="cf-stack" data-gap="1">
               <span>
-                {party === 'seller' && trade.isDemo ? <strong>{t.demoSeller}</strong> : <strong>{aliasFor(partyIdentity).name} </strong>}
+                <strong>{aliasFor(partyIdentity).name} </strong>
                 <HashLink value={partyIdentity} kind="plain" />
               </span>
               {rep && (

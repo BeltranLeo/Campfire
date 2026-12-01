@@ -7,14 +7,12 @@ import {
   MAX_FEE_BPS,
   PUSD_CATEGORY,
   PUSD_DECIMALS,
-  VERDICT_BUYER,
-  VERDICT_SELLER,
   type FeeRates,
   type VerdictHex,
 } from '../protocol/index.js';
 import { readServiceAccounts } from './accounts.js';
-import { DemoLimitError, type DemoAsset, type DemoSeller } from './demo.js';
 import type { OracleService } from './oracle.js';
+import type { SponsorWallet } from './sponsor.js';
 import { SignInRequiredError, SponsorshipLimitError, type CampfireService, type SignInProof } from './service.js';
 import type { StoredTrade } from './storage.js';
 import { PUBLIC_PAGE_MAX, publicTradePage, publicTradeView, tradeStats, withoutSecrets } from './tradeViews.js';
@@ -44,44 +42,15 @@ async function readJson<T = Record<string, unknown>>(req: Request): Promise<T> {
   return JSON.parse(text) as T;
 }
 
-// A trade read (or a take of a demo offer) waits this long for the demo seller before it answers with the trade as it
-// stands. The bot's step goes on after the answer; the page polls and shows it when it is done.
-export const DEMO_RECONCILE_WAIT_MS = 4000;
-
-// Waits for `work` at most `ms`. An error within that time is thrown; a later one is left to the work's own logging.
-async function settleWithin<T>(work: Promise<T>, ms: number): Promise<{ done: true; value: T } | { done: false }> {
-  work.catch(() => undefined);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      work.then((value) => ({ done: true as const, value })),
-      new Promise<{ done: false }>((resolve) => (timer = setTimeout(() => resolve({ done: false }), ms))),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export function createApiHandler(deps: {
   service: CampfireService;
   oracle: OracleService;
-  // Demo seller bot (protocol section 8); demo routes are disabled without it.
-  demo?: DemoSeller;
-  // Bearer token for arbiter and demo-administration routes; those routes are disabled without it.
+  // The wallet that pays for publishing buy offers; the sponsored routes are disabled without it.
+  sponsor?: SponsorWallet;
+  // Bearer token for arbiter and administration routes; those routes are disabled without it.
   adminToken?: string;
-  // How long a trade read waits for the demo seller to finish a step left behind (see GET /api/trades/:id).
-  reconcileWaitMs?: number;
-  // Keeps the function alive until work that outlives the response is done (Vercel's waitUntil). Without it, a
-  // platform could freeze the bot halfway, holding its lock.
-  waitUntil?: (work: Promise<unknown>) => void;
 }) {
-  const { service, oracle, demo, adminToken } = deps;
-  const reconcileWaitMs = deps.reconcileWaitMs ?? DEMO_RECONCILE_WAIT_MS;
-  // Starts the bot's work and waits for it at most reconcileWaitMs; the rest runs after the answer.
-  const demoWork = <T>(work: Promise<T>) => {
-    deps.waitUntil?.(work.catch(() => undefined));
-    return settleWithin(work, reconcileWaitMs);
-  };
+  const { service, oracle, sponsor, adminToken } = deps;
 
   const isAdmin = (req: Request): boolean => {
     if (!adminToken) return false;
@@ -97,21 +66,14 @@ export function createApiHandler(deps: {
     }
   };
 
-  // The service key is the default arbiter of every offer, so its views and verdicts are restricted:
-  // the admin may use them on any trade; any visitor may use them only on a disputed demo trade (section 8).
-  const canActAsArbiter = (req: Request, trade: StoredTrade): boolean =>
-    isAdmin(req) || (service.isDemoTrade(trade) && trade.status === 'Disputed');
-
   // Whether the signed-in identity is the buyer or the seller of the trade.
   const isParty = (req: Request, trade: StoredTrade): boolean => {
     const signedIn = service.sessionIdentity(req.headers.get(SESSION_HEADER));
     return signedIn !== null && (signedIn === trade.buyerIdentity || signedIn === trade.sellerIdentity);
   };
 
-  // Who reads the whole record (protocol section 6, "Who reads a trade"): the two parties, the admin, and, on a
-  // demo trade that went to dispute, any visitor, because the demo arbiter console is open to everyone (section 8).
-  const canReadTrade = (req: Request, trade: StoredTrade): boolean =>
-    isAdmin(req) || isParty(req, trade) || (service.isDemoTrade(trade) && trade.disputedAt !== undefined);
+  // Who reads the whole record (protocol section 6, "Who reads a trade"): the two parties and the admin.
+  const canReadTrade = (req: Request, trade: StoredTrade): boolean => isAdmin(req) || isParty(req, trade);
 
   // A wrong admin token is an error, not a visitor: the arbiter console would otherwise wait for a record that
   // never comes.
@@ -150,7 +112,6 @@ export function createApiHandler(deps: {
           offerCategory: service.offerCategory,
           bchDecimals: BCH_DECIMALS,
           pusdDecimals: PUSD_DECIMALS,
-          demoSellerIdentity: service.demoSellerIdentity ?? null,
         });
       }
 
@@ -171,7 +132,7 @@ export function createApiHandler(deps: {
       // addresses. The addresses are public, but each read is a mainnet lookup, so only the admin triggers it.
       if (method === 'GET' && path === '/api/admin/accounts') {
         requireAdmin(req);
-        return jsonResponse(await readServiceAccounts({ service, oracle, demo }));
+        return jsonResponse(await readServiceAccounts({ service, oracle, sponsor }));
       }
 
       // POST /api/identities/challenge: a sign-in challenge for the wallet to sign with defi/0 (protocol section 1).
@@ -242,8 +203,7 @@ export function createApiHandler(deps: {
             markerReceiveIndex: number;
           }>(req);
           requireSession(body.sellerIdentity);
-          // Fields are copied one by one: whether an offer is a demo offer is decided by the service, never the client,
-          // and the service always broadcasts the offer itself.
+          // Fields are copied one by one, and the service always broadcasts the offer itself.
           const offer = await service.publishOffer({
             sellerIdentity: body.sellerIdentity,
             offerJson: body.offerJson,
@@ -256,7 +216,7 @@ export function createApiHandler(deps: {
 
       // GET /api/offers/sponsored?identity=: how much of the paid-publication allowance is left.
       if (method === 'GET' && path === '/api/offers/sponsored') {
-        if (!demo) {
+        if (!sponsor) {
           return jsonResponse({ enabled: false });
         }
         const identity = url.searchParams.get('identity') ?? undefined;
@@ -265,12 +225,12 @@ export function createApiHandler(deps: {
 
       // POST /api/offers/sponsored: Campfire builds, pays for and publishes a buy offer for the buyer. No signature.
       if (method === 'POST' && path === '/api/offers/sponsored') {
-        if (!demo) {
+        if (!sponsor) {
           throw new HttpError(404, 'Paid publication of buy offers is not enabled');
         }
         const body = await readJson<{ buyerIdentity: string; offerJson: string; markerReceiveIndex: number }>(req);
         requireSession(body.buyerIdentity);
-        const result = await demo.publishSponsored({
+        const result = await sponsor.publishSponsored({
           buyerIdentity: body.buyerIdentity,
           offerJson: body.offerJson,
           markerReceiveIndex: body.markerReceiveIndex,
@@ -358,7 +318,7 @@ export function createApiHandler(deps: {
               throw new HttpError(400, 'This is a buy offer: a seller takes it, not a buyer');
             }
             requireSession(body.sellerIdentity);
-            // A seller takes a buy offer. The fields are copied one by one: the record id is the demo seller's alone.
+            // A seller takes a buy offer. The fields are copied one by one.
             trade = await service.requestBuyOfferTrade({
               offerTxid: body.offerTxid,
               amount: body.amount,
@@ -371,10 +331,6 @@ export function createApiHandler(deps: {
             });
           } else {
             requireSession(body.buyerIdentity);
-            const isDemoOffer = demo !== undefined && offer?.sellerIdentity === demo.identity;
-            if (isDemoOffer) {
-              await demo.assertCanTake();
-            }
             trade = await service.requestTrade({
               offerTxid: body.offerTxid,
               amount: body.amount,
@@ -385,12 +341,6 @@ export function createApiHandler(deps: {
               buyerReceiveIndex: body.buyerReceiveIndex,
               buyerSessionPk: body.buyerSessionPk,
             });
-            if (isDemoOffer) {
-              // The bot accepts and funds a real escrow. The answer waits a few seconds for it, not for the indexer:
-              // a refusal (no funds, too busy) still comes back here, and a deposit still on its way shows on the page.
-              const funded = await demoWork(demo.acceptAndFund(trade.id));
-              if (funded.done) trade = funded.value;
-            }
           }
           return jsonResponse({ trade: tradeView(req, trade) }, 201);
         }
@@ -402,11 +352,6 @@ export function createApiHandler(deps: {
       const tradeMatch = path.match(/^\/api\/trades\/([0-9a-f]+)$/i);
       if (method === 'GET' && tradeMatch) {
         refuseWrongToken(req);
-        if (demo) {
-          // The read waits a little for the bot, never longer: a deposit that keeps failing (or a slow network) must not
-          // hold the page on "Loading" forever. Whatever the bot did not finish yet, a later read picks up.
-          await demoWork(demo.reconcile(tradeMatch[1]));
-        }
         const trade = await service.getTrade(tradeMatch[1]);
         if (!trade) {
           return jsonResponse({ error: 'Trade not found' }, 404);
@@ -436,7 +381,7 @@ export function createApiHandler(deps: {
             throw new HttpError(404, 'Trade not found');
           }
           // Ciphertext still says who wrote when, and how much: the parties and the arbiter only.
-          if (asArbiter ? !canActAsArbiter(req, trade) : !(isAdmin(req) || isParty(req, trade))) {
+          if (!isAdmin(req) && (asArbiter || !isParty(req, trade))) {
             if (asArbiter) throw new HttpError(403, 'The decrypted chat is only available to the arbiter');
             const signedIn = service.sessionIdentity(req.headers.get(SESSION_HEADER)) !== null;
             throw new HttpError(
@@ -472,15 +417,7 @@ export function createApiHandler(deps: {
                 nonce?: string;
               }>(req);
               requireSession(body.buyerIdentity);
-              let trade = await service.acceptBuyOfferTrade({ ...body, tradeRecordId: id });
-              if (demo && service.isDemoTrade(trade)) {
-                // The demo seller deposits within this request. If that fails, the next read of the trade retries.
-                try {
-                  trade = await demo.acceptAndFund(trade.id);
-                } catch {
-                  // The accepted trade is still returned.
-                }
-              }
+              const trade = await service.acceptBuyOfferTrade({ ...body, tradeRecordId: id });
               return jsonResponse({ trade: tradeView(req, trade) });
             }
             const body = await readJson<{
@@ -533,14 +470,10 @@ export function createApiHandler(deps: {
           if (action === 'paid') {
             const body = await readJson<{ buyerIdentity: string }>(req);
             requireSession(body.buyerIdentity);
-            let trade = await service.markPaid({
+            const trade = await service.markPaid({
               idOrTradeId: id,
               buyerIdentity: body.buyerIdentity,
             });
-            if (demo && service.isDemoTrade(trade)) {
-              // The bot releases as soon as the visitor marks the simulated payment as sent.
-              trade = await demo.release(trade.id);
-            }
             return jsonResponse({ trade: tradeView(req, trade) });
           }
           if (action === 'dispute') {
@@ -580,63 +513,6 @@ export function createApiHandler(deps: {
         }
       }
 
-      // GET /api/demo: public description of the demo seller and its limits.
-      if (method === 'GET' && path === '/api/demo') {
-        if (!demo) {
-          return jsonResponse({ enabled: false });
-        }
-        const offers = (await service.listOffers({ onlyOpen: true })).filter(
-          (o) => o.sellerIdentity === demo.identity,
-        );
-        return jsonResponse({
-          enabled: true,
-          identity: demo.identity,
-          address: demo.mainAddress,
-          tokenAddress: demo.mainTokenAddress,
-          limits: Object.fromEntries(
-            Object.entries(demo.limits).map(([k, v]) => [k, typeof v === 'bigint' ? v.toString() : v]),
-          ),
-          offers,
-        });
-      }
-
-      // POST /api/demo/offers (admin): publishes the bot's offers on-chain. Spends real sats.
-      if (method === 'POST' && path === '/api/demo/offers') {
-        requireAdmin(req);
-        if (!demo) {
-          throw new HttpError(404, 'Demo mode is not enabled');
-        }
-        const body = await readJson<{ assets?: DemoAsset[] }>(req);
-        const offers = await demo.publishOffers(body.assets);
-        return jsonResponse({ offers }, 201);
-      }
-
-      // POST /api/demo/trades/:id/verdict: the demo arbiter console. Any visitor may decide a
-      // disputed trade against the bot; the verdict is signed with the service arbiter key.
-      const demoVerdictMatch = path.match(/^\/api\/demo\/trades\/([0-9a-f]+)\/verdict$/i);
-      if (method === 'POST' && demoVerdictMatch) {
-        if (!demo) {
-          throw new HttpError(404, 'Demo mode is not enabled');
-        }
-        const trade = await service.getTrade(demoVerdictMatch[1]);
-        if (!trade || !service.isDemoTrade(trade)) {
-          throw new HttpError(403, 'The demo arbiter console only decides trades against the demo seller');
-        }
-        if (trade.status !== 'Disputed') {
-          throw new HttpError(400, `The demo arbiter can only decide a disputed trade (state: "${trade.status}")`);
-        }
-        const body = await readJson<{ verdict: VerdictHex }>(req);
-        if (body.verdict !== VERDICT_BUYER && body.verdict !== VERDICT_SELLER) {
-          throw new HttpError(400, 'Verdict must be "01" (buyer) or "02" (seller)');
-        }
-        const decided = await service.issueArbiterVerdict({
-          idOrTradeId: trade.id,
-          verdict: body.verdict,
-          reason: 'Demo arbiter console: decision taken by the visitor, signed with the service arbiter key',
-        });
-        return jsonResponse({ trade: withoutSecrets(decided), simulatedArbiter: true });
-      }
-
       return jsonResponse({ error: `Route not found: ${method} ${path}` }, 404);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -646,7 +522,7 @@ export function createApiHandler(deps: {
       if (err instanceof SignInRequiredError) {
         return jsonResponse({ error: message }, 401);
       }
-      if (err instanceof DemoLimitError || err instanceof SponsorshipLimitError) {
+      if (err instanceof SponsorshipLimitError) {
         return jsonResponse({ error: message }, 429);
       }
       return jsonResponse({ error: message }, 400);

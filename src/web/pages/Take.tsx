@@ -2,9 +2,8 @@ import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { verifyPriceQuote } from '../../protocol/trades.js';
 import { expectedEscrowFunding } from '../../protocol/escrow.js';
-import { SIMULATED_PAYMENT_METHOD, onlySimulatedPayment } from '../../protocol/offers.js';
 import { aliasFor } from '../alias';
-import { ApiError, apiGet, apiPost, type DemoInfo, type Offer, type PriceQuote, type Reputation, type TradeSummary } from '../api';
+import { ApiError, apiGet, apiPost, type Offer, type PriceQuote, type Reputation, type TradeSummary } from '../api';
 import { assetInfo, type AssetInfo } from '../assets';
 import { Button } from '../components/Button';
 import { CoinIcon } from '../components/CoinIcon';
@@ -30,7 +29,6 @@ import {
   buildSellerTakeRequest,
   buildTakeRequest,
   commitSession,
-  demoLimitKind,
   findStartedTrade,
   generateSessionKeyPair,
   parseAmount,
@@ -42,7 +40,7 @@ import { useWallet } from '../wallet';
 import { useMessages } from '../lang';
 
 // Taking an offer (Take-* screens). On a sell offer the buyer chooses an amount, sees an indicative signed quote and
-// takes the offer without signing anything; against the demo seller the answer comes back already funded. On a buy
+// takes the offer without signing anything. On a buy
 // offer (Take-Buy) the seller chooses the amount and sends a request, also unsigned: the seller signs only when
 // locking the coins, after the buyer accepts.
 
@@ -112,7 +110,6 @@ function TakeOffer({ offer }: { offer: Offer }) {
 
   const reputation = usePoll(() => apiGet<Reputation>(`/api/identities/${offer.sellerIdentity}/reputation`), offer.sellerIdentity);
   const withYou = useCompletedWith(offer.sellerIdentity);
-  const demo = usePoll(() => (offer.isDemo ? apiGet<DemoInfo>('/api/demo') : Promise.resolve(null)), String(offer.isDemo));
 
   // --- Indicative quote, verified against the offer's oracle key ---
   const price = doc.price;
@@ -175,13 +172,11 @@ function TakeOffer({ offer }: { offer: Offer }) {
 
   // --- Taking ---
   const [taking, setTaking] = useState(false);
-  const [limit, setLimit] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
   async function take() {
     if (!identity || !xpubs || !prep.data || amount === null) return;
     setTaking(true);
-    setLimit(null);
     setFailure(null);
     const store = browserStore();
     const session = generateSessionKeyPair();
@@ -202,13 +197,7 @@ function TakeOffer({ offer }: { offer: Offer }) {
       navigate(`/trade/${trade.id}`);
       return;
     } catch (err) {
-      // A 429 means the demo seller turned the take down; nothing was started, so there is nothing to resume.
-      if (err instanceof ApiError && err.status === 429) {
-        setLimit(err.message);
-        setTaking(false);
-        return;
-      }
-      // Any other failure may have come after the trade was recorded: look for it before reporting an error.
+      // A failure may have come after the trade was recorded: look for it before reporting an error.
       try {
         const { trades } = await apiGet<{ trades: TradeSummary[] }>(`/api/trades?identity=${identity}`);
         const started = findStartedTrade(trades, session.publicKey);
@@ -233,15 +222,8 @@ function TakeOffer({ offer }: { offer: Offer }) {
     <>
       <OfferSummary
         asset={asset}
-        title={offer.isDemo ? t.fromDemoSeller(asset.symbol) : asset.symbol}
-        tag={
-          // Only what is simulated is marked, as everywhere else: an offer without a tag is real.
-          offer.isDemo ? (
-            <ProvenanceTag kind="sim">{t.demoTag}</ProvenanceTag>
-          ) : (
-            onlySimulatedPayment(doc.paymentMethods) && <ProvenanceTag kind="sim">{t.simulatedFiat}</ProvenanceTag>
-          )
-        }
+        title={asset.symbol}
+        tag={null}
         range={formatRange(doc.min, doc.max, asset)}
         methods={doc.paymentMethods}
         window={formatPaymentWindow(doc.paymentWindowSec)}
@@ -313,7 +295,6 @@ function TakeOffer({ offer }: { offer: Offer }) {
               />
             )}
 
-            {limit && <LimitNotice message={limit} demo={demo.data ?? null} />}
             {prep.error && !prep.data ? (
               <Notice tone="danger" title={t.prepError}>
                 {prep.error instanceof ApiError ? prep.error.message : t.noAnswer}{' '}
@@ -340,18 +321,6 @@ function TakeOffer({ offer }: { offer: Offer }) {
                 </Button>
               ) : ownOffer ? (
                 <Notice>{t.ownOffer}</Notice>
-              ) : limit && demoLimitKind(limit) === 'daily' ? (
-                <Button variant="primary" to="/transparency">
-                  {t.seePastTrades}
-                </Button>
-              ) : limit && demoLimitKind(limit) === 'funds' ? (
-                <Button variant="primary" to="/offers">
-                  {t.backToOffers}
-                </Button>
-              ) : limit ? (
-                <Button variant="primary" onClick={take}>
-                  {m.common.tryAgain}
-                </Button>
               ) : expired ? (
                 <Button variant="primary" onClick={quote.reload}>
                   {t.newQuote}
@@ -381,7 +350,7 @@ function TakeOffer({ offer }: { offer: Offer }) {
               {identity ? t.freeWithWallet(prep.data?.fresh !== false, asset.symbol) : t.freeNoWallet}
             </p>
             <p className="cf-small cf-muted">
-              <strong>{t.nextTitle}</strong> {t.nextTake(offer.isDemo === true, asset.symbol)}
+              <strong>{t.nextTitle}</strong> {t.nextTake(asset.symbol)}
             </p>
           </div>
         </section>
@@ -507,14 +476,7 @@ function TakeBuyOffer({ offer }: { offer: Offer }) {
       <OfferSummary
         asset={asset}
         title={t.buyerWants(asset.symbol)}
-        tag={
-          // Next to a real method the trade is real, so only an offer paid in simulated fiat alone gets the tag.
-          onlySimulatedPayment(doc.paymentMethods) ? (
-            <ProvenanceTag kind="sim">{t.simulatedFiat}</ProvenanceTag>
-          ) : (
-            <ProvenanceTag kind="chain">{t.offerOnMainnet}</ProvenanceTag>
-          )
-        }
+        tag={<ProvenanceTag kind="chain">{t.offerOnMainnet}</ProvenanceTag>}
         range={formatRange(doc.min, doc.max, asset)}
         methods={doc.paymentMethods}
         window={t.within(Math.round(doc.paymentWindowSec / 60))}
@@ -529,13 +491,6 @@ function TakeBuyOffer({ offer }: { offer: Offer }) {
           {/* Invented copy: the closed state of a buy offer. */}
           <EmptyState title={t.closed} action={<Button to="/offers?side=sell">{t.backToOffers}</Button>}>
             {t.closedByBuyer}
-          </EmptyState>
-        </section>
-      ) : onlySimulatedPayment(doc.paymentMethods) ? (
-        <section className="cf-card">
-          {/* The service refuses a real seller here too (requestBuyOfferTrade); this says why before anyone tries. */}
-          <EmptyState title={t.demoOnly} action={<Button to="/offers?side=sell">{t.backToOffers}</Button>}>
-            {t.demoOnlyBody}
           </EmptyState>
         </section>
       ) : (
@@ -663,8 +618,6 @@ function OfferSummary(props: {
   terms?: string;
 }) {
   const t = useMessages().take;
-  const realMethods = props.methods.filter((method) => method !== SIMULATED_PAYMENT_METHOD);
-  const mixed = realMethods.length > 0 && realMethods.length < props.methods.length;
   return (
     <section className="cf-card" data-flush>
       <div className="cf-card__section tk-summary">
@@ -677,20 +630,12 @@ function OfferSummary(props: {
         </div>
         <span className="s-chips">
           <span className="cf-mono">{props.range}</span>
-          {props.methods.map((method) =>
-            // The simulated payment is drawn like everything simulated, never like a real method next to it.
-            method === SIMULATED_PAYMENT_METHOD ? (
-              <ProvenanceTag key={method} kind="sim">
-                {paymentMethodLabel(method)}
-              </ProvenanceTag>
-            ) : (
-              <span key={method} className="s-chip">
-                {paymentMethodLabel(method)}
-              </span>
-            ),
-          )}
+          {props.methods.map((method) => (
+            <span key={method} className="s-chip">
+              {paymentMethodLabel(method)}
+            </span>
+          ))}
         </span>
-        {mixed && <span className="cf-small cf-muted">{t.mixedMethods(realMethods.map(paymentMethodLabel).join(', '))}</span>}
         <span className="cf-small cf-muted">
           {props.window} · {props.party}
         </span>
@@ -790,31 +735,4 @@ function OfferDetails(props: {
       </dl>
     </Details>
   );
-}
-
-function LimitNotice({ message, demo }: { message: string; demo: DemoInfo | null }) {
-  const limits = demo?.limits;
-  const t = useMessages().take;
-  switch (demoLimitKind(message)) {
-    case 'busy':
-      return (
-        <Notice tone="attention" title={t.busy}>
-          {t.busyBody(limits ? limits.maxActiveTrades : null)}
-        </Notice>
-      );
-    case 'daily':
-      return (
-        <Notice tone="attention" title={t.daily}>
-          {t.dailyBody(limits ? limits.maxDailyFundings : null)}
-        </Notice>
-      );
-    case 'funds':
-      return (
-        <Notice tone="attention" title={t.noFunds}>
-          {t.noFundsBody}
-        </Notice>
-      );
-    default:
-      return <Notice tone="attention">{message}</Notice>;
-  }
 }

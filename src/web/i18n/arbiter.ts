@@ -6,21 +6,16 @@ type Party = 'buyer' | 'seller';
 const en = {
   // Frame
   backTrade: '← Trade',
-  demoConsole: 'Demo arbiter console',
   console: 'Arbiter console',
-  simulatedArbiter: 'Simulated arbiter',
   realEscrow: 'Real escrow on mainnet',
   forgetToken: 'Forget token',
-  playing: 'You are playing the arbiter for this demo trade.',
-  playingBody:
-    'On a real trade only the arbiter named in the offer sees this page. Here any visitor may decide a disputed trade against the demo seller. Who decides is simulated. The verdict is signed with the real arbiter key and settles the real escrow on mainnet.',
   deciding: "You are deciding this trade as its arbiter. The verdict is signed with Campfire's arbiter key and settles the escrow on mainnet.",
   backToTrade: 'Back to the trade',
   // Denied
   ended: 'This trade has already ended',
   notDisputed: 'This trade is not in dispute',
-  onlyDisputed: (demo: boolean, status: string, ended: boolean) =>
-    `${demo ? 'The demo arbiter' : 'An arbiter'} can only decide a disputed trade. Its state is "${status}".${ended ? '' : ' Open a dispute from the trade page first.'}`,
+  onlyDisputed: (status: string, ended: boolean) =>
+    `An arbiter can only decide a disputed trade. Its state is "${status}".${ended ? '' : ' Open a dispute from the trade page first.'}`,
   otherArbiter: 'This offer names another arbiter',
   otherArbiterBody: "Campfire's arbiter key cannot sign a verdict for this trade. The arbiter named in the offer decides it.",
   enterToken: 'Enter the arbiter token',
@@ -53,7 +48,6 @@ const en = {
   verdict: 'Verdict',
   verdictLine: (party: Party) => ` (${party}), signed by arbiter `,
   decidedBy: 'Decided by',
-  demoVisitor: ' A demo visitor',
   campfireKey: "Campfire's arbiter key",
   reasonLabel: 'Reason',
   // Dispute
@@ -63,9 +57,6 @@ const en = {
   markedSent: 'Payment marked as sent',
   markedYes: (at: string) => `Yes, by the buyer at ${at}`,
   markedNo: 'No. The dispute was opened before the buyer marked the payment as sent.',
-  fiat: 'Fiat',
-  simulatedFiat: 'Simulated fiat',
-  noMoney: ' No money was sent in this demo.',
   // Chat
   chatError: 'The chat could not be loaded.',
   chatUnreadable: 'The chat could not be read',
@@ -116,8 +107,7 @@ const en = {
   loadError: 'We could not load this trade',
   loadErrorBody: 'The server did not answer. Your funds are not affected: the escrow lives on-chain, not on this server.',
   // The list of disputes
-  listLead:
-    "Disputes between two wallets that name Campfire's arbiter key. Trades against the demo seller are decided by anyone, from their own trade page.",
+  listLead: "Disputes between two wallets that name Campfire's arbiter key.",
   serviceFees: 'Service fees',
   serviceAccounts: 'Service accounts',
   waitingVerdict: 'Waiting for a verdict',
@@ -127,7 +117,6 @@ const en = {
   noDisputesBody: 'When a buyer or a seller opens one, it shows up here. The list refreshes every 10 seconds. The token is checked when you open a trade.',
   amountFor: (amount: string, fiat: string) => `${amount} for ${fiat}`,
   openedByLine: (party: Party | undefined) => `Opened by the ${party ?? 'buyer or seller'}`,
-  demoSeller: 'Demo seller',
   twoWallets: 'Between two wallets',
   anotherDecides: 'Another arbiter decides this one',
   review: 'Review',
@@ -139,20 +128,15 @@ const en = {
 
 const es: typeof en = {
   backTrade: '← Operación',
-  demoConsole: 'Consola del árbitro de demostración',
   console: 'Consola del árbitro',
-  simulatedArbiter: 'Árbitro simulado',
   realEscrow: 'Garantía real en mainnet',
   forgetToken: 'Olvidar el token',
-  playing: 'Haces de árbitro en esta operación de demostración.',
-  playingBody:
-    'En una operación real, solo el árbitro que nombra la oferta ve esta página. Aquí cualquier visitante puede decidir una disputa contra el vendedor de demostración. Quién decide es simulado. La decisión se firma con la clave real del árbitro y liquida la garantía real en mainnet.',
   deciding: 'Decides esta operación como su árbitro. La decisión se firma con la clave de árbitro de Campfire y liquida la garantía en mainnet.',
   backToTrade: 'Volver a la operación',
   ended: 'Esta operación ya terminó',
   notDisputed: 'Esta operación no está en disputa',
-  onlyDisputed: (demo, status, ended) =>
-    `${demo ? 'El árbitro de demostración' : 'Un árbitro'} solo puede decidir una operación en disputa. Su estado es «${status}».${ended ? '' : ' Primero abre una disputa desde la página de la operación.'}`,
+  onlyDisputed: (status, ended) =>
+    `Un árbitro solo puede decidir una operación en disputa. Su estado es «${status}».${ended ? '' : ' Primero abre una disputa desde la página de la operación.'}`,
   otherArbiter: 'Esta oferta nombra a otro árbitro',
   otherArbiterBody: 'La clave de árbitro de Campfire no puede firmar una decisión para esta operación. La decide el árbitro que nombra la oferta.',
   enterToken: 'Escribe el token del árbitro',
@@ -183,7 +167,6 @@ const es: typeof en = {
   verdict: 'Decisión',
   verdictLine: (party) => ` (${party === 'buyer' ? 'comprador' : 'vendedor'}), firmada por el árbitro `,
   decidedBy: 'Decidió',
-  demoVisitor: ' Un visitante de la demostración',
   campfireKey: 'La clave de árbitro de Campfire',
   reasonLabel: 'Motivo',
   dispute: 'Disputa',
@@ -192,9 +175,6 @@ const es: typeof en = {
   markedSent: 'Pago marcado como enviado',
   markedYes: (at) => `Sí, por el comprador a las ${at}`,
   markedNo: 'No. La disputa se abrió antes de que el comprador marcara el pago como enviado.',
-  fiat: 'Dinero',
-  simulatedFiat: 'Pago simulado',
-  noMoney: ' En esta demostración no se envió dinero.',
   chatError: 'No se pudo cargar el chat.',
   chatUnreadable: 'No se pudo leer el chat',
   noKey: 'Nadie entregó la clave del chat, así que los mensajes siguen cifrados.',
@@ -241,7 +221,7 @@ const es: typeof en = {
   loadError: 'No pudimos cargar esta operación',
   loadErrorBody: 'El servidor no respondió. Tus fondos no corren riesgo: la garantía vive en la cadena, no en este servidor.',
   listLead:
-    'Disputas entre dos billeteras que nombran la clave de árbitro de Campfire. Las operaciones contra el vendedor de demostración las decide cualquiera, desde su propia página.',
+    'Disputas entre dos billeteras que nombran la clave de árbitro de Campfire.',
   serviceFees: 'Comisiones del servicio',
   serviceAccounts: 'Cuentas del servicio',
   waitingVerdict: 'Esperando una decisión',
@@ -252,7 +232,6 @@ const es: typeof en = {
     'Cuando un comprador o un vendedor abra una, aparecerá aquí. La lista se actualiza cada 10 segundos. El token se revisa al abrir una operación.',
   amountFor: (amount, fiat) => `${amount} por ${fiat}`,
   openedByLine: (party) => `La abrió ${party === 'buyer' ? 'el comprador' : party === 'seller' ? 'el vendedor' : 'el comprador o el vendedor'}`,
-  demoSeller: 'Vendedor de demostración',
   twoWallets: 'Entre dos billeteras',
   anotherDecides: 'Esta la decide otro árbitro',
   review: 'Revisar',

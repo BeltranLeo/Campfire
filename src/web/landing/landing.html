@@ -27,7 +27,7 @@
       <a href="#how">Try a trade</a>
       <a href="#faq">FAQ</a>
     </nav>
-    <a class="btn nav-cta" href="#closing" data-to="demo">Try the demo trade</a>
+    <a class="btn nav-cta" href="#/offers" data-to="/offers">See offers</a>
     <span class="nav-wallet" id="navWallet"></span>
     <button class="nav-menu" id="navMenu" type="button" aria-expanded="false" aria-controls="navLinks">Menu</button>
   </div>
@@ -53,8 +53,8 @@
       <h1 id="h-hero" class="rv d1">Trade without <span class="glow">intermediaries.</span></h1>
       <p class="lead rv d2">Buy or sell Bitcoin Cash or PUSD directly with another person, for fiat money and with the payment methods you already use. While you trade, a contract on the blockchain holds the coins — not Campfire, not anyone.</p>
       <div class="ctas rv d3">
-        <a class="btn btn-primary" href="#closing" data-to="demo">Try the demo trade <span class="arrow" aria-hidden="true">→</span></a>
-        <a class="btn btn-ghost" href="#/offers" data-to="/offers">See offers</a>
+        <a class="btn btn-primary" href="#/offers" data-to="/offers">See offers <span class="arrow" aria-hidden="true">→</span></a>
+        <a class="btn btn-ghost" href="#/offers/new" data-to="/offers/new">Publish an offer</a>
       </div>
       <div class="hero-proof rv d4"><span>No account, no password</span><span>You don't need BCH to buy</span><span>Offers and coins checkable on-chain</span></div>
     </div>
@@ -296,11 +296,11 @@
   <div class="wrap faq-grid">
     <div class="faq-side">
       <h2 id="h-faq" class="big rv">Questions?</h2>
-      <p class="lead rv d1">Still unsure? Start with the demo trade: real BCH, real contract, and no money of yours moves.</p>
+      <p class="lead rv d1">Still unsure? These are the questions people ask first.</p>
       <div class="tabs" role="tablist" aria-label="Question topics" id="faqTabs">
         <button role="tab" aria-selected="true" data-cat="start">Getting started <span>3</span></button>
         <button role="tab" aria-selected="false" data-cat="safety">Safety <span>4</span></button>
-        <button role="tab" aria-selected="false" data-cat="costs">Costs and the demo <span>3</span></button>
+        <button role="tab" aria-selected="false" data-cat="costs">Costs and PUSD <span>2</span></button>
       </div>
     </div>
     <div class="faq" id="faqList">
@@ -312,7 +312,6 @@
       <details data-cat="safety"><summary>What if the other person disappears?</summary><div class="ans">Either of you can open a dispute, and an arbiter named in the offer decides who gets the coins. The arbiter can never keep them. And if everyone disappears, after 14 days the seller can take the coins back alone.</div></details>
       <details data-cat="safety"><summary>When does my wallet ask me to sign?</summary><div class="ans">Once to sign in, the first time you connect in a browser: it is free and moves no funds. After that, only when coins move: publishing a sell offer, locking coins, releasing them, or cancelling. Buttons that open your wallet say so.</div></details>
       <details data-cat="costs"><summary>How much does it cost?</summary><div class="ans">Nothing for the buyer. The seller pays the network fee and a small fee to the arbiter and, at market price, to the price oracle: 0.5% each today. The fees are shown before anything is locked, and Campfire pays the fee to publish a buy offer.</div></details>
-      <details data-cat="costs"><summary>What does “Simulated” mean?</summary><div class="ans">In demo trades the other person is Campfire’s demo bot, not a real user, and the bank payment is not real. The Bitcoin Cash, the contract and everything marked “On-chain” are real transactions on mainnet you can check.</div></details>
       <details data-cat="costs"><summary>Can I trade PUSD?</summary><div class="ans">Yes. PUSD is a dollar token on Bitcoin Cash (1 PUSD stays close to 1 US dollar). Offers can sell or buy Bitcoin Cash or PUSD.</div></details>
     </div>
   </div>
@@ -324,10 +323,10 @@
   <div class="wrap">
     <img class="symbol rv" src="{{SYMBOL}}" alt="">
     <h2 id="h-close" class="rv d1">Clear trades. Connected people.</h2>
-    <p class="lead rv d2">Try a whole trade with real Bitcoin Cash and a real contract on mainnet. Only two things are simulated: the other side, played by a demo bot, and the bank payment.</p>
+    <p class="lead rv d2">Publish an offer or take one. While you trade, a contract on mainnet holds the coins, and every step can be checked on-chain.</p>
     <div class="ctas rv d3" style="margin-top:32px">
-      <a class="btn btn-primary" href="#/offers" data-to="demo">Try the demo trade <span class="arrow" aria-hidden="true">→</span></a>
-      <a class="btn btn-ghost" href="#/offers" data-to="/offers">See offers</a>
+      <a class="btn btn-primary" href="#/offers" data-to="/offers">See offers <span class="arrow" aria-hidden="true">→</span></a>
+      <a class="btn btn-ghost" href="#/offers/new" data-to="/offers/new">Publish an offer</a>
     </div>
     <div class="grad-line rv d4" aria-hidden="true"></div>
   </div>
@@ -337,7 +336,7 @@
 <footer>
   <div class="wrap">
     <div><img class="logo-f" src="{{LOGO_DARK}}" alt="Campfire"><p>Peer-to-peer Bitcoin Cash, held by a contract anyone can check.</p></div>
-    <div><h4>Product</h4><ul><li><a href="#/offers" data-to="/offers">Offers</a></li><li><a href="#/offers" data-to="demo">Demo trade</a></li><li><a href="#/trades" data-to="/trades">My trades</a></li></ul></div>
+    <div><h4>Product</h4><ul><li><a href="#/offers" data-to="/offers">Offers</a></li><li><a href="#/trades" data-to="/trades">My trades</a></li></ul></div>
     <div><h4>Learn</h4><ul><li><a href="#contract">How it works</a></li><li><a href="#/about" data-to="/about">About</a></li><li><a href="#faq">FAQ</a></li></ul></div>
     <div><h4>Verify</h4><ul><li><a href="#/transparency" data-to="/transparency">Transparency</a></li><li><a href="https://github.com/BeltranLeo/Campfire">Source code</a></li></ul></div>
     <div class="foot-bottom"><span>Built for BCH BLAZE 2026.</span><span class="foot-lang"><a href="?lang=en" data-lang="en" lang="en">English</a> · <a href="?lang=es" data-lang="es" lang="es">Español</a></span><span>Campfire never holds your coins.</span></div>

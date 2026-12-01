@@ -20,8 +20,8 @@ export const setSessionToken = (token: string | null) => {
   sessionToken = token;
 };
 
-// A request that never answers would leave a page loading forever. Writes get longer: taking a demo
-// offer waits for the demo seller's on-chain deposit.
+// A request that never answers would leave a page loading forever. Writes get longer: publishing a buy offer waits
+// for the service's own broadcast.
 const TIMEOUT_MS = { GET: 20_000, POST: 60_000 };
 
 async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown, token?: string): Promise<T> {
@@ -81,16 +81,10 @@ export interface AccountError {
   error: string;
 }
 
-export interface BotAccount extends AccountBalance {
-  addressCount: number;
-  canFundMax: { BCH: boolean | null; PUSD: boolean | null };
-  maxBchSats: string;
-  maxPusdUnits: string;
-}
-
 export interface ServiceAccounts {
   bchUsd: string | null;
-  bot: BotAccount | AccountError | null;
+  /** The wallet that pays for publishing buy offers; null when it is not configured. */
+  sponsor: AccountBalance | AccountError | null;
   oracle: AccountBalance | AccountError;
   arbiter: AccountBalance | AccountError;
 }
@@ -144,7 +138,6 @@ export interface ApiConfig {
   offerCategory?: string | null;
   bchDecimals: number;
   pusdDecimals: number;
-  demoSellerIdentity: string | null;
 }
 
 export type OfferPrice = { type: 'fixed'; value: string } | { type: 'floating'; pair: string; marginBps: number };
@@ -173,8 +166,6 @@ export interface Offer {
   offerTxid: string;
   sellerIdentity: string;
   status: 'Published' | 'Closed' | 'Expired';
-  /** Set by the service for offers of its demo seller; never decided by the client. */
-  isDemo: boolean;
   document: OfferDocument;
   /** The 1,000-sat marker output that keeps the offer open; spending it closes the offer. */
   markerAddress?: string;
@@ -271,7 +262,6 @@ export interface Trade extends TradeSummary {
   verdictReason?: string;
   verdictIssuedAt?: number;
   settlementTxid?: string;
-  isDemo?: boolean;
   createdAt: number;
   updatedAt: number;
   completedAt?: number;
@@ -307,7 +297,6 @@ export type PublicTrade = Pick<
   | 'verdict'
   | 'verdictIssuedAt'
   | 'settlementTxid'
-  | 'isDemo'
   | 'createdAt'
   | 'updatedAt'
   | 'completedAt'
@@ -323,8 +312,6 @@ export interface PublicTradePage {
     completed: number;
     /** BCH those trades moved, in satoshis. */
     bchSats: string;
-    /** How many of those were against the demo seller. */
-    demo: number;
   };
 }
 
@@ -358,10 +345,3 @@ export interface ArbiterChat {
   }[];
 }
 
-/** GET /api/demo. Without a demo seller the service answers `{ enabled: false }` and nothing else. */
-export interface DemoInfo {
-  enabled: boolean;
-  identity: string;
-  /** Amounts come as strings in base units (sats, PUSD cents). */
-  limits: { maxActiveTrades: number; maxDailyFundings: number; minBchSats?: string; maxBchSats?: string; minPusdUnits?: string; maxPusdUnits?: string };
-}

@@ -1,6 +1,6 @@
 # Campfire protocol
 
-Status: **approved design; escrow contract and demo seller implemented** · Format version: `1` · Last updated: 2026-11-17
+Status: **approved design; escrow contract implemented** · Format version: `1` · Last updated: 2026-12-01
 
 Campfire is a non-custodial peer-to-peer exchange of BCH and CashTokens (PUSD first) for fiat money. This document specifies the offer format, the trade process and the escrow contract.
 
@@ -468,7 +468,7 @@ The seller pays a fee to the arbiter and, on a floating-price trade, to the pric
 - **Value.** A BCH trade is worth its amount. A PUSD trade is worth its dollar amount at the oracle's BCH/USD price at request time. A trade in any other token pays no fee.
 - **Paid in BCH.** Each fee is a P2PKH output, without tokens, to `hash160` of the role's key in the terms (`arbiterPk`, `oraclePk`). If the offer names another arbiter, that arbiter is paid.
 - **Rounding and dust.** Fees round down; a fee below 546 sats is left out.
-- **Balances.** `GET /api/admin/accounts` (admin token) returns the addresses and BCH and PUSD balances of the service's fee addresses and of the demo seller (section 8), and whether the demo seller can fund a trade at its maximum. The arbiter console shows them.
+- **Balances.** `GET /api/admin/accounts` (admin token) returns the addresses and BCH and PUSD balances of the service's fee addresses and of the wallet that pays for buy offers (section 2.1). The arbiter console shows them.
 - **Fixed-price offers** have no oracle, so they pay no oracle fee.
 - **Checks.** The terms are refused if a fee pays a key other than its role's, appears twice, is below the dust limit, or, on a BCH trade, is above 5% of the amount. The seller's client refuses terms whose fees differ from the ones shown with the request. The service counts the trade as funded only if the funding transaction has an output of at least each fee to its address.
 - **Not refundable.** The fees are paid with the deposit, so they stay paid if the trade is later cancelled or refunded.
@@ -498,15 +498,14 @@ The seller pays a fee to the arbiter and, on a floating-price trade, to the pric
 A trade record links two identities to an amount, a fiat sum, payout addresses and, in a dispute, a reason in plain text. The service sends the whole record only to:
 
 - the buyer and the seller, recognised by their session token (section 1), never by a parameter;
-- the admin, with the admin token: the arbiter console lists open disputes with `GET /api/admin/trades?status=Disputed`;
-- any visitor, on a demo trade that went to dispute, because the demo arbiter console is open to everyone (section 8).
+- the admin, with the admin token: the arbiter console lists open disputes with `GET /api/admin/trades?status=Disputed`.
 
 Everyone else gets the **public view** (`src/server/tradeViews.ts`), marked `public: true`. It keeps the state, the asset and amount, the arbiter key, the escrow address, the deposit and settlement transactions, and the times of each step: what the chain shows anyway. It leaves out identities, keys and payout addresses, the offer, the price and fiat amount, the payment details, who opened a dispute and why, and the verdict's reason. A field added to the record stays out of the public view until it is added there.
 
 - `GET /api/trades?identity=` lists that identity's trades, whole, and needs its session token.
-- `GET /api/trades` without `identity` returns one page of public views, newest change first (`limit` up to 100, default 20; `cursor` from the previous answer's `nextCursor`), and `stats` over every trade: how many ended with the coins going to the buyer, the BCH they moved and how many were demo trades.
+- `GET /api/trades` without `identity` returns one page of public views, newest change first (`limit` up to 100, default 20; `cursor` from the previous answer's `nextCursor`), and `stats` over every trade: how many ended with the coins going to the buyer, and the BCH they moved.
 - `GET /api/trades/:id` and the answers of the trade actions follow the same rule. A request with a wrong admin token is refused rather than answered as a visitor.
-- No HTTP answer carries the chat key a party handed to the arbiter, nor the demo seller's signed deposit kept for rebroadcasts. Only the service uses them.
+- No HTTP answer carries the chat key a party handed to the arbiter. Only the service uses it.
 
 Settling still puts the payout addresses on the chain, where anyone can follow the escrow. What the public view avoids is the service adding, on top of that, who the two people are, what they paid in fiat and why they disagreed.
 
@@ -572,26 +571,13 @@ sequenceDiagram
     S->>C: refund, after refundTime (pays seller)
 ```
 
-## 8. Demo mode
+## 8. The retired demo seller
 
-Goal: a visitor alone completes a real trade on mainnet in a few minutes, from the web interface, without owning any funds.
+Until December 2026 the service ran a demo seller: a bot with its own small balance that sold BCH and PUSD through the real contract, with a made-up payment method, `simulated`, so a visitor could finish a trade without paying anyone. It has been removed. What remains of it in the service:
 
-- **Without a wallet** the visitor can browse offers and past trades, with links to each transaction in a block explorer.
-- **With a wallet** (WizardConnect, button at the top right) the visitor takes an offer from the **demo seller**, a bot run by the service with its own small balance.
-  1. The visitor takes the bot's offer. The bot accepts and funds a real escrow on mainnet.
-  2. The interface shows payment details clearly labelled as simulated. No fiat moves.
-  3. The visitor marks the trade as paid. The bot releases, and the visitor receives real BCH (a few cents' worth).
-- **Other paths the visitor can trigger:**
-  - *Cancel:* the visitor cancels and signs; the funds go back to the bot.
-  - *Expiry:* demo offers use a 5-minute payment window; if the visitor does nothing, the arbiter verdict returns the funds to the bot.
-  - *Dispute:* the visitor opens a dispute and may then act as arbiter in a demo console that signs the verdict with the service arbiter key. This console only works for trades against the bot.
-- **Buy offers:** a visitor with one wallet can also publish a buy offer (the service pays the fee) that names `simulated` among its payment methods. The bot then takes it at once, for the offer's minimum or the bot's own minimum if higher, and only if the amount fits the bot's range and the oracle can price the currency. The visitor accepts the request, the bot deposits a real escrow with simulated payment details, and the rest is as above. Offers that do not name `simulated` are left to real sellers, so a real buyer is never handed a simulated trade. The bot takes an offer once, when it is published: if the visitor misses the 10-minute quote, they publish again. These trades count against the bot's limits below.
-- **Offers:** the bot sells BCH and PUSD at a floating USD price from the oracle, with no margin, and uses `simulated` as its payment method.
-- **Limits:** at most 20,000 sats or 0.10 PUSD per trade, at most 10 unfinished trades at a time and at most 200 trades funded per day, counted across all visitors. Limits per wallet would not help: a new wallet is a new identity (section 1).
-- **Arbiter access:** the service arbiter key is the default arbiter of every offer, so its views and verdicts require an admin token. The demo console is the only exception: anyone may decide a disputed trade whose seller is the bot.
-- **Honesty rule:** everything simulated carries a visible "simulated" label. On-chain steps are real and link to the explorer. The 14-day `refund` path cannot be shown live; the README links a real mainnet transaction for it instead.
-
-Two wallets (or two people) can also trade with each other through the same interface; that is the product, not a demo mode.
+- Its offers, and buy offers that named `simulated`, are shown as closed and cannot be taken.
+- An offer that names `simulated` is refused, so the service never pays to publish one.
+- Its trades are marked in the service's records. They are left out of every list, of the totals and of reputation, because their fiat payment never happened. A direct link to one still opens it.
 
 ## 9. Not built yet
 

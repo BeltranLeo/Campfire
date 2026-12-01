@@ -93,7 +93,7 @@ describe('rows', () => {
 
 describe('offers', () => {
   const offer = (id: string, seller: string, status: Offer['status'], createdAt: number): Offer =>
-    ({ offerTxid: id, sellerIdentity: seller, status, createdAt, isDemo: false, document: {} as never }) as Offer;
+    ({ offerTxid: id, sellerIdentity: seller, status, createdAt, document: {} as never }) as Offer;
 
   it('keeps only the offers of this person, open ones first', () => {
     const list = [offer('old-closed', 'me', 'Closed', 1), offer('other', 'you', 'Published', 9), offer('new-open', 'me', 'Published', 5), offer('old-open', 'me', 'Published', 2)];
@@ -113,10 +113,9 @@ describe('offers', () => {
 });
 
 describe('the other person', () => {
-  it('names the other person by alias, and the demo seller by role', () => {
+  it('names the other person by alias', () => {
     expect(otherParty(trade('Released'), 'buyer')).toBe(aliasFor('seller').name);
     expect(otherParty(trade('Released'), 'seller')).toBe(aliasFor('buyer').name);
-    expect(otherParty(trade('Released', { isDemo: true }), 'buyer')).toBe('Demo seller');
   });
 
   it('puts the name between the time and how the trade ended', () => {

@@ -1,11 +1,11 @@
-// The service's own accounts, for the administration panel: the demo seller bot's wallet and the addresses
+// The service's own accounts, for the administration panel: the wallet that pays for buy offers and the addresses
 // where the arbiter and oracle fees are paid (protocol section 5.1). Read-only: nothing here spends.
 
 import type { Utxo } from 'cashscript';
 import { PUSD_CATEGORY, feePkh, pkhToCashAddress } from '../protocol/index.js';
-import type { DemoSeller } from './demo.js';
 import type { OracleService } from './oracle.js';
 import type { CampfireService } from './service.js';
+import type { SponsorWallet } from './sponsor.js';
 
 /** Amounts are strings in base units: sats for BCH, cents for PUSD. */
 export interface AccountBalance {
@@ -21,20 +21,11 @@ export interface AccountError {
   error: string;
 }
 
-export interface BotAccount extends AccountBalance {
-  /** Addresses the balance is summed over: the main one plus payouts of trades that paid the bot back. */
-  addressCount: number;
-  /** Whether the bot can fund one trade at its maximum amount, by the same rule it funds with; null if unknown. */
-  canFundMax: { BCH: boolean | null; PUSD: boolean | null };
-  maxBchSats: string;
-  maxPusdUnits: string;
-}
-
 export interface ServiceAccounts {
   /** BCH price in USD from the oracle's feed; null when the feed did not answer. */
   bchUsd: string | null;
-  /** Null when the demo seller is not enabled. */
-  bot: BotAccount | AccountError | null;
+  /** The wallet that pays for publishing buy offers; null when it is not configured. */
+  sponsor: AccountBalance | AccountError | null;
   oracle: AccountBalance | AccountError;
   arbiter: AccountBalance | AccountError;
 }
@@ -62,9 +53,9 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 export async function readServiceAccounts(deps: {
   service: CampfireService;
   oracle: OracleService;
-  demo?: DemoSeller;
+  sponsor?: SponsorWallet;
 }): Promise<ServiceAccounts> {
-  const { service, oracle, demo } = deps;
+  const { service, oracle, sponsor } = deps;
 
   const feeAccount = async (pk: string): Promise<AccountBalance | AccountError> => {
     const address = feeAddress(pk);
@@ -76,28 +67,24 @@ export async function readServiceAccounts(deps: {
     }
   };
 
-  const botAccount = async (): Promise<BotAccount | AccountError | null> => {
-    if (!demo) return null;
+  const sponsorAccount = async (): Promise<AccountBalance | AccountError | null> => {
+    if (!sponsor) return null;
     try {
-      const b = await demo.balance();
+      const b = await sponsor.balance();
       return {
-        address: demo.mainAddress,
-        tokenAddress: demo.mainTokenAddress,
+        address: sponsor.mainAddress,
+        tokenAddress: sponsor.mainTokenAddress,
         bchSats: b.sats.toString(),
         pusdUnits: b.pusdUnits.toString(),
-        addressCount: b.addressCount,
-        canFundMax: b.canFundMax,
-        maxBchSats: demo.limits.maxBchSats.toString(),
-        maxPusdUnits: demo.limits.maxPusdUnits.toString(),
       };
     } catch (err) {
-      return { address: demo.mainAddress, error: errorText(err) };
+      return { address: sponsor.mainAddress, error: errorText(err) };
     }
   };
 
   // Each account is read on its own, so one failed lookup does not blank the whole panel.
-  const [bot, oracleAccount, arbiter, bchUsd] = await Promise.all([
-    botAccount(),
+  const [sponsorBalance, oracleAccount, arbiter, bchUsd] = await Promise.all([
+    sponsorAccount(),
     feeAccount(service.oraclePublicKeyHex),
     feeAccount(service.arbiterPublicKeyHex),
     oracle.createQuote('BCH/USD').then(
@@ -105,5 +92,5 @@ export async function readServiceAccounts(deps: {
       () => null,
     ),
   ]);
-  return { bchUsd, bot, oracle: oracleAccount, arbiter };
+  return { bchUsd, sponsor: sponsorBalance, oracle: oracleAccount, arbiter };
 }

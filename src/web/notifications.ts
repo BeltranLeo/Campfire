@@ -98,7 +98,7 @@ export type NotificationEvent =
  * after connecting or reloading) nothing is reported, so a reload does not replay every trade.
  *
  * - A trade seen for the first time is reported only as a request this person has to answer; any other new trade
- *   was started by them (taking a demo offer returns it already funded).
+ *   was started by them.
  * - A trade whose state changed gives at most one event: a dispute, an ending, or a turn.
  * - A chat is reported when the other party's newest message is newer than both the previous read and what this
  *   browser has already shown (`lastRead`), and is still unread. Comparing times rather than counts means a chat

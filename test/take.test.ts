@@ -5,7 +5,6 @@ import type { TradeSummary } from '../src/web/api.js';
 import {
   buildTakeRequest,
   commitSession,
-  demoLimitKind,
   findStartedTrade,
   generateSessionKeyPair,
   loadPendingSession,
@@ -83,13 +82,6 @@ describe('taking an offer (web)', () => {
     expect(parseAmount('0.005', 2)).toBeNull();
     expect(parseAmount('', 2)).toBeNull();
     expect(parseAmount('15.5', 0)).toBeNull();
-  });
-
-  it('recognises the demo seller limits by the server wording', () => {
-    expect(demoLimitKind('The demo seller is busy with other visitors. Please try again in a few minutes.')).toBe('busy');
-    expect(demoLimitKind('The demo seller has reached its daily limit of trades. Please try again tomorrow.')).toBe('daily');
-    expect(demoLimitKind('The demo seller has run out of funds for this offer. Please try again later.')).toBe('funds');
-    expect(demoLimitKind('Too many requests')).toBeNull();
   });
 
   it('finds a started trade by its session key and keeps the key', () => {

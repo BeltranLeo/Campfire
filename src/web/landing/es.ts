@@ -8,7 +8,6 @@ export const ES_TEXT: Record<string, string> = {
   'How it works': 'Cómo funciona',
   'Try a trade': 'Pruébalo',
   FAQ: 'Preguntas',
-  'Try the demo trade': 'Probar la demo',
   Menu: 'Menú',
   Start: 'Inicio',
   'Why Campfire?': '¿Por qué Campfire?',
@@ -20,7 +19,6 @@ export const ES_TEXT: Record<string, string> = {
     'Bitcoin Cash entre personas, custodiado por un contrato que cualquiera puede comprobar.',
   Product: 'Producto',
   Offers: 'Ofertas',
-  'Demo trade': 'Operación de demostración',
   'My trades': 'Mis operaciones',
   Learn: 'Aprende',
   About: 'Acerca de',
@@ -324,11 +322,10 @@ export const ES_TEXT: Record<string, string> = {
   'Margin over market price': 'Margen sobre el precio de mercado',
 
   // Questions?
-  'Still unsure? Start with the demo trade: real BCH, real contract, and no money of yours moves.':
-    '¿Todavía tienes dudas? Empieza por la operación de demostración: BCH reales, contrato real, y no se mueve dinero tuyo.',
+  'Still unsure? These are the questions people ask first.': '¿Todavía tienes dudas? Estas son las preguntas que la gente hace primero.',
   'Getting started': 'Primeros pasos',
   Safety: 'Seguridad',
-  'Costs and the demo': 'Costos y la demostración',
+  'Costs and PUSD': 'Costos y PUSD',
   'Do I need Bitcoin Cash to buy?': '¿Necesito Bitcoin Cash para comprar?',
   'No. To buy you only need a compatible Bitcoin Cash wallet to receive the coins. You pay the seller in fiat money.':
     'No. Para comprar solo necesitas una billetera de Bitcoin Cash compatible donde recibir las monedas. Le pagas al vendedor en dinero fíat.',
@@ -353,17 +350,14 @@ export const ES_TEXT: Record<string, string> = {
   'How much does it cost?': '¿Cuánto cuesta?',
   'Nothing for the buyer. The seller pays the network fee and a small fee to the arbiter and, at market price, to the price oracle: 0.5% each today. The fees are shown before anything is locked, and Campfire pays the fee to publish a buy offer.':
     'Nada para el comprador. El vendedor paga la comisión de la red y una pequeña tarifa al árbitro y, con precio de mercado, al oráculo de precios: hoy, 0,5 % cada una. Las tarifas se muestran antes de bloquear nada, y Campfire paga la comisión para publicar una oferta de compra.',
-  'What does “Simulated” mean?': '¿Qué significa «Simulado»?',
-  'In demo trades the other person is Campfire’s demo bot, not a real user, and the bank payment is not real. The Bitcoin Cash, the contract and everything marked “On-chain” are real transactions on mainnet you can check.':
-    'En las operaciones de demostración la otra persona es el bot de demostración de Campfire, no un usuario real, y el pago bancario no es real. Los Bitcoin Cash, el contrato y todo lo marcado «En la cadena» son transacciones reales en la red principal que puedes comprobar.',
   'Can I trade PUSD?': '¿Puedo operar con PUSD?',
   'Yes. PUSD is a dollar token on Bitcoin Cash (1 PUSD stays close to 1 US dollar). Offers can sell or buy Bitcoin Cash or PUSD.':
     'Sí. PUSD es un token en dólares sobre Bitcoin Cash (1 PUSD se mantiene cerca de 1 dólar estadounidense). Las ofertas pueden vender o comprar Bitcoin Cash o PUSD.',
 
   // Closing
   'Clear trades. Connected people.': 'Operaciones claras. Personas conectadas.',
-  'Try a whole trade with real Bitcoin Cash and a real contract on mainnet. Only two things are simulated: the other side, played by a demo bot, and the bank payment.':
-    'Prueba una operación completa con Bitcoin Cash real y un contrato real en la red principal. Solo hay dos cosas simuladas: la otra parte, que es un bot de demostración, y el pago bancario.',
+  'Publish an offer or take one. While you trade, a contract on mainnet holds the coins, and every step can be checked on-chain.':
+    'Publica una oferta o toma una. Mientras operas, un contrato en la red principal guarda las monedas, y cada paso se puede comprobar en la cadena.',
   // The four ways to trade, Who holds your coins? and the app screens on the simulated phone
   'Who holds your coins?': '¿Quién tiene tus monedas?',
   'Platform wallet': 'Billetera de la plataforma',

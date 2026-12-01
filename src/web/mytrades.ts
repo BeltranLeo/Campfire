@@ -85,10 +85,9 @@ export function rowTitle(trade: Trade, role: 'buyer' | 'seller', amount: string,
   return text().mytrades.rowTitle(role, done, amount, fiat);
 }
 
-/** The other person's name as this person sees it: the demo seller by role, anyone else by their alias. */
-export function otherParty(trade: Pick<Trade, 'buyerIdentity' | 'sellerIdentity' | 'isDemo'>, role: 'buyer' | 'seller'): string {
-  if (role === 'seller') return aliasFor(trade.buyerIdentity).name;
-  return trade.isDemo ? text().mytrades.demoSeller : aliasFor(trade.sellerIdentity).name;
+/** The other person's name as this person sees it: their alias. */
+export function otherParty(trade: Pick<Trade, 'buyerIdentity' | 'sellerIdentity'>, role: 'buyer' | 'seller'): string {
+  return aliasFor(role === 'seller' ? trade.buyerIdentity : trade.sellerIdentity).name;
 }
 
 /**
@@ -104,7 +103,7 @@ export function completedWith(trades: Trade[], me: string, other: string): numbe
   ).length;
 }
 
-/** "16 Nov, 13:40 · Demo seller", and how it ended when it did not simply complete. `other` names the other person. */
+/** "16 Nov, 13:40 · Brave Otter", and how it ended when it did not simply complete. `other` names the other person. */
 export function historyNote(trade: Trade, role: 'buyer' | 'seller', other?: string): string {
   const at = endedAt(trade);
   const when = `${formatDayMonth(at)}, ${formatHourMinute(new Date(at * 1000))}`;

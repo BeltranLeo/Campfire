@@ -33,7 +33,7 @@ const form: OfferForm = {
   fixedPrice: '',
   min: '0.001',
   max: '0.02',
-  methods: 'bank-transfer, simulated',
+  methods: 'bank-transfer, Zelle',
   paymentWindowSec: 3600,
   expirySec: 7 * 86_400,
 };
@@ -44,7 +44,7 @@ describe('publishing a buy offer', () => {
     expect(built.ok).toBe(true);
     if (!built.ok) return;
     expect(built.document).toMatchObject({ side: 'buy', asset: 'BCH', fiat: 'ARS', price: { type: 'floating', pair: 'BCH/ARS', marginBps: 50 }, oracle });
-    expect(built.document.paymentMethods).toEqual(['bank-transfer', 'simulated']);
+    expect(built.document.paymentMethods).toEqual(['bank-transfer', 'Zelle']);
   });
 
   it('never asks Campfire to pay for longer than it does', () => {

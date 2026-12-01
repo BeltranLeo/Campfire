@@ -8,7 +8,6 @@ const en = {
   realEscrow: 'Real escrow on mainnet',
   nothingOnChain: 'Nothing on-chain yet',
   nothingWentOnChain: 'Nothing went on-chain',
-  simulatedPayment: 'Simulated fiat payment',
   progress: 'Progress',
   allDone: (n: number) => `All ${n} steps done`,
   endedWith: (outcome: string) => `Ended · ${outcome}`,
@@ -72,11 +71,6 @@ const en = {
   reviewing: 'The arbiter is reviewing this trade',
   disputeBy: (bySeller: boolean, at: string | null) =>
     `${bySeller ? 'The seller opened a dispute' : 'You opened a dispute'}${at ? ` at ${at}` : ''}. The arbiter can now read the chat and will decide for the buyer or the seller.`,
-  simulatedArbiter: 'Simulated arbiter',
-  decideYourself: 'In this demo you can decide the dispute yourself.',
-  realArbiterOnly:
-    'On a real trade only the arbiter named in the offer can decide. Here the console signs your choice with the real arbiter key and the result is a real mainnet transaction.',
-  openConsole: 'Open demo arbiter console',
   // A seller's request on a buy offer
   sellerWants: (amount: string) => `A seller wants to sell you ${amount}`,
   acceptFree: 'Accepting is free and needs no signature. You pay only after the coins are locked for you.',
@@ -99,7 +93,6 @@ const en = {
   doubleSpend: 'Double-spend attempt detected',
   doubleSpendBody: 'Do not pay. The network saw an attempt to spend the locked coins twice. Wait until they are confirmed in a block.',
   noDsCheck: 'Could not check for double spends',
-  noDsCheckDemo: 'With real money, wait for 1 confirmation before you pay. In this demo no money is sent, so you can continue.',
   noDsCheckReal: 'Wait for 1 confirmation before you pay.',
   uncovered: 'Not covered by double-spend proofs',
   uncoveredBody:
@@ -119,7 +112,6 @@ const en = {
   payTo: 'Pay to',
   method: 'Method',
   reference: 'Reference',
-  demoDetails: 'Demo payment details. Do not send any money.',
   // Endings
   completed: 'Trade completed',
   releasedBySeller: (amount: string) => `The seller released ${amount} to your wallet.`,
@@ -210,7 +202,6 @@ const en = {
   buyOfferSponsored: 'Buy offer. Publishing fee paid by Campfire',
   buyer: 'Buyer',
   seller: 'Seller',
-  demoSeller: 'Demo seller ',
   completedAs: (role: 'buyer' | 'seller') => ` completed as ${role}`,
   // Invented copy: the other person's name under the title, and how many trades the reader completed with them.
   partyLabel: (role: 'buyer' | 'seller'): string => (role === 'buyer' ? 'Buyer:' : 'Seller:'),
@@ -234,7 +225,6 @@ const es: typeof en = {
   realEscrow: 'Garantía real en mainnet',
   nothingOnChain: 'Todavía nada en la cadena',
   nothingWentOnChain: 'Nada llegó a la cadena',
-  simulatedPayment: 'Pago simulado',
   progress: 'Progreso',
   allDone: (n) => `Los ${n} pasos están completos`,
   endedWith: (outcome) => `Terminó · ${outcome}`,
@@ -291,11 +281,6 @@ const es: typeof en = {
   reviewing: 'El árbitro está revisando esta operación',
   disputeBy: (bySeller, at) =>
     `${bySeller ? 'El vendedor abrió una disputa' : 'Abriste una disputa'}${at ? ` a las ${at}` : ''}. El árbitro ahora puede leer el chat y decidirá a favor del comprador o del vendedor.`,
-  simulatedArbiter: 'Árbitro simulado',
-  decideYourself: 'En esta demostración puedes decidir la disputa por tu cuenta.',
-  realArbiterOnly:
-    'En una operación real solo puede decidir el árbitro que nombra la oferta. Aquí la consola firma tu decisión con la clave real del árbitro y el resultado es una transacción real en mainnet.',
-  openConsole: 'Abrir la consola del árbitro de demostración',
   sellerWants: (amount) => `Un vendedor quiere venderte ${amount}`,
   acceptFree: 'Aceptar es gratis y no hace falta firmar. Pagas recién cuando las monedas estén bloqueadas para ti.',
   leftToAccept: 'para aceptar a este precio',
@@ -316,7 +301,6 @@ const es: typeof en = {
   doubleSpend: 'Se detectó un intento de doble gasto',
   doubleSpendBody: 'No pagues. La red vio un intento de gastar dos veces las monedas bloqueadas. Espera a que se confirmen en un bloque.',
   noDsCheck: 'No se pudo revisar si hay dobles gastos',
-  noDsCheckDemo: 'Con dinero real, espera 1 confirmación antes de pagar. En esta demostración no se envía dinero, así que puedes seguir.',
   noDsCheckReal: 'Espera 1 confirmación antes de pagar.',
   uncovered: 'Sin protección de pruebas de doble gasto',
   uncoveredBody:
@@ -334,7 +318,6 @@ const es: typeof en = {
   payTo: 'Pagar a',
   method: 'Método',
   reference: 'Referencia',
-  demoDetails: 'Datos de pago de demostración. No envíes dinero.',
   completed: 'Operación completada',
   releasedBySeller: (amount) => `El vendedor liberó ${amount} a tu billetera.`,
   releasedByArbiter: (amount) => `El árbitro liberó ${amount} a tu billetera.`,
@@ -421,7 +404,6 @@ const es: typeof en = {
   buyOfferSponsored: 'Oferta de compra. Campfire pagó la comisión de publicación',
   buyer: 'Comprador',
   seller: 'Vendedor',
-  demoSeller: 'Vendedor de demostración ',
   completedAs: (role) => ` completadas como ${role === 'buyer' ? 'comprador' : 'vendedor'}`,
   partyLabel: (role) => (role === 'buyer' ? 'Comprador:' : 'Vendedor:'),
   withYou: (n) => (n === 0 ? 'primera vez' : `${n} contigo`),

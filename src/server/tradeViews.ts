@@ -7,7 +7,7 @@
 import type { StoredTrade } from './storage.js';
 
 // Never sent over HTTP: the chat keys the parties handed to the arbiter (only the service decrypts with them)
-// and the demo seller's signed deposit, kept for rebroadcasts.
+// and, on older records, the former demo seller's signed deposit.
 const SECRET_FIELDS = ['sharedTradeKeyHex', 'disputeKeys', 'pendingFundingTxHex'] as const;
 
 /** The record without the fields no HTTP response carries. */
@@ -43,7 +43,6 @@ const PUBLIC_FIELDS = [
   'verdict',
   'verdictIssuedAt',
   'settlementTxid',
-  'isDemo',
   'createdAt',
   'updatedAt',
   'completedAt',
@@ -68,14 +67,12 @@ export interface TradeStats {
   completed: number;
   /** BCH those trades moved, in satoshis, as a decimal string. */
   bchSats: string;
-  /** How many of them were against the demo seller. */
-  demo: number;
 }
 
 export function tradeStats(trades: StoredTrade[]): TradeStats {
   const completed = trades.filter((t) => t.status === 'Released' || t.status === 'ResolvedBuyer');
   const bchSats = completed.filter((t) => t.asset === 'BCH').reduce((sum, t) => sum + BigInt(t.amount), 0n);
-  return { completed: completed.length, bchSats: bchSats.toString(), demo: completed.filter((t) => t.isDemo).length };
+  return { completed: completed.length, bchSats: bchSats.toString() };
 }
 
 export const PUBLIC_PAGE_DEFAULT = 20;

@@ -41,7 +41,7 @@ describe('Public view of trades (src/server/tradeViews.ts)', () => {
   it('pages newest first and counts totals over every trade', () => {
     const all = [
       trade('a', 1),
-      trade('b', 3, { isDemo: true }),
+      trade('b', 3),
       trade('c', 2, { status: 'ResolvedBuyer', asset: 'PUSD', amount: '7' }),
       trade('d', 4, { status: 'Disputed' }),
     ];
@@ -52,6 +52,6 @@ describe('Public view of trades (src/server/tradeViews.ts)', () => {
     expect(second.trades.map((t) => t.id)).toEqual(['a']);
     expect(second.nextCursor).toBeNull();
     expect(publicTradePage(all).trades).toHaveLength(4);
-    expect(tradeStats(all)).toEqual({ completed: 3, bchSats: '2000', demo: 1 });
+    expect(tradeStats(all)).toEqual({ completed: 3, bchSats: '2000' });
   });
 });

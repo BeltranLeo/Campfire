@@ -1,19 +1,15 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
-import { apiGet, type Offer } from '../api';
 import { Icon } from '../components/Icon';
 import { ProvenanceTag } from '../components/Provenance';
 import { DSPROOF_WATCH_SEC } from '../dsproof';
-import { usePoll } from '../hooks/usePoll';
 import { GET_A_WALLET_ID, PROTOCOL_SPEC_URL, REPO_URL, WALLETS } from '../links';
 import { useMessages } from '../lang';
 
 // How Campfire works, in plain words: where to get a wallet, the steps of a trade, what the contract allows, the arbiter,
-// zero-confirmation deposits, privacy and what the demo simulates. The FAQ from the Help screens closes it.
+// zero-confirmation deposits, privacy and what happens on-chain. The FAQ from the Help screens closes it.
 
 export function About() {
-  const offers = usePoll(() => apiGet<{ offers: Offer[] }>('/api/offers?onlyOpen=true').then((r) => r.offers), 'offers');
-  const demo = offers.data?.find((o) => o.isDemo && o.document.asset === 'BCH') ?? offers.data?.find((o) => o.isDemo);
   // The app routes with the URL hash, so the browser cannot jump to "#get-a-wallet" by itself.
   const { hash } = useLocation();
   useEffect(() => {
@@ -94,11 +90,10 @@ export function About() {
           </dt>
           <dd>{t.realChain}</dd>
           <dt>
-            <ProvenanceTag kind="sim" />
+            <ProvenanceTag kind="offchain" />
           </dt>
-          <dd>{t.realSim}</dd>
+          <dd>{t.realOff}</dd>
         </dl>
-        <p className="cf-muted">{t.realDemo}</p>
       </Section>
 
       <Section title={t.questions}>
@@ -112,10 +107,10 @@ export function About() {
       </Section>
 
       <div className="s-3">
-        <Link className="cf-quick" to={demo ? `/offers/${demo.offerTxid}` : '/offers'}>
+        <Link className="cf-quick" to="/offers">
           <Icon name="buy" />
-          {t.tryDemo}
-          <small>{t.tryDemoNote}</small>
+          {t.seeOffers}
+          <small>{t.seeOffersNote}</small>
         </Link>
         <Link className="cf-quick" to="/transparency">
           <Icon name="transparency" />

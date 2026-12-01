@@ -1,6 +1,5 @@
 import { formatCountdown, formatHourMinute } from '../format';
 import { useAdvanced } from '../advanced';
-import { useMessages } from '../lang';
 import { text } from '../messages';
 import { useNow } from '../hooks/useNow';
 import type { Step } from '../trade';
@@ -30,13 +29,11 @@ export function Timeline({ steps }: { steps: Step[] }) {
 // details on. An on-chain step keeps its On-chain tag either way.
 function StepMeta({ step }: { step: Step }) {
   const advanced = useAdvanced();
-  const t = useMessages().trade;
   const parts = [
     step.at !== undefined && formatHourMinute(new Date(step.at * 1000)),
     step.txid && (advanced ? <HashLink value={step.txid} kind="transaction" /> : <ProvenanceTag kind="chain" />),
     advanced && step.txid && step.confirmations !== undefined && confirmationsText(step.confirmations),
     step.offchain && <ProvenanceTag kind="offchain" />,
-    step.simulated && <ProvenanceTag kind="sim">{t.simulatedFiat}</ProvenanceTag>,
     step.note,
   ].filter(Boolean);
   if (parts.length === 0) return null;

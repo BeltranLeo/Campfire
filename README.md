@@ -12,7 +12,7 @@ Peer-to-peer markets are how many people buy their first coins with local money.
 
 - **Non-custodial from the first click.** The seller's coins sit in a CashScript escrow that can only pay the buyer or return to the seller. Campfire never holds them, and the arbiter signs a verdict, never a transaction. Trading means connecting your own wallet, so a newcomer starts with self-custody.
 - **A buyer needs no BCH.** Taking an offer is free and needs no signature. The escrow pays its own network fee, and Campfire pays the fee to publish a buy offer.
-- **Real on mainnet.** A demo seller bot trades real BCH and PUSD through the real contract, and people have traded with each other through it. Every contract path that has run is linked [below](#real-transactions-on-mainnet) and on the app's transparency page.
+- **Real on mainnet.** People trade real BCH and PUSD with each other through the real contract. Every contract path that has run is linked [below](#real-transactions-on-mainnet) and on the app's transparency page.
 - **CashTokens at both levels.** Trades settle in BCH or in PUSD, a dollar token on Bitcoin Cash, with the same contract. Each offer is marked by an NFT of the Campfire offer category, whose metadata is published as a BCMR registry so wallets can show it.
 - **Offers nobody can forge.** The markers are minted by a covenant with no key ([`CampfireOfferMinter`](contracts/CampfireOfferMinter.cash)): anyone may mint one marker per offer, and only if its commitment matches the offer's on-chain hash. Four parallel minting lanes let several people publish at the same moment, and each lane chains publications without waiting for blocks.
 - **Verifiable offers.** An offer is an `OP_RETURN` with the hash of its terms, open while its NFT is unspent. The service indexes them to list them, but each one comes from a real wallet and can be checked on-chain: its page links to the transaction that opened it and, once closed, the one that closed it.
@@ -41,17 +41,16 @@ The app does not show your identity hash. It shows a name made from it, such as 
 
 ## Try it
 
-The demo opens with one click and needs no registration: <https://campfire.cash/>. You can browse without a wallet and trade with one (WizardConnect, top right).
+The app opens with one click and needs no registration: <https://campfire.cash/>. You can browse without a wallet and trade with one (WizardConnect, top right).
 
-## What is real and what is simulated
+## What has run on mainnet
 
-- **Real:** the escrow contract, its signatures and every transaction below. They are on Bitcoin Cash mainnet and the coins are real, in small amounts.
-- **Simulated:** in the demo the seller is a bot run by the service, and the fiat payment does not happen. Every demo offer and trade carries a visible «Simulated» label in the app.
+- **Run:** the escrow contract, its signatures and every transaction below. They are on Bitcoin Cash mainnet and the coins are real, in small amounts.
 - **Not yet run on mainnet:** the `arbitrate` and `refund` paths of the contract and the closing of an offer. They are implemented, but no real transaction exists for them yet, so none is listed below.
 
 ## Real transactions on mainnet
 
-One transaction for each contract path that has run on mainnet. The code links are pinned to commit [`1c99132`](https://github.com/BeltranLeo/Campfire/tree/1c9913240dfb9b3d494a0d9b814419b4a216d5cb), the one this table was written against, so the line numbers do not drift. The code has changed since these transactions were made, so the link points at the function that builds that kind of transaction today.
+One transaction for each contract path that has run on mainnet. The code links are pinned to commit [`1c99132`](https://github.com/BeltranLeo/Campfire/tree/1c9913240dfb9b3d494a0d9b814419b4a216d5cb), the one this table was written against, so the line numbers do not drift. The code has changed since these transactions were made, so the link points at the function that builds that kind of transaction today. Some of them came from trades against a demo seller we ran during the hackathon, a bot whose fiat payment was simulated; the contract paths are the same ones every trade uses. The bot has since been removed.
 
 | Path | What it does | Transaction | Code that builds it |
 | --- | --- | --- | --- |

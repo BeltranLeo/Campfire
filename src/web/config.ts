@@ -1,4 +1,4 @@
-// Service configuration (arbiter and oracle keys, PUSD category, demo seller), fetched once per page load.
+// Service configuration (arbiter and oracle keys, PUSD category, offer category), fetched once per page load.
 
 import { useEffect, useState } from 'react';
 import { apiGet, type ApiConfig } from './api';

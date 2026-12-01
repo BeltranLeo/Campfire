@@ -13,7 +13,7 @@ import { usePoll } from '../hooks/usePoll';
 import { useMessages } from '../lang';
 import { signedTerms } from '../trade';
 
-// Disputes waiting for a verdict (invented page: the design only has the demo console for one trade).
+// Disputes waiting for a verdict (invented page: the design only has the console for one trade).
 // The list needs the admin token, like deciding: it shows who disputed what and why. The token is asked for
 // before the list is shown and kept in memory only (arbiterToken.ts).
 
@@ -111,7 +111,7 @@ function Disputes({ token }: { token: string }) {
                     </span>
                     {trade.disputeReason && <span className="cf-small">{trade.disputeReason}</span>}
                     <span className="cf-row">
-                      {trade.isDemo ? <ProvenanceTag kind="sim">{t.demoSeller}</ProvenanceTag> : <ProvenanceTag kind="chain">{t.twoWallets}</ProvenanceTag>}
+                      <ProvenanceTag kind="chain">{t.twoWallets}</ProvenanceTag>
                       {!ours && <span className="cf-small cf-subtle">{t.anotherDecides}</span>}
                     </span>
                   </div>

@@ -11,7 +11,7 @@ export interface ActionFailure {
 
 /**
  * Runs the writes of a trade page one at a time. The answer to a write may be lost after the service recorded
- * it (the demo seller releases within the request; a broadcast happens within it), so after a failure the trade
+ * it (a broadcast happens within the request), so after a failure the trade
  * is read again before an error is shown, and a trade that has moved on counts as done.
  * `run` gives back the trade the action left behind, or undefined when it failed.
  */
