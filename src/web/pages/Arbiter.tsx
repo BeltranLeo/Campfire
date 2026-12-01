@@ -54,10 +54,11 @@ function ArbiterLoader({ id }: { id: string }) {
     if (load.error) return <ConsoleError error={load.error} id={id} onRetry={load.reload} />;
     return <ConsoleLoading />;
   }
-  return <Console trade={trade} onUpdate={accept} />;
+  // While a newly entered token is tried, its answer is awaited, not the last token's error.
+  return <Console trade={trade} onUpdate={accept} loadError={load.loading ? null : load.error} />;
 }
 
-function Console({ trade, onUpdate }: { trade: Trade; onUpdate: (t: Trade) => void }) {
+function Console({ trade, onUpdate, loadError }: { trade: Trade; onUpdate: (t: Trade) => void; loadError: unknown }) {
   const config = useConfig();
   const token = useArbiterToken();
   const asset = assetInfo(trade.asset, trade.assetDecimals, config);
@@ -103,6 +104,22 @@ function Console({ trade, onUpdate }: { trade: Trade; onUpdate: (t: Trade) => vo
             <div className="cf-card__section cf-stack">
               <h2 className="cf-heading">{t.enterToken}</h2>
               <p className="cf-muted">{t.tokenNeeded}</p>
+              <ArbiterTokenForm />
+            </div>
+          </section>
+        </ConsoleFrame>
+      );
+    }
+    // A token the service refuses (403) would leave only the public view, so the whole record would never come:
+    // say so and ask for the token again, instead of loading forever.
+    if (trade.public && loadError instanceof ApiError && loadError.status === 403) {
+      return (
+        <ConsoleFrame trade={trade}>
+          <section className="cf-card" data-flush>
+            <div className="cf-card__section cf-stack">
+              <Notice tone="danger" title={t.tokenRejected}>
+                {t.tokenRejectedBody}
+              </Notice>
               <ArbiterTokenForm />
             </div>
           </section>

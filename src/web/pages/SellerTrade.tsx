@@ -11,7 +11,7 @@ import { DisputeForm } from '../components/DisputeForm';
 import { useAdvanced } from '../advanced';
 import { Details } from '../components/Details';
 import { HashLink, ProvenanceTag } from '../components/Provenance';
-import { Notice, Skeleton } from '../components/States';
+import { Notice, RetryNotice, Skeleton } from '../components/States';
 import { Countdown } from '../components/Timeline';
 import { describeScan } from '../coins';
 import { READING_WALLET, useBusyStep, useFindingAddressNote } from '../hooks/useBusyStep';
@@ -488,6 +488,9 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
           )}
           {walletNotices}
           {failure}
+          {/* Accept needs the wallet's next keys: if looking them up failed, say so here, with a retry, instead of
+              leaving the button off with no reason. */}
+          {prep.error && !prep.data ? <RetryNotice title={messages.common.prepError} error={prep.error} onRetry={prep.reload} /> : null}
           <div className="s-actions">
             <Button
               variant="primary"

@@ -1,4 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { ApiError } from '../api';
+import { useMessages } from '../lang';
 
 // Loading, empty and error states. Every screen has all three (the *-Loading, *-Empty and
 // *-Error screens of the design).
@@ -21,6 +23,19 @@ export function Notice({
         {children}
       </div>
     </div>
+  );
+}
+
+/** A load that failed and blocks what comes next: why, and a way to try again right there. */
+export function RetryNotice({ title, error, onRetry }: { title: string; error: unknown; onRetry: () => void }) {
+  const m = useMessages().common;
+  return (
+    <Notice tone="danger" title={title}>
+      {error instanceof ApiError ? error.message : m.noAnswer}{' '}
+      <button type="button" className="cf-copy" onClick={onRetry}>
+        {m.tryAgain}
+      </button>
+    </Notice>
   );
 }
 

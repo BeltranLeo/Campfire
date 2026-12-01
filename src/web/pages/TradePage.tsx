@@ -13,7 +13,7 @@ import { DisputeForm } from '../components/DisputeForm';
 import { CopyButton } from '../components/CopyButton';
 import { Details } from '../components/Details';
 import { HashLink, ProvenanceTag } from '../components/Provenance';
-import { EmptyState, Notice, Skeleton } from '../components/States';
+import { EmptyState, Notice, RetryNotice, Skeleton } from '../components/States';
 import { StatusPill } from '../components/StatusPill';
 import { TradeChat } from '../components/TradeChat';
 import { Countdown, Timeline, confirmationsText } from '../components/Timeline';
@@ -583,7 +583,8 @@ function BuyRequest(props: { trade: Trade; amount: string; fiat: string; onUpdat
   const findingNote = useFindingAddressNote();
   const prep = usePoll(() => (identity && xpubs ? prepareIndices(identity, xpubs, 'buyer') : Promise.resolve(null)), `${identity}:${trade.id}`);
   const problem = offer.data ? checkBuyRequest(trade, offer.data) : null;
-  const t = useMessages().tradePage;
+  const messages = useMessages();
+  const t = messages.tradePage;
   const methods = offer.data?.paymentMethods.map(paymentMethodLabel).join(` ${t.or} `);
   const window = requestWindow(trade);
 
@@ -643,13 +644,17 @@ function BuyRequest(props: { trade: Trade; amount: string; fiat: string; onUpdat
           {error.message}
         </Notice>
       )}
+      {/* Accept needs the offer (to check the request) and the wallet's next keys: a failed load of either says so,
+          with a retry, instead of leaving the button off under "Finding a fresh address…". */}
+      {offer.error && !offer.data ? <RetryNotice title={messages.common.offerError} error={offer.error} onRetry={offer.reload} /> : null}
+      {prep.error && !prep.data ? <RetryNotice title={messages.common.prepError} error={prep.error} onRetry={prep.reload} /> : null}
       <div className="s-actions">
         <Button
           variant="primary"
           busy={busy === 'accept'}
           disabled={!prep.data || !offer.data || problem !== null || (busy !== null && busy !== 'accept')}
           onClick={accept}
-          note={!prep.data ? findingNote : t.noSignature}
+          note={prep.error && !prep.data ? undefined : !prep.data ? findingNote : t.noSignature}
         >
           {t.accept}
         </Button>

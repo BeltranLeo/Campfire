@@ -11,7 +11,7 @@ import { Details } from '../components/Details';
 import { noWalletNote } from '../components/NoWalletNote';
 import { Term } from '../components/Term';
 import { HashLink, ProvenanceTag } from '../components/Provenance';
-import { EmptyState, Notice, Skeleton } from '../components/States';
+import { EmptyState, Notice, RetryNotice, Skeleton } from '../components/States';
 import { reversibleWarning } from '../paymentMethods';
 import { useConfig } from '../config';
 import { applyMargin, formatAmount, formatBch, formatClock, formatFiat, formatFiatAmount, formatPaymentWindow, formatRange, paymentMethodLabel, toAmountInput } from '../format';
@@ -304,14 +304,9 @@ function TakeOffer({ offer }: { offer: Offer }) {
               />
             )}
 
-            {prep.error && !prep.data ? (
-              <Notice tone="danger" title={t.prepError}>
-                {prep.error instanceof ApiError ? prep.error.message : t.noAnswer}{' '}
-                <button type="button" className="cf-copy" onClick={prep.reload}>
-                  {m.common.tryAgain}
-                </button>
-              </Notice>
-            ) : null}
+            {/* Without the fee no amount can be priced, so Take offer stays off: say why, and offer to load it again. */}
+            {rates.error && !rates.data ? <RetryNotice title={t.feesError} error={rates.error} onRetry={rates.reload} /> : null}
+            {prep.error && !prep.data ? <RetryNotice title={t.prepError} error={prep.error} onRetry={prep.reload} /> : null}
             {failure && (
               <Notice tone="danger" title={t.notTaken}>
                 {failure}
@@ -573,14 +568,9 @@ function TakeBuyOffer({ offer }: { offer: Offer }) {
                 {t.buyerWouldWait}
               </Notice>
             )}
-            {prep.error && !prep.data ? (
-              <Notice tone="danger" title={t.prepError}>
-                {prep.error instanceof ApiError ? prep.error.message : t.noAnswer}{' '}
-                <button type="button" className="cf-copy" onClick={prep.reload}>
-                  {m.common.tryAgain}
-                </button>
-              </Notice>
-            ) : null}
+            {/* Without the rates the fee line is missing: the seller would send a request without seeing the fee. */}
+            {rates.error && !rates.data ? <RetryNotice title={t.feesError} error={rates.error} onRetry={rates.reload} /> : null}
+            {prep.error && !prep.data ? <RetryNotice title={t.prepError} error={prep.error} onRetry={prep.reload} /> : null}
             {failure && (
               <Notice tone="danger" title={t.notSent}>
                 {failure}

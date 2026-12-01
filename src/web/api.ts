@@ -1,7 +1,9 @@
 // Typed access to the Campfire API on the same origin. Errors arrive as { error } with a message
-// that is already written for display, so ApiError carries it unchanged.
+// that is already written for display, so ApiError carries it unchanged. The errors this file writes itself (no
+// answer, no JSON) are in the interface's language.
 
 import type { TradeFee } from '../protocol/fees.js';
+import { text } from './messages';
 
 export class ApiError extends Error {
   constructor(
@@ -49,18 +51,18 @@ async function request<T>(
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'TimeoutError') {
-      throw new ApiError(0, 'Campfire did not answer in time. Try again.');
+      throw new ApiError(0, text().common.netTimeout);
     }
-    throw new ApiError(0, 'Campfire could not be reached. Check your connection and try again.');
+    throw new ApiError(0, text().common.netUnreachable);
   }
   const data = (await res.json().catch(() => undefined)) as { error?: unknown } | undefined;
   if (!res.ok) {
-    const message = typeof data?.error === 'string' ? data.error : `Campfire answered with an error (${res.status}).`;
+    const message = typeof data?.error === 'string' ? data.error : text().common.netStatus(res.status);
     throw new ApiError(res.status, message);
   }
   // A 200 that is not JSON means the request reached something other than the API (a misrouted
   // deploy, or the dev server without its proxy); treating it as data would show an empty page.
-  if (data === undefined) throw new ApiError(502, `Campfire answered with an error (${res.status}).`);
+  if (data === undefined) throw new ApiError(502, text().common.netStatus(res.status));
   return data as T;
 }
 

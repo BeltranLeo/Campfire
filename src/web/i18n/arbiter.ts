@@ -19,6 +19,8 @@ const en = {
   otherArbiter: 'This offer names another arbiter',
   otherArbiterBody: "Campfire's arbiter key cannot sign a verdict for this trade. The arbiter named in the offer decides it.",
   enterToken: 'Enter the arbiter token',
+  tokenRejected: 'Campfire did not accept this token',
+  tokenRejectedBody: 'Check the admin token and enter it again. Until then the console only has the public view of the trade.',
   tokenNeeded:
     "This is a trade between two wallets. Only the arbiter named in its offer can decide it, and Campfire's arbiter key needs the admin token.",
   // Decision
@@ -140,6 +142,8 @@ const es: typeof en = {
   otherArbiter: 'Esta oferta nombra a otro árbitro',
   otherArbiterBody: 'La clave de árbitro de Campfire no puede firmar una decisión para esta operación. La decide el árbitro que nombra la oferta.',
   enterToken: 'Escribe el token del árbitro',
+  tokenRejected: 'Campfire no aceptó este token',
+  tokenRejectedBody: 'Revisa el token de administración y vuelve a escribirlo. Mientras tanto, la consola solo tiene la vista pública de la operación.',
   tokenNeeded:
     'Es una operación entre dos billeteras. Solo puede decidirla el árbitro que nombra su oferta, y la clave de árbitro de Campfire necesita el token de administración.',
   yourDecision: 'Tu decisión',
