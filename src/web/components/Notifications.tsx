@@ -21,16 +21,17 @@ import {
 } from '../notifications';
 import { readSessionKey } from '../take';
 import { roleOf } from '../trade';
-import { useMessages } from '../lang';
+import { useLang, useMessages } from '../lang';
+import { disablePush, enablePush, pushActive } from '../push';
 
 // In-app notifications while the page is open and a wallet is connected: the counters on Trades and Chats, the
-// count in the tab title, and a short toast when something happens. Nothing is pushed: this page polls the service,
-// so nothing arrives once the tab is closed.
+// count in the tab title, and a short toast when something happens. This page polls the service for them. With the
+// tab closed, push notifications take over where the browser allows them (push.ts, public/sw.js).
 
 const POLL_MS = 10_000;
 /** A hidden tab still updates the title, just less often. */
 const HIDDEN_POLL_MS = 60_000;
-/** With alerts on, a hidden tab is the one that should ping, so it reads more often. */
+/** With alerts on and no push, a hidden tab is the one that should ping, so it reads more often. */
 const HIDDEN_ALERT_POLL_MS = 15_000;
 /** The events that ask this person to do something: these ping and raise a system notification. */
 const ALERT_KINDS = new Set<NotificationEvent['kind']>(['request', 'turn', 'disputed']);
@@ -83,7 +84,9 @@ export function NotificationsProvider({ identity, children }: { identity: string
 
     const schedule = () => {
       clearTimeout(timer);
-      if (!stopped) timer = setTimeout(tick, document.hidden ? (alertsOn() ? HIDDEN_ALERT_POLL_MS : HIDDEN_POLL_MS) : POLL_MS);
+      // With push active, the push service rings a hidden tab, so it only keeps the title up to date.
+      const hiddenMs = alertsOn() && !pushActive() ? HIDDEN_ALERT_POLL_MS : HIDDEN_POLL_MS;
+      if (!stopped) timer = setTimeout(tick, document.hidden ? hiddenMs : POLL_MS);
     };
 
     async function tick() {
@@ -118,13 +121,15 @@ export function NotificationsProvider({ identity, children }: { identity: string
         // The open trade's page already shows its changes and its chat, unless the tab is in the background.
         const shown = events.filter((e) => e.trade.id !== openTradeRef.current);
         if (shown.length > 0) setQueue((q) => enqueue(q, shown));
-        const alerts = (document.hidden ? events : shown).filter((e) => ALERT_KINDS.has(e.kind));
+        // In a hidden tab with push active, the push notification already rang for these.
+        const alerts = (document.hidden ? (pushActive() ? [] : events) : shown).filter((e) => ALERT_KINDS.has(e.kind));
         if (alerts.length > 0 && alertsOn()) {
           ping();
           for (const event of alerts) {
             const toast = toastFor(event, identity!, describe(event.trade, identity!, configRef.current));
             notifySystem({
-              tag: event.trade.id,
+              // The tag the push notifications use too (src/server/push.ts): one notification per trade.
+              tag: `trade-${event.trade.id}`,
               title: toast.title || toast.label,
               body: toast.body,
               onClick: () => navigateRef.current(toast.href),
@@ -155,6 +160,17 @@ export function NotificationsProvider({ identity, children }: { identity: string
       stopAlerts();
     };
   }, [identity]);
+
+  // Push follows the bell: on (with the browser's permission) subscribes this browser for the identity, off
+  // unsubscribes it. Sent again when the language changes, so the notifications are written in it.
+  const lang = useLang();
+  const pushKey = config?.pushPublicKey;
+  useEffect(() => {
+    if (!identity || !pushKey) return;
+    const sync = (on: boolean) => void (on ? enablePush(identity, pushKey, lang) : disablePush(identity));
+    sync(alertsOn());
+    return onAlertsChange(sync);
+  }, [identity, pushKey, lang]);
 
   // A chat shown on its trade page drops its count at once instead of on the next poll.
   useEffect(

@@ -143,6 +143,18 @@ export interface StoredChatMessage {
   createdAt: number;
 }
 
+// A browser that agreed to receive push notifications for an identity (src/server/push.ts). The endpoint is a URL
+// at the browser's push service; p256dh and auth are the keys each notification is encrypted with.
+export interface PushSubscriptionRecord {
+  endpoint: string;
+  identity: string;
+  p256dh: string;
+  auth: string;
+  /** The browser's language when it subscribed: the notifications are written in it. */
+  lang: 'en' | 'es';
+  createdAt: number;
+}
+
 export interface StorageAdapter {
   saveIdentity(record: UserIdentityRecord): Promise<void>;
   getIdentity(identity: string): Promise<UserIdentityRecord | null>;
@@ -162,6 +174,16 @@ export interface StorageAdapter {
   /** In order of time; with `sinceSeconds`, only messages created at or after it. */
   listChatMessages(tradeRecordId: string, sinceSeconds?: number): Promise<StoredChatMessage[]>;
 
+  /** Adds or replaces a browser's subscription; one endpoint belongs to one identity at a time. */
+  savePushSubscription(sub: PushSubscriptionRecord): Promise<void>;
+  deletePushSubscription(endpoint: string): Promise<void>;
+  listPushSubscriptions(identity: string): Promise<PushSubscriptionRecord[]>;
+  /**
+   * Records a chat notification to one role of a trade, unless one was sent less than `gapSec` ago: true when this
+   * one may go. Atomic, so two messages at once ring only once.
+   */
+  claimChatPush(tradeRecordId: string, role: 'buyer' | 'seller', now: number, gapSec: number): Promise<boolean>;
+
   /** Service settings the administrator changes at runtime (the fee rates), stored as JSON by key. */
   getSetting<T>(key: string): Promise<T | null>;
   saveSetting(key: string, value: unknown): Promise<void>;
@@ -177,6 +199,7 @@ interface MemorySnapshot {
   trades: [string, StoredTrade][];
   chat: [string, StoredChatMessage[]][];
   settings?: [string, unknown][];
+  push?: [string, PushSubscriptionRecord][];
 }
 
 export class MemoryStorage implements StorageAdapter {
@@ -185,6 +208,8 @@ export class MemoryStorage implements StorageAdapter {
   private trades = new Map<string, StoredTrade>();
   private chat = new Map<string, StoredChatMessage[]>();
   private settings = new Map<string, unknown>();
+  private push = new Map<string, PushSubscriptionRecord>();
+  private chatPushAt = new Map<string, number>();
   private filePath?: string;
 
   constructor(options?: { filePath?: string }) {
@@ -197,6 +222,7 @@ export class MemoryStorage implements StorageAdapter {
         this.trades = new Map(raw.trades ?? []);
         this.chat = new Map(raw.chat ?? []);
         this.settings = new Map(raw.settings ?? []);
+        this.push = new Map(raw.push ?? []);
       } catch {
         // Start with an empty store if the snapshot file cannot be parsed.
       }
@@ -211,6 +237,7 @@ export class MemoryStorage implements StorageAdapter {
       trades: [...this.trades.entries()],
       chat: [...this.chat.entries()],
       settings: [...this.settings.entries()],
+      push: [...this.push.entries()],
     };
     writeFileSync(this.filePath, JSON.stringify(snapshot, null, 2), 'utf8');
   }
@@ -303,6 +330,28 @@ export class MemoryStorage implements StorageAdapter {
       .filter((m) => m.createdAt >= sinceSeconds)
       .map((m) => structuredClone(m))
       .sort((a, b) => a.createdAt - b.createdAt);
+  }
+
+  async savePushSubscription(sub: PushSubscriptionRecord): Promise<void> {
+    this.push.set(sub.endpoint, structuredClone(sub));
+    this.flush();
+  }
+
+  async deletePushSubscription(endpoint: string): Promise<void> {
+    this.push.delete(endpoint);
+    this.flush();
+  }
+
+  async listPushSubscriptions(identity: string): Promise<PushSubscriptionRecord[]> {
+    return [...this.push.values()].filter((s) => s.identity === identity).map((s) => structuredClone(s));
+  }
+
+  async claimChatPush(tradeRecordId: string, role: 'buyer' | 'seller', now: number, gapSec: number): Promise<boolean> {
+    const key = `${tradeRecordId}:${role}`;
+    const last = this.chatPushAt.get(key);
+    if (last !== undefined && now - last < gapSec) return false;
+    this.chatPushAt.set(key, now);
+    return true;
   }
 
   async getSetting<T>(key: string): Promise<T | null> {
@@ -399,6 +448,18 @@ export class PostgresStorage implements StorageAdapter {
       CREATE TABLE IF NOT EXISTS campfire_settings (
         key TEXT PRIMARY KEY,
         data JSONB NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS campfire_push_subscriptions (
+        endpoint TEXT PRIMARY KEY,
+        identity TEXT NOT NULL,
+        data JSONB NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS campfire_push_subscriptions_identity ON campfire_push_subscriptions (identity);
+      CREATE TABLE IF NOT EXISTS campfire_chat_push (
+        trade_record_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        sent_at BIGINT NOT NULL,
+        PRIMARY KEY (trade_record_id, role)
       );
     `);
     this.initialized = true;
@@ -552,6 +613,38 @@ export class PostgresStorage implements StorageAdapter {
       [tradeRecordId, sinceSeconds],
     );
     return rows.map((r) => r.data as StoredChatMessage);
+  }
+
+  async savePushSubscription(sub: PushSubscriptionRecord): Promise<void> {
+    await this.ensureSchema();
+    await this.query(
+      `INSERT INTO campfire_push_subscriptions (endpoint, identity, data) VALUES ($1, $2, $3::jsonb)
+       ON CONFLICT (endpoint) DO UPDATE SET identity = EXCLUDED.identity, data = EXCLUDED.data`,
+      [sub.endpoint, sub.identity, JSON.stringify(sub)],
+    );
+  }
+
+  async deletePushSubscription(endpoint: string): Promise<void> {
+    await this.ensureSchema();
+    await this.query(`DELETE FROM campfire_push_subscriptions WHERE endpoint = $1`, [endpoint]);
+  }
+
+  async listPushSubscriptions(identity: string): Promise<PushSubscriptionRecord[]> {
+    await this.ensureSchema();
+    const { rows } = await this.query(`SELECT data FROM campfire_push_subscriptions WHERE identity = $1`, [identity]);
+    return rows.map((r) => r.data as PushSubscriptionRecord);
+  }
+
+  async claimChatPush(tradeRecordId: string, role: 'buyer' | 'seller', now: number, gapSec: number): Promise<boolean> {
+    await this.ensureSchema();
+    const { rows } = await this.query(
+      `INSERT INTO campfire_chat_push (trade_record_id, role, sent_at) VALUES ($1, $2, $3)
+       ON CONFLICT (trade_record_id, role) DO UPDATE SET sent_at = EXCLUDED.sent_at
+       WHERE campfire_chat_push.sent_at <= $3 - $4
+       RETURNING sent_at`,
+      [tradeRecordId, role, now, gapSec],
+    );
+    return rows.length > 0;
   }
 
   async getSetting<T>(key: string): Promise<T | null> {

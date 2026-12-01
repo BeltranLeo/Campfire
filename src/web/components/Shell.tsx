@@ -4,6 +4,7 @@ import { PROTOCOL_SPEC_URL, REPO_URL } from '../links';
 import { setLang, useLang, useMessages } from '../lang';
 import type { Lang, Messages } from '../messages';
 import { alertsOn, askToNotify, canAskToNotify, setAlertsOn } from '../alerts';
+import { pushSupport } from '../push';
 import { useWalletCoinsSync } from '../walletCoins';
 import { useWallet } from '../wallet';
 import logoDark from '../logos/logo-dark.svg';
@@ -91,6 +92,8 @@ function Footer() {
           <AdvancedSwitch compact />
         </div>
       </div>
+      {/* Safari on iPhone and iPad sends push notifications only to a site on the Home Screen (push.ts). */}
+      {pushSupport() === 'install' && <p className="cf-small cf-muted s-footnote">{t.installForPush}</p>}
     </footer>
   );
 }

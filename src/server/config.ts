@@ -8,6 +8,7 @@ import { SponsorWallet, deriveSponsorWallet } from './sponsor.js';
 import { createApiHandler } from './http.js';
 import { LivePriceFeed, OracleService, type PriceFeedProvider } from './oracle.js';
 import { createPgStorage } from './postgres.js';
+import { PushNotifier, WebPushSender } from './push.js';
 import { CampfireService } from './service.js';
 import { MemoryStorage, type StorageAdapter } from './storage.js';
 
@@ -88,6 +89,20 @@ export async function createAppFromEnv(
     }
   }
 
+  // Web Push (src/server/push.ts): the key pair from `npx web-push generate-vapid-keys`, and a contact for the push
+  // services (a mailto: or https: URL). All three or none: without them the app polls only while it is open.
+  const vapidPublicKey = env.VAPID_PUBLIC_KEY?.trim() || undefined;
+  const vapidPrivateKey = env.VAPID_PRIVATE_KEY?.trim() || undefined;
+  const vapidSubject = env.VAPID_SUBJECT?.trim() || undefined;
+  const vapidSet = [vapidPublicKey, vapidPrivateKey, vapidSubject].filter(Boolean).length;
+  if (vapidSet > 0 && vapidSet < 3) {
+    errors.push('VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT must be set together');
+  } else if (vapidSet === 3) {
+    if (!/^[A-Za-z0-9_-]{87}$/.test(vapidPublicKey!)) errors.push('VAPID_PUBLIC_KEY must be a P-256 public key in base64url');
+    if (!/^[A-Za-z0-9_-]{43}$/.test(vapidPrivateKey!)) errors.push('VAPID_PRIVATE_KEY must be a P-256 private key in base64url');
+    if (!/^(mailto:|https:\/\/)/.test(vapidSubject!)) errors.push('VAPID_SUBJECT must start with mailto: or https://');
+  }
+
   if (errors.length > 0 || !arbiterKey || !oracleKey) {
     throw new ConfigError(`Campfire is not configured: ${errors.join('; ')}`);
   }
@@ -97,12 +112,20 @@ export async function createAppFromEnv(
     : new MemoryStorage({ filePath: env.CAMPFIRE_STORAGE_FILE });
   const provider = deps.provider ?? new ElectrumNetworkProvider('mainnet');
   const oracle = new OracleService({ privateKey: oracleKey, feed: deps.priceFeed ?? new LivePriceFeed() });
+  const notifier =
+    vapidSet === 3
+      ? new PushNotifier({
+          storage,
+          sender: new WebPushSender({ subject: vapidSubject!, publicKey: vapidPublicKey!, privateKey: vapidPrivateKey! }),
+        })
+      : undefined;
   const service = new CampfireService({
     storage,
     provider,
     oracle,
     arbiterPrivateKey: arbiterKey,
     offerCategory,
+    notifier,
   });
 
   const sponsor = sponsorKeys
@@ -115,7 +138,7 @@ export async function createAppFromEnv(
     : undefined;
 
   return {
-    handler: createApiHandler({ service, oracle, sponsor, adminToken }),
+    handler: createApiHandler({ service, oracle, sponsor, adminToken, pushPublicKey: notifier ? vapidPublicKey : undefined }),
     service,
     storage,
     sponsor,

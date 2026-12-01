@@ -49,8 +49,10 @@ export function createApiHandler(deps: {
   sponsor?: SponsorWallet;
   // Bearer token for arbiter and administration routes; those routes are disabled without it.
   adminToken?: string;
+  // The VAPID public key browsers subscribe with; push notifications are off without it.
+  pushPublicKey?: string;
 }) {
-  const { service, oracle, sponsor, adminToken } = deps;
+  const { service, oracle, sponsor, adminToken, pushPublicKey } = deps;
 
   const isAdmin = (req: Request): boolean => {
     if (!adminToken) return false;
@@ -112,7 +114,35 @@ export function createApiHandler(deps: {
           offerCategory: service.offerCategory,
           bchDecimals: BCH_DECIMALS,
           pusdDecimals: PUSD_DECIMALS,
+          ...(pushPublicKey ? { pushPublicKey } : {}),
         });
+      }
+
+      // POST /api/push/subscriptions: this browser receives push notifications for the signed-in identity.
+      // DELETE: it stops. The subscription comes from PushManager.subscribe() in the browser.
+      if (path === '/api/push/subscriptions' && (method === 'POST' || method === 'DELETE')) {
+        if (!pushPublicKey) throw new HttpError(404, 'Push notifications are not enabled on this server');
+        const body = await readJson<{
+          identity?: string;
+          endpoint?: string;
+          keys?: { p256dh?: string; auth?: string };
+          lang?: string;
+        }>(req);
+        const identity = body.identity ?? '';
+        requireSession(identity);
+        if (typeof body.endpoint !== 'string') throw new HttpError(400, 'endpoint is required');
+        if (method === 'DELETE') {
+          await service.deletePushSubscription({ identity, endpoint: body.endpoint });
+          return jsonResponse({ ok: true });
+        }
+        await service.savePushSubscription({
+          identity,
+          endpoint: body.endpoint,
+          p256dh: String(body.keys?.p256dh ?? ''),
+          auth: String(body.keys?.auth ?? ''),
+          lang: body.lang,
+        });
+        return jsonResponse({ ok: true }, 201);
       }
 
       // GET /api/fees: the fee rates new trades use (protocol section 5.1).

@@ -197,6 +197,7 @@
 .cf-logo > img[data-symbol] { display: none; }
 /* Theme and technical details in one compact row of the footer, always in view: small icon buttons, a short switch. */
 .s-footsettings { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.s-footnote { max-width: var(--layout-site-max-width); margin: var(--space-4) auto 0; }
 .s-footsettings > .cf-seg > button { padding: var(--space-1) var(--space-2); --icon-size: 18px; }
 @media (max-width: 719px) {
   /* Logo symbol, nav and wallet button in one row; the nav scrolls sideways and fades at the edge when it overflows.

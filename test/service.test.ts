@@ -72,6 +72,7 @@ import {
   type StoredTrade,
 } from '../src/server/index.js';
 import { registerSignedIn, sessionHeaders, sessionOf, signInProof } from './signin-helper.js';
+import type { TradeEvent, TradeNotifier } from '../src/server/push.js';
 
 function makeWallet(label: string) {
   const seed = new Uint8Array(64);
@@ -116,7 +117,7 @@ const oracleSk = sha256.hash(utf8ToBin('service-test-oracle'));
 const ADMIN_TOKEN = 'service-test-admin-token';
 const ADMIN = { authorization: `Bearer ${ADMIN_TOKEN}` };
 
-function setupTestContext(initialNow = 1_794_900_000, extra: { offerCategory?: string } = {}) {
+function setupTestContext(initialNow = 1_794_900_000, extra: { offerCategory?: string; notifier?: TradeNotifier } = {}) {
   let currentNow = initialNow;
   const provider = new MockNetworkProvider();
   provider.network = Network.MAINNET;
@@ -140,8 +141,9 @@ function setupTestContext(initialNow = 1_794_900_000, extra: { offerCategory?: s
     arbiterPrivateKey: arbiterSk,
     nowSeconds: () => currentNow,
     offerCategory: extra.offerCategory,
+    notifier: extra.notifier,
   });
-  const api = createApiHandler({ service, oracle, adminToken: ADMIN_TOKEN });
+  const api = createApiHandler({ service, oracle, adminToken: ADMIN_TOKEN, pushPublicKey: extra.notifier ? 'test-vapid-public-key' : undefined });
 
   const jsonReq = async <T = any>(
     method: string,
@@ -1130,6 +1132,56 @@ async function acceptedFloatingTrade(ctx: ReturnType<typeof setupTestContext>) {
   const coins = sign(await ctx.provider.getUtxos(seller.receiveAddr(0)));
   return { take, trade, contract, coins, cfg, sellerId, buyerId };
 }
+
+describe('Push notifications (src/server/push.ts)', () => {
+  const recorder = () => {
+    const events: { event: TradeEvent; by?: string; status: string }[] = [];
+    const notifier: TradeNotifier = {
+      notify: async (trade, event, by) => {
+        events.push({ event, by, status: trade.status });
+      },
+    };
+    return { events, notifier };
+  };
+
+  it('tells the publisher when the offer is taken and the taker when it is accepted', async () => {
+    const { events, notifier } = recorder();
+    const ctx = setupTestContext(undefined, { notifier });
+    const { accept } = await requestedFloatingTrade(ctx);
+    expect(events).toEqual([{ event: 'requested', by: undefined, status: 'Requested' }]);
+    ctx.feed.setRate('BCH/ARS', '530000.00');
+    await accept();
+    expect(events.at(-1)).toMatchObject({ event: 'repriced', status: 'Requested' });
+  });
+
+  it('subscribes a browser only at a known push service, for the signed-in identity', async () => {
+    const ctx = setupTestContext(undefined, recorder());
+    const id = (await registerSignedIn(ctx.jsonReq, seller)).data.identity;
+    const keys = { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) };
+    const ok = await ctx.jsonReq('POST', '/api/push/subscriptions', { identity: id, endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys, lang: 'es' });
+    expect(ok.status).toBe(201);
+    expect(await ctx.storage.listPushSubscriptions(id)).toMatchObject([{ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', lang: 'es' }]);
+    // Anything else would let anyone make the server call an address of their choosing.
+    for (const endpoint of ['https://example.com/push', 'http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.evil.net/x', 'https://169.254.169.254/']) {
+      const bad = await ctx.jsonReq('POST', '/api/push/subscriptions', { identity: id, endpoint, keys });
+      expect(bad.status).toBe(400);
+    }
+    const badKeys = await ctx.jsonReq('POST', '/api/push/subscriptions', { identity: id, endpoint: 'https://web.push.apple.com/x', keys: { p256dh: 'x', auth: 'y' } });
+    expect(badKeys.status).toBe(400);
+    const gone = await ctx.jsonReq('DELETE', '/api/push/subscriptions', { identity: id, endpoint: 'https://fcm.googleapis.com/fcm/send/abc' });
+    expect(gone.status).toBe(200);
+    expect(await ctx.storage.listPushSubscriptions(id)).toEqual([]);
+  });
+
+  it('is off without a VAPID key', async () => {
+    const ctx = setupTestContext();
+    const cfg = await ctx.jsonReq('GET', '/api/config');
+    expect(cfg.data.pushPublicKey).toBeUndefined();
+    const id = (await registerSignedIn(ctx.jsonReq, seller)).data.identity;
+    const res = await ctx.jsonReq('POST', '/api/push/subscriptions', { identity: id, endpoint: 'https://fcm.googleapis.com/x', keys: {} });
+    expect(res.status).toBe(404);
+  });
+});
 
 describe('Request window and price at acceptance (protocol section 2.2)', () => {
   it('gives the seller an hour to accept, then drops the request', async () => {

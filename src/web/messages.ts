@@ -70,6 +70,7 @@ const en = {
     alertsOn: 'Sound and notifications when it is your turn: on',
     alertsOff: 'Sound and notifications when it is your turn: off',
     alertsAsk: 'Sound on when it is your turn. Click to get system notifications too',
+    installForPush: 'On iPhone and iPad, add Campfire to the Home Screen (Share, then Add to Home Screen) to get notifications with the app closed.',
   },
   wallet: {
     connect: 'Connect wallet',
@@ -274,6 +275,7 @@ const es: Messages = {
     alertsOn: 'Sonido y notificaciones cuando te toca: activados',
     alertsOff: 'Sonido y notificaciones cuando te toca: desactivados',
     alertsAsk: 'Sonido activado cuando te toca. Haz clic para recibir también notificaciones del sistema',
+    installForPush: 'En iPhone y iPad, agrega Campfire a la pantalla de inicio (Compartir y luego Agregar a inicio) para recibir notificaciones con la app cerrada.',
   },
   wallet: {
     connect: 'Conectar billetera',

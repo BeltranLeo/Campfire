@@ -22,9 +22,9 @@ export const setSessionToken = (token: string | null) => {
 
 // A request that never answers would leave a page loading forever. Writes get longer: publishing a buy offer waits
 // for the service's own broadcast.
-const TIMEOUT_MS = { GET: 20_000, POST: 60_000 };
+const TIMEOUT_MS = { GET: 20_000, POST: 60_000, DELETE: 20_000 };
 
-async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown, token?: string): Promise<T> {
+async function request<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, token?: string): Promise<T> {
   let res: Response;
   // The arbiter's admin token travels only in this header, never in a URL (it would end up in logs and history).
   const headers: Record<string, string> = {};
@@ -57,6 +57,7 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown, 
 
 export const apiGet = <T>(path: string, token?: string) => request<T>('GET', path, undefined, token);
 export const apiPost = <T>(path: string, body: unknown, token?: string) => request<T>('POST', path, body, token);
+export const apiDelete = <T>(path: string, body: unknown) => request<T>('DELETE', path, body);
 
 /** The fee rates new trades use, as GET /api/fees returns them. */
 export interface FeeRatesInfo {
@@ -138,6 +139,8 @@ export interface ApiConfig {
   offerCategory?: string | null;
   bchDecimals: number;
   pusdDecimals: number;
+  /** The VAPID key browsers subscribe to push notifications with; absent when the server sends none. */
+  pushPublicKey?: string;
 }
 
 export type OfferPrice = { type: 'fixed'; value: string } | { type: 'floating'; pair: string; marginBps: number };

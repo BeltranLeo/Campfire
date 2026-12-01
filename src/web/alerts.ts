@@ -1,7 +1,7 @@
 // Sound and system notifications for the moments a trade waits for this person: an offer was taken, the payment
 // was marked as sent, the coins were locked, a dispute was opened. Polling finds them (components/Notifications.tsx);
-// this file only makes them heard and seen while the tab is open, even in the background. With the tab closed
-// nothing arrives: that would need Web Push and a service worker.
+// this file only makes them heard and seen while the tab is open, even in the background. With the tab closed, push
+// notifications take over where the browser allows them (push.ts); they follow the same switch.
 //
 // On by default for the sound. System notifications need the browser's permission, which is asked for only when the
 // person clicks the bell in the footer, because browsers ignore or penalise a prompt nobody asked for.
@@ -34,8 +34,9 @@ export async function setAlertsOn(on: boolean): Promise<void> {
   } catch {
     // Storage can be blocked (private mode); the choice still applies to this page view.
   }
-  listeners.forEach((l) => l(on));
   if (on) await askToNotify();
+  // After the permission prompt, so push can subscribe as soon as it is granted.
+  listeners.forEach((l) => l(on));
 }
 
 /** The browser has not been asked yet whether this page may show system notifications. */
@@ -45,7 +46,10 @@ export const canAskToNotify = () => typeof Notification !== 'undefined' && Notif
 export async function askToNotify(): Promise<void> {
   unlockAudio();
   ping();
-  if (canAskToNotify()) await Notification.requestPermission().catch(() => 'denied');
+  if (canAskToNotify()) {
+    await Notification.requestPermission().catch(() => 'denied');
+    if (alertsOn()) listeners.forEach((l) => l(true));
+  }
 }
 
 export const canNotify = () => typeof Notification !== 'undefined' && Notification.permission === 'granted';

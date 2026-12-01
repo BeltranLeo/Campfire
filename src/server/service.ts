@@ -66,6 +66,7 @@ import {
   type TradeTerms,
   type VerdictHex,
 } from '../protocol/index.js';
+import type { Role as TradeRole, TradeEvent, TradeNotifier } from './push.js';
 import type { OracleService } from './oracle.js';
 import type {
   OfferStatus,
@@ -255,6 +256,8 @@ export class CampfireService {
       sponsorshipLimits?: Partial<SponsorshipLimits>;
       // The token category of format-2 offer markers (protocol section 3.4). Without it only format 1 is accepted.
       offerCategory?: string;
+      // Push notifications for the moments a trade waits for someone (src/server/push.ts). Off without it.
+      notifier?: TradeNotifier;
     },
   ) {
     this.arbiterPrivateKey = toBytes(options.arbiterPrivateKey, 'arbiterPrivateKey');
@@ -801,6 +804,66 @@ export class CampfireService {
     return copy;
   }
 
+  // --- Push subscriptions (src/server/push.ts) ---
+
+  // The service sends a request to the endpoint a browser gives, so only the push services of the browsers are
+  // accepted: any other URL would let anyone make this server call addresses of their choosing.
+  static readonly PUSH_HOSTS = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', '.push.apple.com', '.notify.windows.com'];
+  static readonly MAX_PUSH_SUBSCRIPTIONS = 10;
+
+  async savePushSubscription(params: {
+    identity: string;
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+    lang?: string;
+  }): Promise<void> {
+    let url: URL;
+    try {
+      url = new URL(params.endpoint);
+    } catch {
+      throw new Error('The push endpoint is not a URL');
+    }
+    const host = url.hostname.toLowerCase();
+    const known = CampfireService.PUSH_HOSTS.some((h) => (h.startsWith('.') ? host.endsWith(h) : host === h));
+    if (url.protocol !== 'https:' || !known || params.endpoint.length > 1024) {
+      throw new Error("The push endpoint is not one of the browsers' push services");
+    }
+    // A P-256 public key (65 bytes) and a 16-byte secret, in base64url.
+    if (!/^[A-Za-z0-9_-]{86,88}={0,2}$/.test(params.p256dh) || !/^[A-Za-z0-9_-]{22,24}={0,2}$/.test(params.auth)) {
+      throw new Error('The push subscription keys are not valid');
+    }
+    const storage = this.options.storage;
+    const existing = (await storage.listPushSubscriptions(params.identity)).filter((s) => s.endpoint !== params.endpoint);
+    // A handful of browsers per person; the oldest goes when another one arrives.
+    const surplus = existing.sort((a, b) => a.createdAt - b.createdAt).slice(0, Math.max(0, existing.length - CampfireService.MAX_PUSH_SUBSCRIPTIONS + 1));
+    for (const old of surplus) await storage.deletePushSubscription(old.endpoint);
+    await storage.savePushSubscription({
+      endpoint: params.endpoint,
+      identity: params.identity,
+      p256dh: params.p256dh,
+      auth: params.auth,
+      lang: params.lang === 'es' ? 'es' : 'en',
+      createdAt: this.nowSeconds(),
+    });
+  }
+
+  // Only the identity a browser subscribed for can remove it.
+  async deletePushSubscription(params: { identity: string; endpoint: string }): Promise<void> {
+    const mine = await this.options.storage.listPushSubscriptions(params.identity);
+    if (mine.some((s) => s.endpoint === params.endpoint)) await this.options.storage.deletePushSubscription(params.endpoint);
+  }
+
+  // Tells whoever should hear about a trade event. A notification that fails is lost, never the action behind it.
+  private async notify(trade: StoredTrade, event: TradeEvent, by?: TradeRole): Promise<void> {
+    if (!this.options.notifier) return;
+    try {
+      await this.options.notifier.notify(trade, event, by);
+    } catch {
+      // Notifications are a convenience: the trade page shows the same state.
+    }
+  }
+
   // Evaluates quote expiry, funding-window expiry and payment-window expiry (lazy evaluation on read/action).
   private async evaluateDeadlines(trade: StoredTrade): Promise<StoredTrade> {
     const now = this.nowSeconds();
@@ -833,6 +896,7 @@ export class CampfireService {
       trade.updatedAt = now;
       trade.completedAt = now;
       await this.options.storage.saveTrade(trade);
+      await this.notify(trade, 'resolved');
       return trade;
     }
 
@@ -1021,6 +1085,7 @@ export class CampfireService {
       trade.requestExpiresAt = now + REQUEST_WINDOW_SEC;
       trade.updatedAt = now;
       await this.options.storage.saveTrade(trade);
+      await this.notify(trade, 'repriced');
       return 'repriced';
     }
     return 'ok';
@@ -1074,6 +1139,7 @@ export class CampfireService {
     };
 
     await this.options.storage.saveTrade(trade);
+    await this.notify(trade, 'requested');
     return this.sanitizeTrade(trade, params.buyerIdentity);
   }
 
@@ -1127,6 +1193,7 @@ export class CampfireService {
     };
 
     await this.options.storage.saveTrade(trade);
+    await this.notify(trade, 'requested');
     return this.sanitizeTrade(trade, params.sellerIdentity);
   }
 
@@ -1206,6 +1273,7 @@ export class CampfireService {
     trade.updatedAt = now;
 
     await this.options.storage.saveTrade(trade);
+    await this.notify(trade, 'accepted');
     return trade;
   }
 
@@ -1330,6 +1398,7 @@ export class CampfireService {
     trade.status = 'Dropped';
     trade.updatedAt = this.nowSeconds();
     await this.options.storage.saveTrade(trade);
+    await this.notify(trade, 'declined');
     return this.sanitizeTrade(trade, params.identity);
   }
 
@@ -1377,6 +1446,7 @@ export class CampfireService {
     trade.requestExpiresAt = now + REQUEST_WINDOW_SEC;
     trade.updatedAt = now;
     await this.options.storage.saveTrade(trade);
+    await this.notify(trade, 'priceConfirmed');
     return this.sanitizeTrade(trade, params.identity);
   }
 
@@ -1497,7 +1567,8 @@ export class CampfireService {
       trade.encryptedPaymentDetails = details;
       trade.paymentDetailsSignature = params.paymentDetailsSignature!.toLowerCase();
     }
-    if (trade.status === 'Accepted') {
+    const funded = trade.status === 'Accepted';
+    if (funded) {
       trade.status = 'Funded';
       trade.fundingTxid = matchingUtxo.txid;
       trade.fundingVout = matchingUtxo.vout;
@@ -1508,6 +1579,7 @@ export class CampfireService {
     trade.updatedAt = now;
 
     await this.options.storage.saveTrade(trade);
+    if (funded) await this.notify(trade, 'funded');
     return this.sanitizeTrade(trade);
   }
 
@@ -1531,6 +1603,7 @@ export class CampfireService {
     trade.paidAt = now;
     trade.updatedAt = now;
     await this.options.storage.saveTrade(trade);
+    await this.notify(trade, 'paid');
     return this.sanitizeTrade(trade, params.buyerIdentity);
   }
 
@@ -1554,7 +1627,8 @@ export class CampfireService {
     const now = this.nowSeconds();
     // Opening a dispute again (the other party, or a retry) never rewrites who opened it or why: the arbiter reads
     // the opener's account as the opener wrote it.
-    if (trade.status !== 'Disputed') {
+    const opened = trade.status !== 'Disputed';
+    if (opened) {
       trade.status = 'Disputed';
       trade.disputedBy = trade.buyerIdentity === params.callerIdentity ? 'buyer' : 'seller';
       if (params.reason) {
@@ -1576,6 +1650,7 @@ export class CampfireService {
     trade.disputedAt = trade.disputedAt ?? now;
     trade.updatedAt = now;
     await this.options.storage.saveTrade(trade);
+    if (opened) await this.notify(trade, 'disputed', trade.disputedBy);
     return this.sanitizeTrade(trade, params.callerIdentity);
   }
 
@@ -1637,6 +1712,7 @@ export class CampfireService {
     trade.updatedAt = now;
     trade.completedAt = now;
     await this.options.storage.saveTrade(trade);
+    await this.notify(trade, 'resolved');
     return this.sanitizeTrade(trade, undefined, true);
   }
 
@@ -1747,6 +1823,8 @@ export class CampfireService {
     trade.updatedAt = now;
     trade.completedAt = trade.completedAt ?? now;
     await this.options.storage.saveTrade(trade);
+    if (trade.status === 'Released') await this.notify(trade, 'released');
+    if (trade.status === 'Cancelled') await this.notify(trade, 'cancelled');
     return this.sanitizeTrade(trade);
   }
 
@@ -1836,6 +1914,7 @@ export class CampfireService {
       createdAt: this.nowSeconds(),
     };
     await this.options.storage.addChatMessage(msg);
+    await this.notify(trade, 'chat', senderRole);
     return msg;
   }
 

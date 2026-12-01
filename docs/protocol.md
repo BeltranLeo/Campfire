@@ -172,7 +172,7 @@ The states, the escrow contract, the `tradeId` and the windows are the same. Onl
 
 The request on a buy offer already carries the seller's keys, so a `Requested` trade has its `sellerIdentity` and its `buyerIdentity` (the publisher) from the start, and each finds it under their own identity. The trade record keeps the `side` of the offer it came from; records without one are sell trades. The publisher can decline a request (`POST /api/trades/:id/decline`); the taker cannot accept or decline it, but can withdraw it while it waits (`POST /api/trades/:id/withdraw`, no signature: nothing is on-chain yet), which records `withdrawnAt`.
 
-**Request window and price at acceptance.** The publisher has one hour from the request (`requestExpiresAt`) to accept, or the request lapses. On a floating offer the price is quoted again when the publisher accepts, and the terms carry that quote. If the new price moved against the taker by more than 2% from the reference (up for a buyer who takes a sell offer, down for a seller who takes a buy offer), nothing is accepted: the trade stays `Requested` with the new quote and `repricedAt`, and gets a fresh hour. The taker confirms the new price (`POST /api/trades/:id/confirm-price`), which makes it the reference and starts another hour for the publisher, or withdraws the request. A move in the taker's favour needs no confirmation. Requests made before the hour existed lapse with their 10-minute quote (`quoteExpiresAt`).
+**Request window and price at acceptance.** The publisher has one hour from the request (`requestExpiresAt`) to accept, or the request lapses. An offer can wait for days, so the service tells the publisher with a push notification when it is taken (section 6, *Notifications*). On a floating offer the price is quoted again when the publisher accepts, and the terms carry that quote. If the new price moved against the taker by more than 2% from the reference (up for a buyer who takes a sell offer, down for a seller who takes a buy offer), nothing is accepted: the trade stays `Requested` with the new quote and `repricedAt`, and gets a fresh hour. The taker confirms the new price (`POST /api/trades/:id/confirm-price`), which makes it the reference and starts another hour for the publisher, or withdraws the request. A move in the taker's favour needs no confirmation. Requests made before the hour existed lapse with their 10-minute quote (`quoteExpiresAt`).
 
 States before Funded exist only in the service database. From Funded onward, the escrow UTXO is the source of truth and the service state is a convenience.
 
@@ -517,6 +517,16 @@ Everyone else gets the **public view** (`src/server/tradeViews.ts`), marked `pub
 
 Settling still puts the payout addresses on the chain, where anyone can follow the escrow. What the public view avoids is the service adding, on top of that, who the two people are, what they paid in fiat and why they disagreed.
 
+### Notifications
+
+The service tells a party when a trade waits for them, also with Campfire closed, through Web Push (`src/server/push.ts`, `public/sw.js`). It is optional and follows the bell in the footer: with alerts on and the browser's permission, the browser subscribes at its own push service and sends the subscription to `POST /api/push/subscriptions` with the session token. The service stores the endpoint, the two encryption keys and the language under the identity; no email or phone number. `DELETE` on the same path removes it, and so does a push service that answers that the subscription is gone.
+
+- **Events.** The offer was taken (to the publisher), the price moved and needs confirming (to the taker), the new price was confirmed (to the publisher), the request was accepted or declined (to the taker), the coins were locked (to the buyer), the payment was marked as sent (to the seller), a dispute was opened (to the other party), the arbiter decided (to both), the coins were released (to the buyer) or returned (to the seller), and a new chat message (to the other party, at most one a minute per trade).
+- **Content.** Each notification is encrypted for the subscribing browser (RFC 8291), so the push service only sees that something arrived and when. It names the amount, the asset and the fiat currency, and links to the trade. It never carries the other party's identity, the payment details or the chat.
+- **Endpoints.** The service sends a request to the endpoint the browser gave, so only the push services of the browsers are accepted (Google, Mozilla, Apple, Microsoft), never an arbitrary URL. One identity keeps at most ten browsers.
+- **Keys.** The service identifies itself to the push services with a VAPID key pair (RFC 8292) in `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`. Without them push is off and the app only polls while it is open.
+- **iPhone and iPad.** Safari offers push only to a site added to the Home Screen, so the app ships a web app manifest and tells those visitors how to add it.
+
 ## 7. Sequence diagrams
 
 ### 7.1 Happy path
@@ -592,7 +602,6 @@ Until December 2026 the service ran a demo seller: a bot with its own small bala
 - Chain-scanning indexer. The service records only offers and trades created through its own interface. The on-chain format already allows any indexer to rebuild the offer list.
 - Pinning offer documents to public IPFS.
 - Recovery of in-progress trades by a third-party indexer.
-- Notifying a buyer that a seller has taken their offer, or a longer window to accept it.
 - Buyer deposit against malicious takes.
 - Split verdicts (the arbiter can only choose one party).
 - Reputation beyond the completed-trades counter (ratings, volume, distinct counterparties, resistance to self-trading).
