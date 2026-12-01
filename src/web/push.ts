@@ -5,7 +5,8 @@
 // The subscription is the browser's own: an address at its push service (Google, Mozilla, Apple) and the keys each
 // notification is encrypted with. Campfire stores it under the identity, nothing else: no email, no phone number.
 
-import { apiDelete, apiPost } from './api';
+import { apiDelete, apiPost, currentSessionToken } from './api';
+import { onSignOut } from './wallet';
 
 /** What this browser can do: push works, works only once installed on the Home Screen (iPhone, iPad), or not at all. */
 export type PushSupport = 'yes' | 'install' | 'no';
@@ -85,8 +86,11 @@ export async function enablePush(identity: string, publicKey: string, lang: stri
   }
 }
 
-/** Stops push for this browser: the service forgets it and the browser drops the subscription. */
-export async function disablePush(identity: string | null): Promise<void> {
+/**
+ * Stops push for this browser: the service forgets it and the browser drops the subscription. The session token is
+ * taken when called, so signing out can forget it right after.
+ */
+export async function disablePush(identity: string | null, session: string | null = currentSessionToken()): Promise<void> {
   active = false;
   writeSent(null);
   if (pushSupport() !== 'yes') return;
@@ -94,9 +98,12 @@ export async function disablePush(identity: string | null): Promise<void> {
     const reg = await navigator.serviceWorker.getRegistration('/');
     const subscription = await reg?.pushManager.getSubscription();
     if (!subscription) return;
-    if (identity) await apiDelete('/api/push/subscriptions', { identity, endpoint: subscription.endpoint }).catch(() => undefined);
+    if (identity) await apiDelete('/api/push/subscriptions', { identity, endpoint: subscription.endpoint }, session).catch(() => undefined);
     await subscription.unsubscribe();
   } catch {
     // Nothing to undo.
   }
 }
+
+// Whoever uses this browser after a disconnect must not get the previous identity's notifications.
+onSignOut((identity) => void disablePush(identity));

@@ -25,6 +25,17 @@ function storedToken(): string | null {
   }
 }
 
+const signOutListeners = new Set<(identity: string | null) => void>();
+
+/**
+ * Runs `listener` whenever the wallet disconnects, before the session token is forgotten, so it can still make
+ * requests as that identity. Returns the function that removes it.
+ */
+export function onSignOut(listener: (identity: string | null) => void): () => void {
+  signOutListeners.add(listener);
+  return () => signOutListeners.delete(listener);
+}
+
 function keepToken(token: string | null) {
   setSessionToken(token);
   try {
@@ -177,6 +188,7 @@ class WalletController {
     // Tell the wallet only if it is paired; a pairing in progress has nobody to tell.
     this.close(this.state.status !== 'pairing');
     clearSession(SESSION_KEY);
+    this.signingOut();
     keepToken(null);
     this.set(INITIAL);
   }
@@ -319,9 +331,15 @@ class WalletController {
     })();
   }
 
+  // Tells the listeners of onSignOut, while the session token is still the one in use.
+  private signingOut() {
+    for (const listener of signOutListeners) listener(this.state.identity);
+  }
+
   private endedByWallet() {
     this.close();
     clearSession(SESSION_KEY);
+    this.signingOut();
     keepToken(null);
     this.set(INITIAL);
   }

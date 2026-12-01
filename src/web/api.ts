@@ -24,13 +24,22 @@ export const setSessionToken = (token: string | null) => {
 // for the service's own broadcast.
 const TIMEOUT_MS = { GET: 20_000, POST: 60_000, DELETE: 20_000 };
 
-async function request<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, token?: string): Promise<T> {
+/** The session token requests carry right now. */
+export const currentSessionToken = (): string | null => sessionToken;
+
+async function request<T>(
+  method: 'GET' | 'POST' | 'DELETE',
+  path: string,
+  body?: unknown,
+  token?: string,
+  session: string | null = sessionToken,
+): Promise<T> {
   let res: Response;
   // The arbiter's admin token travels only in this header, never in a URL (it would end up in logs and history).
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (token) headers.authorization = `Bearer ${token}`;
-  if (sessionToken) headers['x-campfire-session'] = sessionToken;
+  if (session) headers['x-campfire-session'] = session;
   try {
     res = await fetch(path, {
       method,
@@ -57,7 +66,9 @@ async function request<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?
 
 export const apiGet = <T>(path: string, token?: string) => request<T>('GET', path, undefined, token);
 export const apiPost = <T>(path: string, body: unknown, token?: string) => request<T>('POST', path, body, token);
-export const apiDelete = <T>(path: string, body: unknown) => request<T>('DELETE', path, body);
+// `session` lets a request made while signing out carry the token that is about to be forgotten.
+export const apiDelete = <T>(path: string, body: unknown, session?: string | null) =>
+  request<T>('DELETE', path, body, undefined, session === undefined ? sessionToken : session);
 
 /** The fee rates new trades use, as GET /api/fees returns them. */
 export interface FeeRatesInfo {
