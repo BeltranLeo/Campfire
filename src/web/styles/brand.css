@@ -117,6 +117,9 @@
 }
 @media (max-width: 719px) { .cf-footer { padding: var(--space-8) var(--space-4) var(--space-6); } }
 
+/* ---------- Offers: the Filters button starts the row when it is alone in it (no offers, or a failed load) ---------- */
+.o-ask > .o-filterbtn:only-child { margin-left: 0; }
+
 /* ---------- Page titles: one size on every page, on the landing page's scale ---------- */
 /* By the viewport, not the column: a narrow reading page (About) kept a phone-sized title on a computer. */
 main h1.cf-display, main h1.cf-title { font-size: clamp(30px, 14px + 2.2vw, 44px); line-height: 1.08; font-weight: 700; letter-spacing: -0.02em; }

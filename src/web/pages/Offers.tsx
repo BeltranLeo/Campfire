@@ -6,7 +6,7 @@ import { assetInfo, type AssetInfo } from '../assets';
 import { Button } from '../components/Button';
 import { OfferHeader, OfferRow, OfferRowSkeleton, type OfferColumns } from '../components/OfferRow';
 import { OffersTabs } from '../components/OffersTabs';
-import { EmptyState, Notice } from '../components/States';
+import { EmptyState, Notice, Skeleton } from '../components/States';
 import { useConfig } from '../config';
 import {
   formatAmount,
@@ -197,6 +197,13 @@ export function Offers() {
       </p>
       {/* The amount is the question most visitors have, so it stays out; the three filters fold behind one button. */}
       <div className="o-ask">
+        {/* While the offers load, the field's place is held, so the Filters button does not jump when it appears. */}
+        {showSkeleton && (
+          <div className="cf-field o-amount" aria-hidden="true">
+            <Skeleton width={96} height={20} />
+            <Skeleton height={44} />
+          </div>
+        )}
         {!showSkeleton && !failed && sideOffers.length > 0 && (intent === 'sell' || payFiat) && (
           <div className="cf-field o-amount">
             <label htmlFor="offers-amount">{intent === 'buy' ? t.wantToPay : t.wantToSell}</label>
