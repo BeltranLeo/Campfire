@@ -35,6 +35,7 @@ import {
   payoutAddress,
   savePendingSession,
 } from '../take';
+import { DORMANT_DAYS } from '../sell';
 import { effectiveMode, resolveAmount, usablePrice, type AmountMode } from '../takeAmount';
 import { useWallet } from '../wallet';
 import { useMessages } from '../lang';
@@ -233,8 +234,8 @@ function TakeOffer({ offer }: { offer: Offer }) {
 
       {offer.status !== 'Published' ? (
         <section className="cf-card">
-          <EmptyState title={t.closed} action={<Button to="/offers">{t.backToOffers}</Button>}>
-            {t.closedBySeller}
+          <EmptyState title={offer.status === 'Dormant' ? t.dormant : t.closed} action={<Button to="/offers">{t.backToOffers}</Button>}>
+            {offer.status === 'Dormant' ? t.dormantBody(DORMANT_DAYS) : t.closedBySeller}
           </EmptyState>
         </section>
       ) : (
@@ -489,8 +490,8 @@ function TakeBuyOffer({ offer }: { offer: Offer }) {
       {offer.status !== 'Published' ? (
         <section className="cf-card">
           {/* Invented copy: the closed state of a buy offer. */}
-          <EmptyState title={t.closed} action={<Button to="/offers?side=sell">{t.backToOffers}</Button>}>
-            {t.closedByBuyer}
+          <EmptyState title={offer.status === 'Dormant' ? t.dormant : t.closed} action={<Button to="/offers?side=sell">{t.backToOffers}</Button>}>
+            {offer.status === 'Dormant' ? t.dormantBody(DORMANT_DAYS) : t.closedByBuyer}
           </EmptyState>
         </section>
       ) : (

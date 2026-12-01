@@ -46,9 +46,8 @@ const form: OfferForm = {
   max: '0.02',
   methods: 'bank-transfer, mercadopago',
   paymentWindowSec: 3600,
-  expirySec: 7 * 86_400,
 };
-const build = (patch: Partial<OfferForm> = {}) => buildOfferDocument({ form: { ...form, ...patch }, arbiter, oracle, now: 1_800_000_000 });
+const build = (patch: Partial<OfferForm> = {}) => buildOfferDocument({ form: { ...form, ...patch }, arbiter, oracle });
 
 describe('the offer form', () => {
   it('reads a margin in percent as basis points', () => {
@@ -89,7 +88,6 @@ describe('the offer form', () => {
       max: '2000000',
       paymentMethods: ['bank-transfer', 'mercadopago'],
       paymentWindowSec: 3600,
-      expiresAt: 1_800_000_000 + 7 * 86_400,
       arbiter,
       oracle,
     });
@@ -360,7 +358,7 @@ describe('payment method chips', () => {
   it('adds typed names without repeats and feeds the document builder', () => {
     const methods = addMethods('Wise', 'revolut, wise ,Payoneer', 'USD');
     expect(methods).toBe('Wise, Revolut, Payoneer');
-    const built = buildOfferDocument({ form: { ...form, methods }, arbiter, oracle, now: 1_800_000_000 });
+    const built = buildOfferDocument({ form: { ...form, methods }, arbiter, oracle });
     expect(built.ok && built.document.paymentMethods).toEqual(['Wise', 'Revolut', 'Payoneer']);
   });
 
@@ -393,15 +391,14 @@ describe('payment method chips', () => {
       form: { ...form, coin: 'PUSD', fiat: 'USD', min: '1.00', max: '20' },
       arbiter,
       oracle,
-      now: 1_800_000_000,
       pusdCategory: pusd.toUpperCase(),
     });
     if (!built.ok) throw new Error(JSON.stringify(built.errors));
     expect(() => validateOfferDocument(built.document)).not.toThrow();
     expect(built.document).toMatchObject({ asset: pusd, assetDecimals: 2, price: { type: 'floating', pair: 'PUSD/USD' }, min: '100', max: '2000' });
     // One cent is the smallest PUSD trade; without the token's category there is nothing to offer.
-    expect(buildOfferDocument({ form: { ...form, coin: 'PUSD', min: '0.001' }, arbiter, oracle, now: 1, pusdCategory: pusd })).toMatchObject({ ok: false, errors: { min: /0.01 PUSD/ } });
-    expect(buildOfferDocument({ form: { ...form, coin: 'PUSD', min: '1', max: '2' }, arbiter, oracle, now: 1 })).toMatchObject({ ok: false, errors: { min: /PUSD token/ } });
+    expect(buildOfferDocument({ form: { ...form, coin: 'PUSD', min: '0.001' }, arbiter, oracle, pusdCategory: pusd })).toMatchObject({ ok: false, errors: { min: /0.01 PUSD/ } });
+    expect(buildOfferDocument({ form: { ...form, coin: 'PUSD', min: '1', max: '2' }, arbiter, oracle })).toMatchObject({ ok: false, errors: { min: /PUSD token/ } });
   });
 
   it('compares margins only with offers of the same coin', () => {

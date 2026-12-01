@@ -271,7 +271,6 @@ describe('CampfireService & HTTP API end-to-end lifecycle', () => {
       paymentMethods: ['bank-transfer'],
       paymentWindowSec: 3600,
       terms: 'CBU immediate transfer',
-      expiresAt: ctx.getNow() + 86_400,
       arbiter: cfg.data.arbiterPk,
       oracle: cfg.data.oraclePk,
     };
@@ -666,7 +665,6 @@ describe('CampfireService & HTTP API end-to-end lifecycle', () => {
       max: '10000',
       paymentMethods: ['bank-transfer'],
       paymentWindowSec: 300, // 5 minutes
-      expiresAt: ctx.getNow() + 86_400,
       arbiter: cfg.data.arbiterPk,
     };
 
@@ -888,7 +886,7 @@ describe('Identity registration', () => {
     expect(reg.data.record).not.toHaveProperty('changeXpub');
     const stored = await ctx.storage.getIdentity(reg.data.identity);
     expect(stored).not.toBeNull();
-    expect(Object.keys(stored!).sort()).toEqual(['createdAt', 'defiXpub', 'identity', 'receiveXpub', 'updatedAt']);
+    expect(Object.keys(stored!).sort()).toEqual(['createdAt', 'defiXpub', 'identity', 'lastSeenAt', 'receiveXpub', 'updatedAt']);
   });
 
   it('refuses a receive key that derives no address', async () => {
@@ -1024,7 +1022,6 @@ describe('Identity registration', () => {
       paymentMethods: ['bank-transfer'],
       paymentWindowSec: 3600,
       terms: 'CBU immediate transfer',
-      expiresAt: ctx.getNow() + 86_400,
       arbiter: cfg.data.arbiterPk,
     };
     const sellerAddrMap = deriveWalletAddressMap({ receiveXpub: seller.receiveXpub, count: 5 });
@@ -1079,7 +1076,6 @@ async function acceptedFloatingTrade(ctx: ReturnType<typeof setupTestContext>) {
     paymentMethods: ['bank-transfer'],
     paymentWindowSec: 3600,
     terms: 'Bank transfer',
-    expiresAt: ctx.getNow() + 86_400,
     arbiter: cfg.data.arbiterPk,
     oracle: cfg.data.oraclePk,
   };
@@ -1301,8 +1297,7 @@ describe('format-2 offers with an NFT marker (section 3.4)', () => {
     const offerDoc: OfferDocument = {
       v: 1, side: 'sell', asset: BCH_ASSET, assetDecimals: BCH_DECIMALS, fiat: 'ARS',
       price: { type: 'floating', pair: 'BCH/ARS', marginBps: 200 },
-      min: '100000', max: '1000000', paymentMethods: ['bank-transfer'], paymentWindowSec: 3600,
-      expiresAt: ctx.getNow() + 86_400, arbiter: cfg.data.arbiterPk, oracle: cfg.data.oraclePk,
+      min: '100000', max: '1000000', paymentMethods: ['bank-transfer'], paymentWindowSec: 3600, arbiter: cfg.data.arbiterPk, oracle: cfg.data.oraclePk,
     };
     const minterUtxo = ctx.provider.addUtxo(offerMinter(ctx.provider).tokenAddress, randomUtxo({ satoshis: 1000n, token: minting(category) }));
     const addrMap = deriveWalletAddressMap({ receiveXpub: seller.receiveXpub, count: 5 });

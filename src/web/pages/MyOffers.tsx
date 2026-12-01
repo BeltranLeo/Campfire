@@ -256,7 +256,7 @@ function OfferList({ identity, offers, trades }: { identity: string; offers: Pol
                     t.tradeCount(0)
                   )}{' '}
                   ·{' '}
-                  {offer.status === 'Closed'
+                  {offer.status === 'Closed' || doc.expiresAt === undefined
                     ? t.published(formatDayMonth(offer.createdAt))
                     : t.expires(offer.status === 'Expired', formatDayMonth(doc.expiresAt))}{' '}
                   ·{' '}

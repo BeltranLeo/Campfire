@@ -22,6 +22,9 @@ const en = {
   closed: 'This offer is closed',
   closedBySeller: 'The seller closed it or it expired. Other offers are still open.',
   closedByBuyer: 'The buyer closed it or it expired. Other offers are still open.',
+  // Invented copy: an open offer whose publisher has not been to Campfire for a while (protocol section 2.1).
+  dormant: 'This offer is on hold',
+  dormantBody: (days: number) => `Its publisher has not been to Campfire for ${days} days. It can be taken again when they come back. Other offers are still open.`,
   youPay: 'You pay',
   youGet: 'You get',
   typeIn: 'Type the amount in',
@@ -112,6 +115,8 @@ const es: typeof en = {
   closed: 'Esta oferta está cerrada',
   closedBySeller: 'El vendedor la cerró o venció. Hay otras ofertas abiertas.',
   closedByBuyer: 'El comprador la cerró o venció. Hay otras ofertas abiertas.',
+  dormant: 'Esta oferta está en pausa',
+  dormantBody: (days) => `Quien la publicó no entra a Campfire hace ${days} días. Se podrá tomar de nuevo cuando vuelva. Hay otras ofertas abiertas.`,
   youPay: 'Pagas',
   youGet: 'Recibes',
   typeIn: 'Escribir el monto en',

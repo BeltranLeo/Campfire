@@ -92,6 +92,12 @@ export const MARKER_RECHECK_SEC = 60;
 export const MARKER_GRACE_SEC = 120;
 /** At most this many transactions of a marker address are read to find the one that spent the marker. */
 export const MARKER_SPENDER_LOOKUPS = 25;
+/**
+ * An open offer whose publisher has not been to Campfire for this long is dormant: it is not listed and cannot be
+ * taken, and it is listed again as soon as they come back (protocol section 2.1). Offers have no end date, so this
+ * keeps the list to people who are around to answer.
+ */
+export const DORMANT_AFTER_SEC = 30 * 86_400;
 /** At most this many closed offers without a closing txid are looked up in one marker check. */
 export const MARKER_BACKFILL_PER_SWEEP = 5;
 /** How long a listing waits for those lookups; slower ones finish in the background and count on the next listing. */
@@ -107,13 +113,10 @@ export interface SponsorshipLimits {
   dailyOffers: number;
   /** Paid offers one identity may have open at once. */
   openOffersPerIdentity: number;
-  /** The longest an offer paid for by the service may stay open, in seconds. */
-  maxExpirySec: number;
 }
 export const DEFAULT_SPONSORSHIP_LIMITS: SponsorshipLimits = {
   dailyOffers: 100,
   openOffersPerIdentity: 3,
-  maxExpirySec: 7 * 86_400,
 };
 
 /** A limit on paid publications was reached; the HTTP layer answers 429. */
@@ -205,6 +208,14 @@ function isRetiredDemoOffer(offer: Pick<StoredOffer, 'isDemo' | 'document'>): bo
 function assertNoRetiredMethod(document: Pick<OfferDocument, 'paymentMethods'>): void {
   if (document.paymentMethods.includes(RETIRED_DEMO_PAYMENT_METHOD)) {
     throw new Error(`"${RETIRED_DEMO_PAYMENT_METHOD}" is not a payment method: the demo seller it was for is gone`);
+  }
+}
+
+// New offers have no end date (protocol section 2.1): an offer that ended on a date would leave its marker NFT in
+// the publisher's wallet marking nothing. Offers listed before this rule keep their date and still expire.
+function assertNoEndDate(document: Pick<OfferDocument, 'expiresAt'>): void {
+  if (document.expiresAt !== undefined) {
+    throw new Error('Offers stay open until their publisher closes them: leave out expiresAt');
   }
 }
 
@@ -303,6 +314,8 @@ export class CampfireService {
       receiveXpub: params.receiveXpub.trim(),
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
+      // Every visit with a connected wallet passes here, so this is when the identity was last around.
+      lastSeenAt: now,
     };
     await this.options.storage.saveIdentity(record);
     return { record, sessionToken: this.issueSessionToken(identity) };
@@ -393,15 +406,26 @@ export class CampfireService {
 
   // --- Offers (Section 2.1 & 3) ---
 
-  private toOfferView(offer: StoredOffer): OfferView {
+  // `publisherSeenAt` is when the publisher was last around; left out, the publisher counts as present (the views
+  // returned to the publisher themself after an action they just took).
+  private toOfferView(offer: StoredOffer, publisherSeenAt?: number): OfferView {
     const now = this.nowSeconds();
     const status: OfferStatus =
       offer.status === 'Closed' || isRetiredDemoOffer(offer)
         ? 'Closed'
-        : now >= offer.document.expiresAt
+        : offer.document.expiresAt !== undefined && now >= offer.document.expiresAt
           ? 'Expired'
-          : 'Published';
+          : publisherSeenAt !== undefined && now - publisherSeenAt >= DORMANT_AFTER_SEC
+            ? 'Dormant'
+            : 'Published';
     return { ...offer, status };
+  }
+
+  /** Views of these offers, with each publisher's last visit looked up in one query. */
+  private async toOfferViews(offers: StoredOffer[]): Promise<OfferView[]> {
+    const open = offers.filter((o) => o.status !== 'Closed');
+    const seen = await this.options.storage.lastSeen([...new Set(open.map((o) => o.sellerIdentity))]);
+    return offers.map((o) => this.toOfferView(o, o.status === 'Closed' ? undefined : seen.get(o.sellerIdentity)));
   }
 
   async publishOffer(params: {
@@ -485,9 +509,7 @@ export class CampfireService {
     }
 
     // Checked before broadcasting, so the publisher never pays for an offer the service then refuses to list.
-    if (this.nowSeconds() >= verified.document.expiresAt) {
-      throw new Error('Offer expiresAt is already in the past');
-    }
+    assertNoEndDate(verified.document);
 
     let broadcastTxid: string;
     try {
@@ -534,7 +556,7 @@ export class CampfireService {
       // The slot that frees up first belongs to the oldest publication still inside the 24 hours.
       nextSlotAt: full ? recent[recent.length - limits.dailyOffers].createdAt + 86_400 : null,
       openNow: identity
-        ? sponsored.filter((o) => o.sellerIdentity === identity && this.toOfferView(o).status === 'Published').length
+        ? sponsored.filter((o) => o.sellerIdentity === identity && ['Published', 'Dormant'].includes(this.toOfferView(o).status)).length
         : 0,
     };
   }
@@ -546,10 +568,7 @@ export class CampfireService {
       throw new Error('Campfire only pays for buy offers');
     }
     assertNoRetiredMethod(document);
-    const now = this.nowSeconds();
-    if (document.expiresAt <= now) {
-      throw new Error('Offer expiresAt is already in the past');
-    }
+    assertNoEndDate(document);
     // The service pays only for offers it can serve: its own arbiter (which also issues the verdict when a payment
     // window ends) and, for a market price, its own oracle and a pair it signs. Any other choice would leave a
     // paid offer that cannot be taken or whose disputes cannot be settled.
@@ -566,10 +585,6 @@ export class CampfireService {
       }
       // Throws if the oracle does not sign this pair.
       await this.options.oracle.createQuote(document.price.pair);
-    }
-    const maxExpirySec = this.sponsorshipLimits.maxExpirySec;
-    if (document.expiresAt - now > maxExpirySec) {
-      throw new Error(`Offers that Campfire pays for stay open ${Math.round(maxExpirySec / 86_400)} days at most`);
     }
     const status = await this.sponsorshipStatus(identity);
     if (status.remainingToday <= 0) {
@@ -664,7 +679,7 @@ export class CampfireService {
   async getOffer(offerTxid: string): Promise<OfferView | null> {
     const offer = await this.options.storage.getOffer(offerTxid);
     if (!offer) return null;
-    return this.toOfferView(offer);
+    return (await this.toOfferViews([offer]))[0];
   }
 
   async getOfferDocumentByHash(contentHash: string): Promise<string | null> {
@@ -747,8 +762,7 @@ export class CampfireService {
 
   async listOffers(options?: { onlyOpen?: boolean }): Promise<OfferView[]> {
     await this.refreshOfferMarkers();
-    const all = await this.options.storage.listOffers();
-    const views = all.map((o) => this.toOfferView(o));
+    const views = await this.toOfferViews(await this.options.storage.listOffers());
     if (options?.onlyOpen) {
       return views.filter((v) => v.status === 'Published');
     }
@@ -925,6 +939,9 @@ export class CampfireService {
     // here too: a trade with oneself would count twice towards reputation without anyone else taking part.
     if (offerView.sellerIdentity === takerIdentity) {
       throw new Error('This is your own offer: someone else has to take it');
+    }
+    if (offerView.status === 'Dormant') {
+      throw new Error(`The publisher has not been to Campfire for ${DORMANT_AFTER_SEC / 86_400} days, so this offer cannot be taken until they come back`);
     }
     if (offerView.status !== 'Published') {
       throw new Error(`Offer is not open (status: ${offerView.status})`);

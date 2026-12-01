@@ -32,6 +32,7 @@ Connecting a wallet with WizardConnect is the only sign-in. There are no account
 
 - A user's **identity** is the SHA-256 of the `defi` extended public key their wallet shares on connection. The same wallet yields the same identity on every visit.
 - Knowing the extended public keys proves nothing: WizardConnect gives the same keys to every dapp the wallet connects to. So the first time the service sees a pair of `defi` and `receive` keys, it asks the wallet to sign a **sign-in challenge** with its `defi/0` key (below). Presenting keys already on record without a session token asks for the signature again: knowing the keys is never enough.
+- Every sign-in, and every visit that resumes one with a session token, records the time in the identity's `lastSeenAt`. The service uses it only to hide the open offers of a publisher who has been away (section 2.1).
 - A sign-in returns a **session token**, which the client keeps in the browser and sends in the `X-Campfire-Session` header. Every request that acts for an identity must carry that identity's token, or the answer is `401` (no valid token) or `403` (a token of another identity): publishing, paying for or closing an offer, listing one's trades, taking, accepting, declining, marking as paid, disputing and posting to the chat. Reads of an offer or a trade by its id stay public, and steps that carry a wallet signature (funding, settling) are proven by that signature.
 - The token is `identity.expiresAt.mac`, where `mac` is `HMAC-SHA256(key, "CMPF-SESSION-v1|" ‖ identity ‖ "|" ‖ expiresAt)` with another key derived from the arbiter key. The service checks it by recomputing the MAC, so it stores no sessions. It lasts 30 days. Presenting a valid token with the keys on record renews it, so a returning visitor on the same browser signs once a month, not once per visit; another browser, or one with cleared storage, signs again.
 - With the extended public key the service can check that the signing keys and payout addresses of a trade belong to that identity. It can therefore link all trades of one wallet, while those trades remain unlinked on-chain.
@@ -77,8 +78,11 @@ Whoever sells is always the one who locks the funds, whichever side published th
 ```mermaid
 stateDiagram-v2
     [*] --> Published: seller broadcasts offer transaction
+    Published --> Dormant: publisher away for 30 days
+    Dormant --> Published: publisher comes back
     Published --> Closed: seller spends the marker output
-    Published --> Expired: expiresAt reached
+    Dormant --> Closed: seller spends the marker output
+    Published --> Expired: expiresAt reached (older offers only)
     Closed --> [*]
     Expired --> [*]
 ```
@@ -87,7 +91,13 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | → Published | Seller | On-chain transaction with the offer `OP_RETURN` and a marker output (section 3) | — |
 | Published → Closed | Seller | On-chain transaction spending the marker output (in format 2, burning the marker NFT) | Any time |
-| Published → Expired | Nobody | None; clients compare `expiresAt` with the current time | `expiresAt` |
+| Published → Dormant | Nobody | None; the service compares the publisher's `lastSeenAt` with the current time | 30 days after the publisher's last visit |
+| Dormant → Published | Publisher | Signing in, or coming back with a session token (section 1) | — |
+| Published → Expired | Nobody | None; only offers that carry an `expiresAt` (published before offers lost their end date) | `expiresAt` |
+
+**No end date.** An offer stays open until its publisher spends the marker. An offer that ended on a date would leave its marker in the publisher's wallet marking nothing: in format 2 that is a Campfire NFT, and only the publisher's key can spend it, so neither the service nor a contract could clean it up. The service therefore refuses new offers that carry `expiresAt` (`400`). Offers listed before this rule keep their date and still expire on it.
+
+**Dormant offers.** Without an end date, an offer can outlive its publisher's interest. The service therefore stops listing an open offer when its publisher has not been to Campfire for 30 days (`DORMANT_AFTER_SEC`, from `lastSeenAt`, section 1), and refuses to start a trade on it, which would wait for an answer that does not come. The offer stays open on-chain and its marker stays where it is: the next time the publisher connects their wallet, the offer is listed again, with nothing to sign or pay. `GET /api/offers/{txid}` shows it with the status `Dormant`; `GET /api/offers?onlyOpen=true` leaves it out. A fixed price can grow stale while an offer is open; a market price follows the oracle.
 
 Publishing an offer locks no funds. An offer with a `min`–`max` range can be taken many times, each time for an amount the taker chooses within the range, until the publisher closes it.
 
@@ -99,7 +109,6 @@ The service limits what it pays for. A fresh wallet is a new identity (section 1
 | --- | --- | --- |
 | Paid publications in any 24 hours, across all identities | 100 | `429` |
 | Paid offers one identity may have open at once | 3 | `429` |
-| Longest expiry of a paid offer | 7 days | `400` |
 | The service wallet cannot pay | — | `429` |
 
 `GET /api/offers/sponsored?identity=…` returns the limits, what is used and when the next slot frees up, so the interface states the real numbers. The service pays only for offers it can serve: they must name the Campfire arbiter, which also issues the verdict when a payment window ends, and a market price must use the Campfire oracle with the pair of the offer's coin and currency (`BCH/ARS`, `PUSD/USD`…) that the oracle signs. The ordinary `POST /api/offers` accepts sell offers only: a buy offer signed by its own buyer would skip these limits.
@@ -221,7 +230,6 @@ The JSON document carries everything that does not need to be on-chain. Its byte
   "paymentMethods": ["bank-transfer"],
   "paymentWindowSec": 3600,
   "terms": "Free text shown to the buyer before taking the offer.",
-  "expiresAt": 1795000000,
   "arbiter": "02…",
   "oracle": "03…"
 }
@@ -239,7 +247,7 @@ The JSON document carries everything that does not need to be on-chain. Its byte
 | `paymentMethods` | string array | Free identifiers; the actual account details are never in the offer. |
 | `paymentWindowSec` | integer | Time the buyer has to mark the trade as paid after funding. |
 | `terms` | string | Optional free text. |
-| `expiresAt` | integer | Unix time. |
+| `expiresAt` | integer | Optional Unix time, found only in older offers: the offer expires then. The service refuses it in new offers (section 2.1). |
 | `arbiter`, `oracle` | string | Must equal the on-chain keys. `oracle` is omitted for fixed-price offers. |
 
 For now the service stores and serves this document by its hash. Pinning to public IPFS is future work (section 9).

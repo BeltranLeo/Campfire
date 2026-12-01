@@ -31,6 +31,7 @@ import {
 } from '../src/protocol/index.js';
 import {
   CampfireService,
+  DORMANT_AFTER_SEC,
   MemoryStorage,
   OracleService,
   StaticPriceFeed,
@@ -130,7 +131,6 @@ async function setup(options?: { limits?: Partial<SponsorshipLimits>; sponsorSat
     max: '1000000',
     paymentMethods: ['bank-transfer'],
     paymentWindowSec: 3600,
-    expiresAt: now + 86_400,
     arbiter: cfg.arbiterPk,
     oracle: cfg.oraclePk,
     ...overrides,
@@ -430,26 +430,31 @@ describe('Limits on offers the service pays for', () => {
     expect((await ctx.publish(a, ctx.buyOffer(), 1)).status).toBe(201);
   });
 
-  it('allows a few open offers per identity, and a closed or expired one frees its place', async () => {
+  it('allows a few open offers per identity, and a closed one or an older expired one frees its place', async () => {
     const ctx = await setup({ limits: { openOffersPerIdentity: 2 } });
     const a = await ctx.register(buyer);
-    expect((await ctx.publish(a, ctx.buyOffer(), 0)).status).toBe(201);
-    expect((await ctx.publish(a, ctx.buyOffer({ expiresAt: ctx.now() + 3600 }), 1)).status).toBe(201);
-    const over = await ctx.publish(a, ctx.buyOffer(), 2);
+    const first = (await ctx.publish(a, ctx.buyOffer({ min: '100001' }), 0)).data.offer;
+    const second = (await ctx.publish(a, ctx.buyOffer({ min: '100002' }), 1)).data.offer;
+    const over = await ctx.publish(a, ctx.buyOffer({ min: '100003' }), 2);
     expect(over.status).toBe(429);
     expect(over.data.error).toMatch(/already have 2 open offers/);
-    // The short one expires.
-    ctx.advance(3601);
-    expect((await ctx.publish(a, ctx.buyOffer({ expiresAt: ctx.now() + 3600 }), 2)).status).toBe(201);
+    // An offer listed before offers lost their end date still expires on its date.
+    const stored = (await ctx.storage.getOffer(first.offerTxid))!;
+    await ctx.storage.saveOffer({ ...stored, document: { ...stored.document, expiresAt: ctx.now() + 60 } });
+    ctx.advance(61);
+    expect((await ctx.publish(a, ctx.buyOffer({ min: '100003' }), 2)).status).toBe(201);
+    // A closed one frees its place too.
+    await ctx.storage.saveOffer({ ...(await ctx.storage.getOffer(second.offerTxid))!, status: 'Closed' });
+    expect((await ctx.publish(a, ctx.buyOffer({ min: '100004' }), 3)).status).toBe(201);
   });
 
-  it('refuses an expiry beyond 7 days, a sell offer, and a marker that is not the buyer\'s', async () => {
+  it('refuses an end date, a sell offer, and a marker that is not the buyer\'s', async () => {
     const ctx = await setup();
     const a = await ctx.register(buyer);
-    const tooLong = await ctx.publish(a, ctx.buyOffer({ expiresAt: ctx.now() + 8 * 86_400 }));
-    expect(tooLong.status).toBe(400);
-    expect(tooLong.data.error).toMatch(/7 days at most/);
-    expect((await ctx.publish(a, ctx.buyOffer({ expiresAt: ctx.now() + 7 * 86_400 }))).status).toBe(201);
+    const dated = await ctx.publish(a, ctx.buyOffer({ expiresAt: ctx.now() + 86_400 }));
+    expect(dated.status).toBe(400);
+    expect(dated.data.error).toMatch(/leave out expiresAt/);
+    expect((await ctx.publish(a, ctx.buyOffer())).status).toBe(201);
 
     const sell = await ctx.publish(a, ctx.buyOffer({ side: 'sell' }), 1);
     expect(sell.status).toBe(400);
@@ -581,5 +586,34 @@ describe('What is left of the retired demo seller', () => {
     const rep = (await ctx.req<{ completedAsSeller: number }>('GET', `/api/identities/${sellerId}/reputation`)).data;
     expect(rep.completedAsSeller).toBe(0);
     expect((await ctx.req('GET', `/api/trades/${stored.id}`)).status).toBe(200);
+  });
+});
+
+// Offers have no end date: an open offer stops being listed while its publisher stays away (protocol section 2.1).
+describe('dormant offers', () => {
+  it('hides an offer whose publisher has not been around for 30 days, and shows it again when they come back', async () => {
+    const ctx = await setup();
+    const buyerId = await ctx.register(buyer);
+    const offer = (await ctx.publish(buyerId, ctx.buyOffer())).data.offer;
+    const listed = async () => (await ctx.req<{ offers: StoredOffer[] }>('GET', '/api/offers?onlyOpen=true')).data.offers.map((o) => o.offerTxid);
+    const status = async () => (await ctx.req<{ offer: { status: string } }>('GET', `/api/offers/${offer.offerTxid}`)).data.offer.status;
+    expect(await listed()).toEqual([offer.offerTxid]);
+
+    ctx.advance(DORMANT_AFTER_SEC - 1);
+    expect(await listed()).toEqual([offer.offerTxid]);
+    ctx.advance(1);
+    expect(await listed()).toEqual([]);
+    expect(await status()).toBe('Dormant');
+
+    // Nobody can take it meanwhile: its publisher would not be there to answer.
+    const sellerId = await ctx.register(seller);
+    const taken = await ctx.req<{ error: string }>('POST', '/api/trades', { offerTxid: offer.offerTxid, amount: '200000', sellerIdentity: sellerId, ...sellerKeys(0) });
+    expect(taken.status).toBe(400);
+    expect(taken.data.error).toMatch(/has not been to Campfire for 30 days/);
+
+    // The publisher connects their wallet again: the same offer is open, with nothing to sign or pay.
+    await ctx.register(buyer);
+    expect(await listed()).toEqual([offer.offerTxid]);
+    expect(await status()).toBe('Published');
   });
 });

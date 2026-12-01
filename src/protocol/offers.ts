@@ -60,7 +60,9 @@ export interface OfferDocument {
   paymentMethods: string[];
   paymentWindowSec: number;
   terms?: string;
-  expiresAt: number;
+  // Only older offers carry an end date. New offers omit it and stay open until their publisher closes them
+  // (protocol section 2.1).
+  expiresAt?: number;
   arbiter: string;
   oracle?: string;
 }
@@ -132,8 +134,8 @@ export function validateOfferDocument(doc: OfferDocument): void {
   if (doc.terms !== undefined && typeof doc.terms !== 'string') {
     throw new Error('Offer terms must be a string when present');
   }
-  if (!Number.isInteger(doc.expiresAt) || doc.expiresAt < MIN_UNIX_TIMESTAMP) {
-    throw new Error('Offer expiresAt must be a Unix timestamp (>= 500,000,000)');
+  if (doc.expiresAt !== undefined && (!Number.isInteger(doc.expiresAt) || doc.expiresAt < MIN_UNIX_TIMESTAMP)) {
+    throw new Error('Offer expiresAt must be a Unix timestamp (>= 500,000,000) when present');
   }
   if (!isCompressedPubkeyHex(doc.arbiter)) {
     throw new Error('Offer arbiter must be a compressed 33-byte secp256k1 public key in hex');

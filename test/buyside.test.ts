@@ -35,21 +35,20 @@ const form: OfferForm = {
   max: '0.02',
   methods: 'bank-transfer, Zelle',
   paymentWindowSec: 3600,
-  expirySec: 7 * 86_400,
 };
 
 describe('publishing a buy offer', () => {
   it('produces a buy document with the oracle and the pair of its coin and currency', () => {
-    const built = buildOfferDocument({ form, arbiter, oracle, now: 1_800_000_000, maxExpirySec: 7 * 86_400 });
+    const built = buildOfferDocument({ form, arbiter, oracle });
     expect(built.ok).toBe(true);
     if (!built.ok) return;
     expect(built.document).toMatchObject({ side: 'buy', asset: 'BCH', fiat: 'ARS', price: { type: 'floating', pair: 'BCH/ARS', marginBps: 50 }, oracle });
     expect(built.document.paymentMethods).toEqual(['bank-transfer', 'Zelle']);
   });
 
-  it('never asks Campfire to pay for longer than it does', () => {
-    const built = buildOfferDocument({ form: { ...form, expirySec: 30 * 86_400 }, arbiter, oracle, now: 1_800_000_000, maxExpirySec: 7 * 86_400 });
-    expect(built.ok && built.document.expiresAt).toBe(1_800_000_000 + 7 * 86_400);
+  it('leaves out the end date: the offer stays open until it is closed', () => {
+    const built = buildOfferDocument({ form, arbiter, oracle });
+    expect(built.ok && 'expiresAt' in built.document).toBe(false);
   });
 
   it('compares margins only with offers of the same side', () => {

@@ -34,7 +34,6 @@ export interface OfferForm {
   /** Payment method names separated by commas. */
   methods: string;
   paymentWindowSec: number;
-  expirySec: number;
 }
 
 export type FormField = 'margin' | 'fixedPrice' | 'min' | 'max' | 'methods';
@@ -61,7 +60,8 @@ export function formatCoin(units: bigint, coin: OfferCoin): string {
 }
 
 export const PAYMENT_WINDOWS_SEC = [3600, 1800, 900] as const;
-export const EXPIRIES_SEC = [7 * 86_400, 86_400] as const;
+/** Days without a visit after which the service stops listing a publisher's offers (DORMANT_AFTER_SEC, section 2.1). */
+export const DORMANT_DAYS = 30;
 
 /** Below this the buyer's payout is too close to the network's dust limit once fees are paid. */
 export const MIN_TRADE_SATS = 10_000n;
@@ -169,10 +169,6 @@ export function buildOfferDocument(params: {
   form: OfferForm;
   arbiter: string;
   oracle: string;
-  /** Unix seconds. */
-  now: number;
-  /** The longest expiry Campfire pays for, for buy offers. */
-  maxExpirySec?: number;
   /** The PUSD token category the service names; needed for a PUSD offer. */
   pusdCategory?: string;
 }): OfferBuild {
@@ -219,8 +215,7 @@ export function buildOfferDocument(params: {
     max: max.toString(),
     paymentMethods: methods,
     paymentWindowSec: form.paymentWindowSec,
-    // A buy offer never asks Campfire to pay for longer than it does.
-    expiresAt: params.now + (form.side === 'buy' && params.maxExpirySec !== undefined ? Math.min(form.expirySec, params.maxExpirySec) : form.expirySec),
+    // No expiresAt: the offer stays open until its publisher closes it (protocol section 2.1).
     arbiter: params.arbiter.toLowerCase(),
     // A fixed price takes no oracle: the protocol rejects the field on those offers.
     ...(price.type === 'floating' ? { oracle: params.oracle.toLowerCase() } : {}),

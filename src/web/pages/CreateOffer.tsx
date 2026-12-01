@@ -19,7 +19,6 @@ import { usePoll } from '../hooks/usePoll';
 import { VISIBLE_METHODS, reversibleWarning } from '../paymentMethods';
 import { freshWalletScan, latestWalletScan, refreshWalletCoins, useWalletCoins } from '../walletCoins';
 import {
-  EXPIRIES_SEC,
   addMethods,
   describeYourPrice,
   keepMethodsFor,
@@ -36,6 +35,7 @@ import {
   marginRange,
   parseFixedPrice,
   parseMarginBps,
+  DORMANT_DAYS,
   type FormErrors,
   type FormField,
   type OfferCoin,
@@ -70,7 +70,6 @@ const INITIAL: Omit<OfferForm, 'side'> = {
   max: DEFAULT_RANGE.BCH.max,
   methods: '',
   paymentWindowSec: 3600,
-  expirySec: 7 * 86_400,
 };
 
 export function CreateOffer() {
@@ -171,15 +170,11 @@ export function CreateOffer() {
   const range = marginRange(offers.data ?? [], form.fiat, form.side, coin === 'BCH' ? 'BCH' : (config?.pusdCategory ?? ''));
 
   const status = sponsorship.data ?? null;
-  const maxExpirySec = buying ? status?.maxExpirySec : undefined;
-  const expiries = EXPIRIES_SEC.filter((s) => maxExpirySec === undefined || s <= maxExpirySec);
   const built = config
     ? buildOfferDocument({
         form,
         arbiter: config.arbiterPk,
         oracle: config.oraclePk,
-        now: Math.floor(Date.now() / 1000),
-        maxExpirySec,
         pusdCategory: config.pusdCategory,
       })
     : null;
@@ -344,7 +339,6 @@ export function CreateOffer() {
   const rangeText = `${toAmountInput(parseAmount(form.min, decimals) ?? 0n, coinAsset)} ${t.rangeTo} ${toAmountInput(parseAmount(form.max, decimals) ?? 0n, coinAsset)} ${coin}`;
   const payNames = chosen.map(paymentMethodLabel);
   const windowMinutes = form.paymentWindowSec / 60;
-  const openFor = t.days(form.expirySec / 86_400);
 
   const priceHint = (
     <p className="co-price" aria-live="polite">
@@ -613,19 +607,6 @@ export function CreateOffer() {
                     ))}
                   </select>
                 </div>
-                <div className="cf-field">
-                  <label htmlFor="expires">{t.staysOpen}</label>
-                  <select id="expires" className="cf-select" value={form.expirySec} onChange={(e) => set({ expirySec: Number(e.target.value) })}>
-                    {expiries.map((s) => (
-                      <option key={s} value={s}>
-                        {t.days(s / 86_400)}
-                      </option>
-                    ))}
-                  </select>
-                  {buying && maxExpirySec !== undefined && (
-                    <span className="cf-hint">{t.maxDays(Math.round(maxExpirySec / 86_400))}</span>
-                  )}
-                </div>
               </div>
 
               <div className="s-actions">
@@ -658,7 +639,10 @@ export function CreateOffer() {
                   <dt>{t.timeToPay}</dt>
                   <dd className="co-num">{t.minutes(windowMinutes)}</dd>
                   <dt>{t.openFor}</dt>
-                  <dd className="co-num">{openFor}</dd>
+                  <dd>
+                    {t.untilClosed}
+                    <span className="cf-hint">{t.dormantHint(DORMANT_DAYS)}</span>
+                  </dd>
                 </dl>
               </div>
 

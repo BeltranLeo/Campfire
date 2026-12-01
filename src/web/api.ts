@@ -157,7 +157,8 @@ export interface OfferDocument {
   paymentMethods: string[];
   paymentWindowSec: number;
   terms?: string;
-  expiresAt: number;
+  /** Only older offers have an end date; new ones stay open until closed. */
+  expiresAt?: number;
   arbiter: string;
   oracle?: string;
 }
@@ -165,7 +166,8 @@ export interface OfferDocument {
 export interface Offer {
   offerTxid: string;
   sellerIdentity: string;
-  status: 'Published' | 'Closed' | 'Expired';
+  /** Dormant: open, but its publisher has not been to Campfire for 30 days, so it is not listed or taken. */
+  status: 'Published' | 'Dormant' | 'Closed' | 'Expired';
   document: OfferDocument;
   /** The 1,000-sat marker output that keeps the offer open; spending it closes the offer. */
   markerAddress?: string;
@@ -185,7 +187,6 @@ export interface SponsorshipStatus {
   enabled: boolean;
   dailyOffers?: number;
   openOffersPerIdentity?: number;
-  maxExpirySec?: number;
   usedToday?: number;
   remainingToday?: number;
   /** Unix seconds when a daily slot frees up; null while there is room. */

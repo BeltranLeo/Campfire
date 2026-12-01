@@ -16,12 +16,12 @@ const en = {
   noOffersBody: 'Offers you publish from this wallet are listed here, and you can close them.',
   notClosed: 'The offer was not closed',
   offerTitle: (buying: boolean, symbol: string, fiat: string) => (buying ? `Buying ${symbol} with ${fiat}` : `Selling ${symbol} for ${fiat}`),
-  offerStatus: (status: string): string => (status === 'Published' ? 'Open' : status),
+  offerStatus: (status: string): string => (status === 'Published' ? 'Open' : status === 'Dormant' ? 'Hidden' : status),
   tradeCount: (n: number) => `${n} ${n === 1 ? 'trade' : 'trades'}`,
   // Requests on this offer that only its owner can accept, before their time runs out.
   waiting: (n: number) => `${n} ${n === 1 ? 'request waits' : 'requests wait'} for you`,
   expires: (expired: boolean, date: string) => `${expired ? 'expired' : 'expires'} ${date}`,
-  // A closed offer no longer expires: its row shows when it was published.
+  // A closed offer, or one without an end date, shows when it was published.
   published: (date: string) => `published ${date}`,
   offer: 'Offer',
   close: 'Close',
@@ -62,7 +62,8 @@ const es: typeof en = {
   noOffersBody: 'Aquí aparecen las ofertas que publicas desde esta billetera, y puedes cerrarlas.',
   notClosed: 'No se cerró la oferta',
   offerTitle: (buying, symbol, fiat) => (buying ? `Compras ${symbol} con ${fiat}` : `Vendes ${symbol} por ${fiat}`),
-  offerStatus: (status) => (status === 'Published' ? 'Abierta' : status === 'Expired' ? 'Vencida' : status === 'Closed' ? 'Cerrada' : status),
+  offerStatus: (status) =>
+    status === 'Published' ? 'Abierta' : status === 'Dormant' ? 'Oculta' : status === 'Expired' ? 'Vencida' : status === 'Closed' ? 'Cerrada' : status,
   tradeCount: (n) => `${n} ${n === 1 ? 'operación' : 'operaciones'}`,
   waiting: (n) => `${n} ${n === 1 ? 'solicitud espera' : 'solicitudes esperan'} tu respuesta`,
   expires: (expired, date) => `${expired ? 'venció el' : 'vence el'} ${date}`,

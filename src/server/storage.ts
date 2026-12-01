@@ -3,7 +3,9 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import type { OfferDocument, OfferOnChainRecord, PriceQuote, TradeFee, TradeTerms, VerdictHex } from '../protocol/index.js';
 
-export type OfferStatus = 'Published' | 'Closed' | 'Expired';
+// `Dormant` is never stored: an open offer is shown as dormant while its publisher has not been to Campfire for a
+// while (protocol section 2.1), and as `Published` again once they come back.
+export type OfferStatus = 'Published' | 'Dormant' | 'Closed' | 'Expired';
 
 export type TradeState =
   | 'Requested'
@@ -24,6 +26,8 @@ export interface UserIdentityRecord {
   receiveXpub: string;
   createdAt: number;
   updatedAt: number;
+  /** The last sign-in or resumed session, in Unix seconds. Older records lack it: `updatedAt` then holds it. */
+  lastSeenAt?: number;
 }
 
 export interface StoredOffer {
@@ -136,6 +140,8 @@ export interface StoredChatMessage {
 export interface StorageAdapter {
   saveIdentity(record: UserIdentityRecord): Promise<void>;
   getIdentity(identity: string): Promise<UserIdentityRecord | null>;
+  /** When each of these identities was last seen (`lastSeenAt`, else `updatedAt`); unknown identities are left out. */
+  lastSeen(identities: string[]): Promise<Map<string, number>>;
 
   saveOffer(offer: StoredOffer): Promise<void>;
   getOffer(offerTxid: string): Promise<StoredOffer | null>;
@@ -211,6 +217,15 @@ export class MemoryStorage implements StorageAdapter {
   async getIdentity(identity: string): Promise<UserIdentityRecord | null> {
     const found = this.identities.get(identity);
     return found ? structuredClone(found) : null;
+  }
+
+  async lastSeen(identities: string[]): Promise<Map<string, number>> {
+    const seen = new Map<string, number>();
+    for (const identity of identities) {
+      const found = this.identities.get(identity);
+      if (found) seen.set(identity, found.lastSeenAt ?? found.updatedAt);
+    }
+    return seen;
   }
 
   async saveOffer(offer: StoredOffer): Promise<void> {
@@ -400,6 +415,20 @@ export class PostgresStorage implements StorageAdapter {
       [identity],
     );
     return rows[0] ? (rows[0].data as UserIdentityRecord) : null;
+  }
+
+  async lastSeen(identities: string[]): Promise<Map<string, number>> {
+    const seen = new Map<string, number>();
+    if (identities.length === 0) return seen;
+    await this.ensureSchema();
+    // Only the timestamps travel, not the keys in each record.
+    const { rows } = await this.query(
+      `SELECT identity, COALESCE((data->>'lastSeenAt')::bigint, updated_at) AS seen
+       FROM campfire_identities WHERE identity = ANY($1::text[])`,
+      [identities],
+    );
+    for (const row of rows) seen.set(row.identity as string, Number(row.seen));
+    return seen;
   }
 
   async saveOffer(offer: StoredOffer): Promise<void> {
