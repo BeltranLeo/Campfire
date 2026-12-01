@@ -1163,7 +1163,21 @@ describe('Push notifications (src/server/push.ts)', () => {
     expect(ok.status).toBe(201);
     expect(await ctx.storage.listPushSubscriptions(id)).toMatchObject([{ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', lang: 'es' }]);
     // Anything else would let anyone make the server call an address of their choosing.
-    for (const endpoint of ['https://example.com/push', 'http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.evil.net/x', 'https://169.254.169.254/']) {
+    for (const endpoint of [
+      'https://example.com/push',
+      'http://fcm.googleapis.com/x',
+      'https://fcm.googleapis.com.evil.net/x',
+      'https://169.254.169.254/',
+      // Hosts that new URL() and the url.parse() web-push connects with read differently.
+      'https://127.0.0.1;.push.apple.com/x',
+      "https://evil.example'.notify.windows.com/x",
+      'https://evil.example{.push.apple.com/x',
+      'https://evil.example\\.push.apple.com/x',
+      // A port, a user name, or a URL not written the canonical way.
+      'https://fcm.googleapis.com:9999/x',
+      'https://u:p@fcm.googleapis.com/x',
+      'https://FCM.googleapis.com/x',
+    ]) {
       const bad = await ctx.jsonReq('POST', '/api/push/subscriptions', { identity: id, endpoint, keys });
       expect(bad.status).toBe(400);
     }
@@ -1194,6 +1208,17 @@ describe('Request window and price at acceptance (protocol section 2.2)', () => 
     const late = await accept();
     expect(late.status).toBe(400);
     expect(late.data.error).toMatch(/state "Dropped"/);
+  });
+
+  it('does not let the publisher decline a request that has already lapsed, nor send a late notice', async () => {
+    const events: string[] = [];
+    const ctx = setupTestContext(undefined, { notifier: { notify: async (_t, event) => void events.push(event) } });
+    const { take, sellerId } = await requestedFloatingTrade(ctx);
+    ctx.advanceTime(3601);
+    const late = await ctx.jsonReq('POST', `/api/trades/${take.id}/decline`, { identity: sellerId });
+    expect(late.status).toBe(400);
+    expect(late.data.error).toMatch(/state "Dropped"/);
+    expect(events).not.toContain('declined');
   });
 
   it('quotes the price again on acceptance, within 2% of the request without asking the buyer', async () => {

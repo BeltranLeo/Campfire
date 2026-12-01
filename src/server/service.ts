@@ -67,7 +67,7 @@ import {
   type TradeTerms,
   type VerdictHex,
 } from '../protocol/index.js';
-import type { Role as TradeRole, TradeEvent, TradeNotifier } from './push.js';
+import { isPushEndpoint, type Role as TradeRole, type TradeEvent, type TradeNotifier } from './push.js';
 import type { OracleService } from './oracle.js';
 import type {
   OfferStatus,
@@ -820,9 +820,6 @@ export class CampfireService {
 
   // --- Push subscriptions (src/server/push.ts) ---
 
-  // The service sends a request to the endpoint a browser gives, so only the push services of the browsers are
-  // accepted: any other URL would let anyone make this server call addresses of their choosing.
-  static readonly PUSH_HOSTS = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', '.push.apple.com', '.notify.windows.com'];
   static readonly MAX_PUSH_SUBSCRIPTIONS = 10;
 
   async savePushSubscription(params: {
@@ -832,15 +829,7 @@ export class CampfireService {
     auth: string;
     lang?: string;
   }): Promise<void> {
-    let url: URL;
-    try {
-      url = new URL(params.endpoint);
-    } catch {
-      throw new Error('The push endpoint is not a URL');
-    }
-    const host = url.hostname.toLowerCase();
-    const known = CampfireService.PUSH_HOSTS.some((h) => (h.startsWith('.') ? host.endsWith(h) : host === h));
-    if (url.protocol !== 'https:' || !known || params.endpoint.length > 1024) {
+    if (!isPushEndpoint(params.endpoint)) {
       throw new Error("The push endpoint is not one of the browsers' push services");
     }
     // A P-256 public key (65 bytes) and a 16-byte secret, in base64url.
@@ -1411,7 +1400,7 @@ export class CampfireService {
     tradeRecordId: string;
     identity: string;
   }): Promise<StoredTrade> {
-    const trade = await this.options.storage.getTrade(params.tradeRecordId);
+    let trade = await this.options.storage.getTrade(params.tradeRecordId);
     if (!trade) {
       throw new Error('Trade not found');
     }
@@ -1422,6 +1411,8 @@ export class CampfireService {
     } else if (trade.sellerIdentity !== params.identity) {
       throw new Error('Only the seller can decline this trade');
     }
+    // A request whose hour has passed has already lapsed: declining it would send a late notification.
+    trade = await this.evaluateDeadlines(trade);
     if (trade.status !== 'Requested') {
       throw new Error(`Cannot decline trade in state "${trade.status}"`);
     }

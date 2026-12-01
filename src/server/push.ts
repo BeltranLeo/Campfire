@@ -4,6 +4,7 @@
 // arrived, and when. A notification names the amount and the asset, never the other party, the payment details or
 // the chat: those stay behind the session key in the app.
 
+import { parse as legacyParse } from 'node:url';
 import webpush from 'web-push';
 import { BCH_ASSET, PUSD_CATEGORY } from '../protocol/index.js';
 import type { PushSubscriptionRecord, StorageAdapter, StoredTrade } from './storage.js';
@@ -144,11 +145,45 @@ export function pushMessage(trade: StoredTrade, event: TradeEvent, role: Role, l
   return { title, body, url: `/trade/${trade.id}`, tag: `trade-${trade.id}` };
 }
 
+// The service sends a request to the endpoint a browser gives, so only the push services of the browsers are
+// accepted: any other URL would let anyone make this server call addresses of their choosing.
+export const PUSH_HOSTS = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', '.push.apple.com', '.notify.windows.com'];
+const DNS_NAME_RE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
+
+/**
+ * Whether an endpoint is a plain https URL of a browser push service. web-push opens the connection with Node's
+ * legacy url.parse(), which reads some hosts differently from new URL(): "https://evil.example;.push.apple.com/"
+ * is a push.apple.com name to one and evil.example to the other. So the host must be a plain DNS name, both parsers
+ * must agree on it, and the URL must be written the one way new URL() writes it, with no port and no user name.
+ */
+export function isPushEndpoint(endpoint: string): boolean {
+  if (typeof endpoint !== 'string' || endpoint.length > 1024) return false;
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  const host = url.hostname;
+  return (
+    url.protocol === 'https:' &&
+    url.href === endpoint &&
+    url.port === '' &&
+    url.username === '' &&
+    url.password === '' &&
+    DNS_NAME_RE.test(host) &&
+    legacyParse(endpoint).hostname === host &&
+    PUSH_HOSTS.some((h) => (h.startsWith('.') ? host.endsWith(h) : host === h))
+  );
+}
+
 /** Sends through the push services with the VAPID key pair that identifies Campfire to them (RFC 8292). */
 export class WebPushSender implements PushSender {
   constructor(private readonly vapid: { subject: string; publicKey: string; privateKey: string }) {}
 
   async send(subscription: PushSubscriptionRecord, payload: string): Promise<SendResult> {
+    // Checked again here, so that a subscription saved before the check, or by another path, is never called.
+    if (!isPushEndpoint(subscription.endpoint)) return 'gone';
     try {
       await webpush.sendNotification(
         { endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } },
@@ -181,8 +216,16 @@ export class PushNotifier implements TradeNotifier {
 
   async notify(trade: StoredTrade, event: TradeEvent, by?: Role): Promise<void> {
     // The request that caused the event answers after this, so a slow push service gets a few seconds and no more.
-    const timeout = new Promise<void>((resolve) => setTimeout(resolve, this.options.timeoutMs ?? NOTIFY_TIMEOUT_MS).unref?.());
-    await Promise.race([this.deliver(trade, event, by).catch(() => undefined), timeout]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, this.options.timeoutMs ?? NOTIFY_TIMEOUT_MS);
+      timer.unref?.();
+    });
+    try {
+      await Promise.race([this.deliver(trade, event, by).catch(() => undefined), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private async deliver(trade: StoredTrade, event: TradeEvent, by?: Role): Promise<void> {

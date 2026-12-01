@@ -529,6 +529,9 @@ describe('Offers the service pays for, checked before the wallet is touched', ()
     for (const doc of refused) {
       expect((await ctx.publish(a, doc)).status).toBe(400);
     }
+    // A price type named after a property every object inherits gets the plain validation message.
+    const odd = await ctx.publish(a, ctx.buyOffer({ price: { type: 'toString' } as never }));
+    expect(odd.data.error).toMatch(/price.type must be/);
     expect(locks).toBe(0);
     expect((await ctx.publish(a, ctx.buyOffer({ terms: 'Bank transfer only.' }))).status).toBe(201);
     expect(locks).toBe(1);

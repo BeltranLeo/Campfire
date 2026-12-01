@@ -187,7 +187,8 @@ export function validateOfferDocument(doc: OfferDocument): void {
   if (!doc.price || typeof doc.price !== 'object') {
     throw new Error('Offer price is required');
   }
-  const priceFields = PRICE_FIELDS[doc.price.type as keyof typeof PRICE_FIELDS];
+  // Own keys only: a type such as "toString" must not find a property of Object.prototype.
+  const priceFields = Object.hasOwn(PRICE_FIELDS, doc.price.type) ? PRICE_FIELDS[doc.price.type as keyof typeof PRICE_FIELDS] : undefined;
   if (priceFields && Object.keys(doc.price).some((k) => !priceFields.has(k))) {
     throw new Error('Offer price has unknown fields');
   }

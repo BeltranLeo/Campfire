@@ -3,6 +3,7 @@ import { PUSD_CATEGORY } from '../src/protocol/index.js';
 import {
   CHAT_PUSH_GAP_SEC,
   PushNotifier,
+  WebPushSender,
   formatTradeAmount,
   pushMessage,
   recipientsOf,
@@ -123,5 +124,13 @@ describe('PushNotifier', () => {
     const started = Date.now();
     await new PushNotifier({ storage, sender, timeoutMs: 50 }).notify(trade(), 'requested');
     expect(Date.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe('WebPushSender', () => {
+  it('never calls an endpoint that is not a browser push service, even one already stored', async () => {
+    const sender = new WebPushSender({ subject: 'mailto:test@example.com', publicKey: 'x', privateKey: 'y' });
+    const sub = { endpoint: 'https://127.0.0.1;.push.apple.com/x', identity: 'id', p256dh: 'p', auth: 'a', lang: 'en', createdAt: 0 } as PushSubscriptionRecord;
+    expect(await sender.send(sub, '{}')).toBe('gone');
   });
 });
