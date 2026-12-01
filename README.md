@@ -2,9 +2,9 @@
 
 A peer-to-peer, non-custodial exchange of BCH and PUSD for fiat money. Sellers lock coins in an escrow contract, buyers pay in fiat outside the app, and the seller releases. If there is a dispute, an arbiter picks between buyer and seller by signing a decision. The arbiter never holds funds.
 
-Built by Leo and Aye Anto for BCH BLAZE 2026 (Mainnet category). Try it at <https://campfire.cash/>, or read the [pitch slides](https://docs.google.com/presentation/d/1JjOG33vI3E5cvyn3PTqsU6g8j941THdoC9jt4LnxEsE/edit?usp=sharing).
+Built by Leo and Aye Anto, first for BCH BLAZE 2026. Try it at <https://campfire.cash/>.
 
-The protocol, including the contract, the offer format and the trade states, is in [docs/protocol.md](docs/protocol.md). Work done before the build window (November 14–22, 2026) is in [preparation/](preparation/).
+The protocol, including the contract, the offer format and the trade states, is in [docs/protocol.md](docs/protocol.md).
 
 ## Why Campfire
 
@@ -61,10 +61,6 @@ One transaction for each contract path that has run on mainnet. The code links a
 | `cancel` | The buyer's wallet signs and the funds return to the seller; it spends the output of a different trade's deposit, [`59421e3c…628d`](https://blockchair.com/bitcoin-cash/transaction/59421e3c8e13bb13487204e196e727e2a6b90f01a1ca66190517e1f2fdd8628d) | [`6d3bbebd…4405`](https://blockchair.com/bitcoin-cash/transaction/6d3bbebda998b9fe9b5b9740f47e25be44c179372957214c799a35e9656e4405) | [`TradePage.tsx:267`](https://github.com/BeltranLeo/Campfire/blob/1c9913240dfb9b3d494a0d9b814419b4a216d5cb/src/web/pages/TradePage.tsx#L267) → [`trade.ts:330`](https://github.com/BeltranLeo/Campfire/blob/1c9913240dfb9b3d494a0d9b814419b4a216d5cb/src/web/trade.ts#L330) → [`escrow.ts:221`](https://github.com/BeltranLeo/Campfire/blob/1c9913240dfb9b3d494a0d9b814419b4a216d5cb/src/protocol/escrow.ts#L221) |
 
 The same list, with dates, is on the app's transparency page (`src/web/proof.ts`). The contract paths are in [`contracts/CampfireEscrow.cash`](contracts/CampfireEscrow.cash).
-
-## Vote for Campfire
-
-CashTokens address for the public vote: `bitcoincash:zrkupj9hdtgk0nc3ygmjzw89e2hyfuwen5dnp77rrq`
 
 ## Run it
 

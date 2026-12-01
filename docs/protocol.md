@@ -16,7 +16,7 @@ Everything described here targets Bitcoin Cash **mainnet**. The escrow contract 
 | **Price oracle** | Signs exchange-rate quotes used by floating-price offers. Named in the offer by public key. | One signing key | No |
 | **Service** | Web interface, API and database. Stores offers and trades created through the interface, relays chat, holds unsigned pending transactions. Publishes buy offers on the buyer's behalf and pays their network fee (section 2.1). | None that control user funds | No |
 
-For the hackathon the service also acts as the default arbiter and the default price oracle. These are separate roles identified by separate public keys, so a future offer can name any other arbiter or oracle.
+For now the service also acts as the default arbiter and the default price oracle. These are separate roles identified by separate public keys, so a future offer can name any other arbiter or oracle.
 
 ### Keys
 
@@ -163,7 +163,7 @@ The states, the escrow contract, the `tradeId` and the windows are the same. Onl
 
 The request on a buy offer already carries the seller's keys, so a `Requested` trade has its `sellerIdentity` and its `buyerIdentity` (the publisher) from the start, and each finds it under their own identity. The trade record keeps the `side` of the offer it came from; records without one are sell trades. The publisher can decline a request (`POST /api/trades/:id/decline`); the taker cannot accept or decline it, but can withdraw it while it waits (`POST /api/trades/:id/withdraw`, no signature: nothing is on-chain yet), which records `withdrawnAt`.
 
-The buyer has to accept within the 10 minutes of the quote, or the request lapses and the seller must take the offer again. This is an accepted risk for the hackathon: a notification, or a longer window, would remove it.
+The buyer has to accept within the 10 minutes of the quote, or the request lapses and the seller must take the offer again. This is an accepted risk for now: a notification, or a longer window, would remove it.
 
 States before Funded exist only in the service database. From Funded onward, the escrow UTXO is the source of truth and the service state is a convenience.
 
@@ -242,7 +242,7 @@ The JSON document carries everything that does not need to be on-chain. Its byte
 | `expiresAt` | integer | Unix time. |
 | `arbiter`, `oracle` | string | Must equal the on-chain keys. `oracle` is omitted for fixed-price offers. |
 
-For the hackathon the service stores and serves this document by its hash. Pinning to public IPFS is future work (section 9).
+For now the service stores and serves this document by its hash. Pinning to public IPFS is future work (section 9).
 
 ### 3.3 Trade terms and `tradeId`
 
@@ -574,18 +574,18 @@ sequenceDiagram
 
 ## 8. Demo mode
 
-Goal: a judge alone completes a real trade on mainnet in a few minutes, from the web interface, without owning any funds.
+Goal: a visitor alone completes a real trade on mainnet in a few minutes, from the web interface, without owning any funds.
 
-- **Without a wallet** the judge can browse offers and past trades, with links to each transaction in a block explorer.
-- **With a wallet** (WizardConnect, button at the top right) the judge takes an offer from the **demo seller**, a bot run by the service with its own small balance.
-  1. The judge takes the bot's offer. The bot accepts and funds a real escrow on mainnet.
+- **Without a wallet** the visitor can browse offers and past trades, with links to each transaction in a block explorer.
+- **With a wallet** (WizardConnect, button at the top right) the visitor takes an offer from the **demo seller**, a bot run by the service with its own small balance.
+  1. The visitor takes the bot's offer. The bot accepts and funds a real escrow on mainnet.
   2. The interface shows payment details clearly labelled as simulated. No fiat moves.
-  3. The judge marks the trade as paid. The bot releases, and the judge receives real BCH (a few cents' worth).
-- **Other paths the judge can trigger:**
-  - *Cancel:* the judge cancels and signs; the funds go back to the bot.
-  - *Expiry:* demo offers use a 5-minute payment window; if the judge does nothing, the arbiter verdict returns the funds to the bot.
-  - *Dispute:* the judge opens a dispute and may then act as arbiter in a demo console that signs the verdict with the service arbiter key. This console only works for trades against the bot.
-- **Buy offers:** a judge with one wallet can also publish a buy offer (the service pays the fee) that names `simulated` among its payment methods. The bot then takes it at once, for the offer's minimum or the bot's own minimum if higher, and only if the amount fits the bot's range and the oracle can price the currency. The judge accepts the request, the bot deposits a real escrow with simulated payment details, and the rest is as above. Offers that do not name `simulated` are left to real sellers, so a real buyer is never handed a simulated trade. The bot takes an offer once, when it is published: if the judge misses the 10-minute quote, they publish again. These trades count against the bot's limits below.
+  3. The visitor marks the trade as paid. The bot releases, and the visitor receives real BCH (a few cents' worth).
+- **Other paths the visitor can trigger:**
+  - *Cancel:* the visitor cancels and signs; the funds go back to the bot.
+  - *Expiry:* demo offers use a 5-minute payment window; if the visitor does nothing, the arbiter verdict returns the funds to the bot.
+  - *Dispute:* the visitor opens a dispute and may then act as arbiter in a demo console that signs the verdict with the service arbiter key. This console only works for trades against the bot.
+- **Buy offers:** a visitor with one wallet can also publish a buy offer (the service pays the fee) that names `simulated` among its payment methods. The bot then takes it at once, for the offer's minimum or the bot's own minimum if higher, and only if the amount fits the bot's range and the oracle can price the currency. The visitor accepts the request, the bot deposits a real escrow with simulated payment details, and the rest is as above. Offers that do not name `simulated` are left to real sellers, so a real buyer is never handed a simulated trade. The bot takes an offer once, when it is published: if the visitor misses the 10-minute quote, they publish again. These trades count against the bot's limits below.
 - **Offers:** the bot sells BCH and PUSD at a floating USD price from the oracle, with no margin, and uses `simulated` as its payment method.
 - **Limits:** at most 20,000 sats or 0.10 PUSD per trade, at most 10 unfinished trades at a time and at most 200 trades funded per day, counted across all visitors. Limits per wallet would not help: a new wallet is a new identity (section 1).
 - **Arbiter access:** the service arbiter key is the default arbiter of every offer, so its views and verdicts require an admin token. The demo console is the only exception: anyone may decide a disputed trade whose seller is the bot.
@@ -593,13 +593,12 @@ Goal: a judge alone completes a real trade on mainnet in a few minutes, from the
 
 Two wallets (or two people) can also trade with each other through the same interface; that is the product, not a demo mode.
 
-## 9. Out of scope for the hackathon
+## 9. Not built yet
 
 - Chain-scanning indexer. The service records only offers and trades created through its own interface. The on-chain format already allows any indexer to rebuild the offer list.
 - Pinning offer documents to public IPFS.
 - Recovery of in-progress trades by a third-party indexer.
 - Notifying a buyer that a seller has taken their offer, or a longer window to accept it.
-- Service or arbiter fees.
 - Buyer deposit against malicious takes.
 - Split verdicts (the arbiter can only choose one party).
 - Reputation beyond the completed-trades counter (ratings, volume, distinct counterparties, resistance to self-trading).
