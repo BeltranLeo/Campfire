@@ -24,6 +24,8 @@ describe('the interface language', () => {
     expect(langFromBrowser(['pt-BR', 'es', 'en'])).toBe('es');
     expect(langFromBrowser(['de-DE'])).toBe('en');
     expect(langFromBrowser([])).toBe('en');
+    // A browser that reports no language at all.
+    expect(langFromBrowser([undefined])).toBe('en');
   });
 
   it('has every line in Spanish that it has in English', () => {

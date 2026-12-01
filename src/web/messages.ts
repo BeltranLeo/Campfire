@@ -31,8 +31,10 @@ export function parseLang(raw: string | null | undefined): Lang | null {
  * The language the browser asks for, when the person has not chosen one: the first of its languages that Campfire
  * speaks (any Spanish, es-AR or es-419 included, counts as Spanish), and English when none matches.
  */
-export function langFromBrowser(languages: readonly string[]): Lang {
+export function langFromBrowser(languages: readonly (string | undefined)[]): Lang {
   for (const tag of languages) {
+    // An unusual browser may report no language at all.
+    if (typeof tag !== 'string') continue;
     const lang = parseLang(tag.toLowerCase().split('-')[0]);
     if (lang) return lang;
   }
