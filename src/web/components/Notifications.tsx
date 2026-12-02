@@ -218,18 +218,21 @@ export function NotificationsProvider({ identity, children }: { identity: string
 }
 
 /**
- * The counter on Trades (trades waiting for this person) or Chats (unread messages), shared by the header nav and
- * BottomNav. Nothing at zero. The hidden words give screen readers more than a bare number.
+ * The counter on Trades, shared by the header nav and BottomNav: the trades waiting for this person plus the unread
+ * messages, since the chats are a tab of Trades now. Nothing at zero. The hidden words give screen readers more than
+ * a bare number, and say which of the two it counts.
  */
 export function NavBadge({ to }: { to: string }) {
   const counts = useNotificationCounts();
   const t = useMessages().notify;
-  const n = to === '/trades' ? counts.trades : to === '/chats' ? counts.chats : 0;
+  if (to !== '/trades') return null;
+  const n = counts.trades + counts.chats;
   if (n === 0) return null;
+  const words = [counts.trades > 0 && `${counts.trades}${t.waitingForYou}`, counts.chats > 0 && `${counts.chats}${t.unread}`].filter(Boolean).join(', ');
   return (
     <span className="cf-badge">
       {n}
-      <span className="nt-sronly">{to === '/trades' ? t.waitingForYou : t.unread}</span>
+      <span className="nt-sronly"> ({words})</span>
     </span>
   );
 }

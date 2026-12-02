@@ -14,18 +14,16 @@ import { Icon, type IconName } from './Icon';
 import { NavBadge, NotificationsProvider } from './Notifications';
 import { BottomNav, WalletButton, WalletError } from './Wallet';
 
-// One nav with and without a wallet, so connecting only adds the `app` pages and How it works and Transparency
-// stay in reach while trading. Without a wallet the logo leads to the landing page at "/"; with one, "/" is Home.
-// Trades counts the trades waiting for this person, Chats the unread messages (components/Notifications.tsx).
-// Below 720px, with a wallet, this nav is hidden: BottomNav takes over and the wallet menu links the two site pages.
-const NAV: { to: string; label: keyof Messages['nav']; app?: boolean }[] = [
-  { to: '/', label: 'home', app: true },
+// Three links at most. With a wallet: Offers, Trades and How it works; Home is the logo, the chats are a tab of Trades
+// and each trade's own page, and Transparency is in the wallet menu and the footer. Without a wallet: Offers, How it
+// works and Transparency, for someone checking the project. Trades counts the trades waiting for this person and the
+// unread messages (components/Notifications.tsx). Below 720px, with a wallet, this nav is hidden: BottomNav takes over.
+const NAV: { to: string; label: keyof Messages['nav']; app?: boolean; guest?: boolean }[] = [
   { to: '/offers', label: 'offers' },
   { to: '/trades', label: 'trades', app: true },
-  { to: '/chats', label: 'chats', app: true },
   // The page is About, but a newcomer looks for how it works.
   { to: '/about', label: 'about' },
-  { to: '/transparency', label: 'transparency' },
+  { to: '/transparency', label: 'transparency', guest: true },
 ];
 
 export function Shell() {
@@ -33,7 +31,7 @@ export function Shell() {
   const connected = wallet.status === 'connected';
   // One read of the wallet's coins feeds the balance in the header and the pages that need the coins.
   useWalletCoinsSync();
-  const nav = NAV.filter((item) => connected || !item.app);
+  const nav = NAV.filter((item) => (connected ? !item.guest : !item.app));
   const t = useMessages().nav;
   // The landing page (a visitor at "/") brings its own header and footer.
   const landing = useLocation().pathname === '/' && wallet.status !== 'connected' && wallet.status !== 'connecting';

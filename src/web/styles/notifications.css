@@ -1,7 +1,7 @@
 /* In-app notifications: the toast. Nav counters reuse .cf-badge from components.css. */
 
 /* The bottom bar gains Chats, as in the design (four columns); components.css still has the three of before. */
-.cf-bottomnav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cf-bottomnav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* In the header nav the counter follows the label. */
 .cf-nav a > .cf-badge { margin-left: var(--space-1); vertical-align: 1px; }
 

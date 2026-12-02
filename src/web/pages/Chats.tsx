@@ -9,6 +9,7 @@ import { Button } from '../components/Button';
 import { EmptyState, Notice, Skeleton } from '../components/States';
 import { StatusPill } from '../components/StatusPill';
 import { TradeChat } from '../components/TradeChat';
+import { TradesTabs } from '../components/TradesTabs';
 import { useConfig } from '../config';
 import { formatAmount, formatFiatAmount } from '../format';
 import { DESK_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
@@ -108,6 +109,8 @@ export function Chats() {
         <h1 className="cf-title">{t.title}</h1>
         <p className="cf-small cf-muted">{t.lead}</p>
       </div>
+      {/* The chats are a list of the Trades section now, beside the trades going on and the ones that ended. */}
+      <TradesTabs current="chats" />
 
       {!identity ? (
         <section className="cf-card">

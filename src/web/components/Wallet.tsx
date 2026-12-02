@@ -231,9 +231,10 @@ function WalletMenu({ onClose }: { onClose: () => void }) {
       <Link className="cf-btn" data-block to="/trades" onClick={onClose}>
         {wallet.activeTrades ? t.myTradesActive(wallet.activeTrades) : t.myTrades}
       </Link>
-      {/* On a phone the header nav gives way to the balance and BottomNav, so these two pages are linked here. */}
-      <div className="s-mobileonly s-menu__links">
-        <Link to="/about" onClick={onClose}>
+      {/* Transparency left the nav with a wallet, so it is here on every screen; How it works too on a phone, where the
+          header nav gives way to the balance and BottomNav. */}
+      <div className="s-menu__links">
+        <Link className="s-mobileonly" to="/about" onClick={onClose}>
           {msgs.nav.about}
         </Link>
         <Link to="/transparency" onClick={onClose}>
@@ -512,11 +513,10 @@ export function WalletError() {
   );
 }
 
-const BOTTOM_NAV: { to: string; label: 'home' | 'offers' | 'trades' | 'chats'; icon: IconName }[] = [
+const BOTTOM_NAV: { to: string; label: 'home' | 'offers' | 'trades'; icon: IconName }[] = [
   { to: '/', label: 'home', icon: 'home' },
   { to: '/offers', label: 'offers', icon: 'offers' },
   { to: '/trades', label: 'trades', icon: 'trades' },
-  { to: '/chats', label: 'chats', icon: 'chats' },
 ];
 
 // With a wallet and below 720px, the main sections move to a bar at the bottom (CSS hides it on wider screens).

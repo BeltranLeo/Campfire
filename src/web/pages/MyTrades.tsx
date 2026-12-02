@@ -2,6 +2,7 @@ import { Link, Navigate, useSearchParams } from 'react-router';
 import { ApiError, apiGet, type Trade } from '../api';
 import { assetInfo } from '../assets';
 import { Button } from '../components/Button';
+import { TradesTabs } from '../components/TradesTabs';
 import { EmptyState, Notice, Skeleton } from '../components/States';
 import { StatusPill } from '../components/StatusPill';
 import { Countdown } from '../components/Timeline';
@@ -47,15 +48,7 @@ export function MyTrades() {
         <h1 className="cf-display">{t.title}</h1>
         <Button to="/offers/new">{t.createOffer}</Button>
       </div>
-      <nav className="s-tabs" aria-label={t.sections}>
-        <Link to="/trades" aria-current={tab === 'active' ? 'page' : undefined}>
-          {t.active}
-          {activeCount > 0 && <span className="cf-badge">{activeCount}</span>}
-        </Link>
-        <Link to="/trades?tab=history" aria-current={tab === 'history' ? 'page' : undefined}>
-          {t.history}
-        </Link>
-      </nav>
+      <TradesTabs current={tab} activeCount={activeCount} />
 
       {!identity ? (
         <section className="cf-card">
