@@ -1,0 +1,329 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T16:43:55+00:00",
+  "title": "Design System: Campfire",
+  "extensions": {
+    "colorMeta": {
+      "brasa": {
+        "role": "primary",
+        "displayName": "Brasa",
+        "tonalRamp": [
+          "#5a2208",
+          "#a8460f",
+          "#b5480f",
+          "#c94f14",
+          "#f07a2e",
+          "#f9a86b",
+          "#fbcaa3",
+          "#fdeee3"
+        ]
+      },
+      "night": {
+        "role": "neutral",
+        "displayName": "Night",
+        "tonalRamp": [
+          "#07122a",
+          "#0b1733",
+          "#13234a",
+          "#1e3260",
+          "#33476f",
+          "#5b6785",
+          "#8a96b3",
+          "#aab4cc"
+        ]
+      },
+      "ivory": {
+        "role": "neutral",
+        "displayName": "Ivory",
+        "tonalRamp": [
+          "#c9cedb",
+          "#e8eaf0",
+          "#f4f3ee",
+          "#f7e0a5",
+          "#f8f7ec",
+          "#fbfaf3",
+          "#fdfdf9",
+          "#ffffff"
+        ]
+      },
+      "escrow-blue": {
+        "role": "secondary",
+        "displayName": "Escrow Blue",
+        "tonalRamp": [
+          "#142c69",
+          "#1e398e",
+          "#244a9b",
+          "#2662af",
+          "#357bc3",
+          "#6bb2de",
+          "#b1cfea",
+          "#e6f0fa"
+        ]
+      },
+      "chain-green": {
+        "role": "secondary",
+        "displayName": "Chain Green",
+        "tonalRamp": [
+          "#0e4f44",
+          "#176b61",
+          "#067a5a",
+          "#168a70",
+          "#35b98e",
+          "#0ac18e",
+          "#a6e8ce",
+          "#e3f8f1"
+        ]
+      },
+      "amber": {
+        "role": "tertiary",
+        "displayName": "Amber",
+        "tonalRamp": [
+          "#5c3c00",
+          "#8a5a00",
+          "#b96b19",
+          "#f5a92e",
+          "#f1af6d",
+          "#f8d234",
+          "#f8de79",
+          "#fdf5dc"
+        ]
+      },
+      "arbiter-violet": {
+        "role": "tertiary",
+        "displayName": "Arbiter Violet",
+        "tonalRamp": [
+          "#30205e",
+          "#302b78",
+          "#593b8f",
+          "#713c9b",
+          "#ab3b86",
+          "#b18ad8",
+          "#ce83af",
+          "#f0e9f8"
+        ]
+      },
+      "alert": {
+        "role": "tertiary",
+        "displayName": "Alert",
+        "tonalRamp": [
+          "#5c1524",
+          "#922c58",
+          "#b42a45",
+          "#cb374c",
+          "#d6334f",
+          "#f07d8f",
+          "#f7b8c3",
+          "#fce7eb"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page titles outside a trade."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "The one amount a step turns on, in the step card's night head."
+      },
+      "title": {
+        "displayName": "Step title",
+        "purpose": "A step's title; the page heading on a trade."
+      },
+      "data": {
+        "displayName": "Data",
+        "purpose": "Amounts, hashes and countdowns, tabular."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card",
+        "value": "0 1px 2px rgba(11,23,51,.05), 0 10px 30px rgba(11,23,51,.08)",
+        "purpose": "Cards, the step card and the support column."
+      },
+      {
+        "name": "primary-button",
+        "value": "0 6px 18px rgba(201,79,20,.28)",
+        "purpose": "The one Brasa button on a screen."
+      },
+      {
+        "name": "sheet",
+        "value": "0 24px 60px -20px rgba(7,18,42,.55)",
+        "purpose": "Modal sheets, over a rgba(7,18,42,.55) scrim."
+      },
+      {
+        "name": "glass-edge",
+        "value": "inset 0 1px 0 rgba(255,255,255,.1)",
+        "purpose": "The top edge of the step card's night head."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control",
+        "value": "140ms",
+        "purpose": "Button background and press (translateY(1px) scale(.99))."
+      },
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.22, 0.8, 0.24, 1)",
+        "purpose": "Sheets entering (220ms) and the FAQ plus turning (240ms)."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "none",
+        "purpose": "Every animation sits behind prefers-reduced-motion: no-preference."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "step-actions",
+        "value": "560px",
+        "purpose": "Container width under which a step's buttons stack to full width."
+      },
+      {
+        "name": "nav",
+        "value": "720px",
+        "purpose": "Below it, with a wallet, the bottom nav replaces the header links."
+      },
+      {
+        "name": "support-column",
+        "value": "960px",
+        "purpose": "From it, chat and details sit beside the step card."
+      },
+      {
+        "name": "desk",
+        "value": "1100px",
+        "purpose": "Wide pages use the header's full column."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one next step on a screen.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Take offer</button>",
+      "css": ".ds-btn{min-height:48px;padding:0 22px;border-radius:12px;border:1px solid #c9cedb;background:transparent;color:#0b1733;font:600 15px/20px Figtree,system-ui,sans-serif;cursor:pointer;transition:background 140ms,transform 140ms}.ds-btn:active{transform:translateY(1px) scale(.99)}.ds-btn:focus-visible{outline:2px solid #2662af;outline-offset:2px}.ds-btn-primary{background:#c94f14;border-color:#c94f14;color:#fff;box-shadow:0 6px 18px rgba(201,79,20,.28)}.ds-btn-primary:hover{background:#b5480f;border-color:#b5480f}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Any other action beside the primary one.",
+      "html": "<button class=\"ds-btn2\">Back to offers</button>",
+      "css": ".ds-btn2{min-height:48px;padding:0 22px;border-radius:12px;border:1px solid #c9cedb;background:transparent;color:#0b1733;font:600 15px/20px Figtree,system-ui,sans-serif;cursor:pointer;transition:background 140ms}.ds-btn2:hover{background:rgba(11,23,51,.05)}.ds-btn2:focus-visible{outline:2px solid #2662af;outline-offset:2px}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Release or cancel: cannot be undone; signs in the wallet.",
+      "html": "<div class=\"ds-dwrap\"><button class=\"ds-danger\">Release 0.05 BCH to the buyer</button><span class=\"ds-signs\">Signs in your wallet</span></div>",
+      "css": ".ds-dwrap{display:inline-flex;flex-direction:column;gap:8px}.ds-danger{min-height:48px;padding:0 22px;border-radius:12px;border:1px solid #b42a45;background:#b42a45;color:#fff;font:600 15px/20px Figtree,system-ui,sans-serif;cursor:pointer}.ds-danger:hover{background:#962238}.ds-danger:focus-visible{outline:2px solid #2662af;outline-offset:2px}.ds-signs{font:400 13px/18px Figtree,system-ui,sans-serif;color:#5b6785}"
+    },
+    {
+      "name": "Amount Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "An amount with its unit as an add-on.",
+      "html": "<label class=\"ds-field\"><span>You pay</span><span class=\"ds-group\"><input class=\"ds-input\" value=\"19209.74\" inputmode=\"decimal\"><span class=\"ds-addon\">ARS</span></span></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:8px;font:600 13px/18px Figtree,system-ui,sans-serif;color:#0b1733}.ds-group{display:flex;border:1px solid #c9cedb;border-radius:12px;background:#fff;overflow:hidden}.ds-group:focus-within{outline:2px solid #2662af;outline-offset:2px}.ds-input{flex:1;border:0;outline:0;padding:12px;font:500 16px/24px 'Geist Mono',ui-monospace,monospace;color:#0b1733;background:transparent}.ds-addon{display:flex;align-items:center;padding:0 12px;background:#f8f7ec;font:500 13px/18px 'Geist Mono',ui-monospace,monospace;color:#5b6785}"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "chip",
+      "refersTo": "segmented-option-selected",
+      "description": "Two or three mutually exclusive options.",
+      "html": "<div class=\"ds-seg\" role=\"group\"><button aria-pressed=\"true\">ARS</button><button aria-pressed=\"false\">BCH</button></div>",
+      "css": ".ds-seg{display:inline-flex;gap:4px;padding:4px;border:1px solid #e8eaf0;border-radius:12px;background:#fff}.ds-seg button{padding:8px 12px;border:0;border-radius:9px;background:transparent;color:#5b6785;font:600 14px/20px Figtree,system-ui,sans-serif;cursor:pointer}.ds-seg button[aria-pressed=true]{background:#0b1733;color:#f4f3ee}.ds-seg button:focus-visible{outline:2px solid #2662af;outline-offset:2px}"
+    },
+    {
+      "name": "On-chain Tag",
+      "kind": "chip",
+      "refersTo": "tag-on-chain",
+      "description": "The honesty mark: real on mainnet, or nothing on-chain yet.",
+      "html": "<span class=\"ds-tag\">Real escrow on mainnet</span> <span class=\"ds-tag ds-off\">Nothing on-chain yet</span>",
+      "css": ".ds-tag{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#e3f8f1;color:#067a5a;font:600 13px/18px Figtree,system-ui,sans-serif}.ds-tag::before{content:'';width:7px;height:7px;border-radius:999px;background:currentColor}.ds-off{background:transparent;border:1px solid #c9cedb;color:#5b6785}.ds-off::before{background:transparent;border:2px solid currentColor;width:5px;height:5px}"
+    },
+    {
+      "name": "Step Card",
+      "kind": "custom",
+      "refersTo": "step-card-head",
+      "description": "The vault on every trade step: night head with rail, turn, title, figure and status; white body with the one button.",
+      "html": "<section class=\"ds-step\"><div class=\"ds-head\"><div class=\"ds-rail\"><i class=\"d\"></i><i class=\"d\"></i><i class=\"c\"></i><i></i></div><p class=\"ds-turn\">Your turn · Merry Cedar</p><h2 class=\"ds-title\">Send the payment</h2><p class=\"ds-fig\">19,209.74 ARS</p><p class=\"ds-note\">for 0.05 BCH</p><p class=\"ds-status\"><span>Locked for you · checked</span><b>28:09</b></p></div><div class=\"ds-body\"><button class=\"ds-cta\">I've sent the payment</button><span class=\"ds-small\">No signature needed</span></div></section>",
+      "css": ".ds-step{max-width:343px;border-radius:20px;overflow:hidden;background:#fff;box-shadow:0 1px 2px rgba(11,23,51,.05),0 10px 30px rgba(11,23,51,.08);font-family:Figtree,system-ui,sans-serif}.ds-head{display:grid;gap:4px;padding:16px;background:#0b1733;color:#f4f3ee;box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}.ds-head p,.ds-head h2{margin:0}.ds-rail{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:8px}.ds-rail i{height:4px;border-radius:999px;background:rgba(244,243,238,.16)}.ds-rail i.d{background:linear-gradient(90deg,#f8d234,#e77937,#ab3b86,#357bc3)}.ds-rail i.c{background:#f07a2e}.ds-turn{font:600 13px/18px Figtree,sans-serif;color:#f9a86b}.ds-title{font:600 22px/28px Rubik,Figtree,sans-serif}.ds-fig{font:600 34px/1.1 Rubik,Figtree,sans-serif;letter-spacing:-.02em;color:#fff;font-variant-numeric:tabular-nums}.ds-note{font-size:14px;color:#8a96b3}.ds-status{display:flex;gap:8px;align-items:center;margin-top:8px!important;padding:8px 12px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(244,243,238,.06);font-size:14px}.ds-status::before{content:'';width:8px;height:8px;border-radius:999px;background:#0ac18e}.ds-status b{margin-left:auto;font:500 15px/20px 'Geist Mono',monospace;color:#f5a92e}.ds-body{display:grid;gap:8px;padding:16px}.ds-cta{min-height:48px;border:0;border-radius:12px;background:#c94f14;color:#fff;font:600 15px/20px Figtree,sans-serif;box-shadow:0 6px 18px rgba(201,79,20,.28);cursor:pointer}.ds-cta:hover{background:#b5480f}.ds-cta:focus-visible{outline:2px solid #2662af;outline-offset:2px}.ds-small{font-size:13px;color:#5b6785}"
+    },
+    {
+      "name": "Header Navigation",
+      "kind": "nav",
+      "description": "Night glass header: logo left, three links right, wallet button outlined.",
+      "html": "<nav class=\"ds-nav\"><b>campfire</b><a aria-current=\"page\">Offers</a><a>Trades</a><a>How it works</a><button>0.31 BCH</button></nav>",
+      "css": ".ds-nav{display:flex;align-items:center;gap:20px;padding:16px 20px;background:rgba(11,23,51,.92);backdrop-filter:blur(20px) saturate(1.2);color:#f4f3ee;font:500 15px/20px Figtree,system-ui,sans-serif}.ds-nav b{font:700 20px/1 Rubik,sans-serif;margin-right:auto}.ds-nav a{color:rgba(244,243,238,.82);cursor:pointer;padding:6px 0}.ds-nav a:hover{color:#fff}.ds-nav a[aria-current=page]{color:#fff;box-shadow:inset 0 -2px 0 #f07a2e}.ds-nav button{min-height:40px;padding:0 16px;border-radius:12px;border:1px solid rgba(244,243,238,.45);background:transparent;color:#f4f3ee;font:600 14px/1 Figtree,sans-serif}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Glass Vault",
+    "overview": "Campfire's escrow is a contract that protects the coins and that anyone can see into. The interface takes that literally. Night blue and glass carry what the contract and the trade say: where the money stands, whose turn it is, how long is left. Ivory and white carry what the person does: an amount to type, a choice, one button. A trade step reads top to bottom as the vault and then the hand on it.\n\nThe world comes from the landing page that Aye designed, and the app shares its palette, its night glass header and footer, its Rubik titles and its soft-shadowed white cards. Inside the app the treatment is quieter than on the landing page, because these are working screens. The people who use them handle money but may never have used a cryptocurrency. Density is low: one decision and one primary button per screen, everyday words, and the technical layer (transactions, keys, the arbiter) folded into Details but never hidden from whoever looks for it.\n\nEvery colour has one meaning, and the honesty marks (real on mainnet or not, signs in the wallet or not) are always visible, in shape and words as well as hue. Today the system has one theme: light ivory pages under a night header and footer. A dark theme is planned and not built yet.",
+    "keyCharacteristics": [
+      "Night blue for state, ivory and white for action, in that order on every trade step.",
+      "Brasa orange is the only warm accent and means \"your next step\".",
+      "The brand gradient appears only as progress already made (the step rail) and in the logo.",
+      "Amounts and identifiers are data: Geist Mono with tabular figures.",
+      "A trade step, its figure and its main button fit a 375 × 667 viewport."
+    ],
+    "rules": [
+      {
+        "name": "The One Meaning Rule",
+        "body": "Brasa is your turn, blue is waiting or information, green is on-chain, amber is time, violet is the arbiter, red is irreversible. A colour never takes another family's job, and no state relies on hue alone: a dot, an icon or a word goes with it.",
+        "section": "colors"
+      },
+      {
+        "name": "The Honesty Rule",
+        "body": "\"Real on mainnet\" is a solid green dot and the words; \"nothing on-chain yet\" is a hollow dot. Simulated content, wherever it appears, is marked as simulated. These marks stay visible even when the technical details are folded.",
+        "section": "colors"
+      },
+      {
+        "name": "The Data Is Mono Rule",
+        "body": "Amounts, addresses, transaction ids and countdowns use Geist Mono with tabular figures; words never do.",
+        "section": "typography"
+      },
+      {
+        "name": "The Plain Words Rule",
+        "body": "Titles say what the step is about in everyday words (\"Send the payment\"); protocol terms live in Details.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Screen Rule",
+        "body": "On a 375 × 667 viewport, a step's head, its content and its main button with the note under it end above the fold. What does not fit moves into Details or into a sub-step; it is never deleted.",
+        "section": "layout"
+      },
+      {
+        "name": "The One Brasa Rule",
+        "body": "One primary button per screen. Other actions are secondary, ghost, or behind \"Something wrong?\".",
+        "section": "layout"
+      },
+      {
+        "name": "The Glass Is For The Vault Rule",
+        "body": "Night glass and blur belong to the header, the footer, the wallet menu and the step card's head. Never behind forms, long tables or much text.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** put state in the step card's night head and action in its white body.",
+      "**Do** keep one Brasa button per screen (#c94f14 with white text).",
+      "**Do** show the honesty tag and the signing note on every step, even when Details are folded.",
+      "**Do** move information that does not fit into Details or a sub-step, and check the 375 × 667 budget again.",
+      "**Do** set amounts, hashes and countdowns in Geist Mono with tabular figures.",
+      "**Do** give every state a shape or a word besides its colour."
+    ],
+    "donts": [
+      "**Don't** use the brand gradient on text, buttons or backgrounds; it marks progress made and the logo only.",
+      "**Don't** put glass or blur behind forms, tables or long text.",
+      "**Don't** put white text on Brasa Glow (#f07a2e): it reads at 2.8:1.",
+      "**Don't** let a colour change family: blue never means \"act now\", Brasa never means \"waiting\".",
+      "**Don't** show sats in the interface: amounts are in BCH.",
+      "**Don't** present anything simulated as real."
+    ]
+  }
+}
