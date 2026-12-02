@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { verifyPriceQuote, computeFiatAmount } from '../../protocol/trades.js';
 import { MARKER_SATOSHIS, buildPublishOfferTransaction } from '../../protocol/offers.js';
 import { IDENTITY_RECEIVE_INDEX, buildPublishNftOfferTransaction, findMinterUtxos } from '../../protocol/marker.js';
 import { ApiError, apiGet, apiPost, type Offer, type PriceQuote, type SponsorshipStatus } from '../api';
 import { Button } from '../components/Button';
+import { StatusLine, StepCard } from '../components/steps/StepCard';
+import { StepLayout } from '../components/steps/Support';
 import { Details } from '../components/Details';
 import { noWalletNote } from '../components/NoWalletNote';
 import { HashLink, ProvenanceTag } from '../components/Provenance';
@@ -90,11 +92,10 @@ export function CreateOffer() {
   const [declined, setDeclined] = useState(false);
   const [published, setPublished] = useState<Offer | null>(null);
   // The wizard step; the form above stays one piece of state whichever step shows it.
-  const [step, setStep] = useState<1 | 2 | 3 | 'review'>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 'review'>(1);
   const [otherOpen, setOtherOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [other, setOther] = useState('');
-  const heading = useRef<HTMLHeadingElement>(null);
   const firstStep = useRef(true);
   // A new step starts at its title, for people on a phone and for screen readers.
   useEffect(() => {
@@ -103,7 +104,7 @@ export function CreateOffer() {
       return;
     }
     window.scrollTo(0, 0);
-    heading.current?.focus({ preventScroll: true });
+    document.querySelector<HTMLElement>('.st-card .st-title')?.focus({ preventScroll: true });
   }, [step]);
   const set = (patch: Partial<OfferForm>) => setForm((f) => ({ ...f, ...patch }));
   const edit = (field: FormField, patch: Partial<OfferForm>) => {
@@ -281,8 +282,10 @@ export function CreateOffer() {
   const nextSlot = status?.nextSlotAt ? formatDateTime(status.nextSlotAt) : null;
 
   // The wizard only decides which part of the one form is on screen.
-  const priceFields: FormField[] = [form.priceType === 'market' ? 'margin' : 'fixedPrice', 'min', 'max'];
+  const priceFields: FormField[] = [form.priceType === 'market' ? 'margin' : 'fixedPrice'];
+  const amountFields: FormField[] = ['min', 'max'];
   const priceOk = priceFields.every((f) => !errors[f]);
+  const amountsOk = amountFields.every((f) => !errors[f]);
   const chosen = selectedMethods(form.methods);
   const chipNames = methodChips(form.fiat);
   const isChosen = (name: string) => chosen.some((n) => n.toLowerCase() === name.toLowerCase());
@@ -327,12 +330,16 @@ export function CreateOffer() {
     if (priceOk) setStep(3);
     else setTouched((current) => new Set([...current, ...priceFields]));
   };
+  const nextFromAmounts = () => {
+    if (amountsOk) setStep(4);
+    else setTouched((current) => new Set([...current, ...amountFields]));
+  };
   const nextFromMethods = () => {
     if (errors.methods) setTouched((current) => new Set(current).add('methods'));
-    else if (!priceOk) {
-      // Something from the price step broke since: show it there.
-      setTouched((current) => new Set([...current, ...priceFields]));
-      setStep(2);
+    else if (!priceOk || !amountsOk) {
+      // Something from an earlier step broke since: show it there.
+      setTouched((current) => new Set([...current, ...priceFields, ...amountFields]));
+      setStep(priceOk ? 3 : 2);
     } else setStep('review');
   };
 
@@ -340,434 +347,407 @@ export function CreateOffer() {
   const payNames = chosen.map(paymentMethodLabel);
   const windowMinutes = form.paymentWindowSec / 60;
 
-  const priceHint = (
-    <p className="co-price" aria-live="polite">
-      {priceLine ?? priceStatus ?? ' '}
-    </p>
-  );
+  // One step card per screen (components/steps/): what, price, amounts, payment, then the review with the one publish
+  // button. The head says what the screen decides and, from the price on, the figure it decides: your price per coin,
+  // the range you trade, the whole offer.
+  const s = messages.steps;
+  const stepIndex = step === 'review' ? 4 : step - 1;
+  const rail = { labels: s.createSteps, current: stepIndex };
+  const backTo = (to: 1 | 2 | 3 | 4) => ({ label: t.back, onClick: () => setStep(to) });
+  const yourPrice =
+    unitPrice !== null && (form.priceType === 'fixed' || marginBps !== null)
+      ? formatFiat(applyMargin(unitPrice, effectiveMargin), form.fiat)
+      : null;
+  const priceShort = priceLine?.startsWith(t.yourPricePrefix) ? priceLine.slice(t.yourPricePrefix.length) : priceLine;
+  const card = { level: 1 as const, rail, turn: 'you' as const, turnLabel: t.title };
+
+  let screen: ReactNode;
+  if (step === 1) {
+    screen = (
+      <StepCard {...card} title={t.stepTitle(1, buying)} actions={<Button variant="primary" onClick={() => setStep(2)}>{t.continue}</Button>}>
+        {/* Buy or sell first: it is the decision; the coin and the money sit side by side under it. */}
+        <div className="cf-stack" data-gap="2">
+          <button type="button" className="cf-choice" aria-pressed={!buying} onClick={() => chooseSide('sell')}>
+            <span>
+              {t.sell(coin)}
+              <small>{t.sellNote}</small>
+            </span>
+          </button>
+          <button type="button" className="cf-choice" aria-pressed={buying} onClick={() => chooseSide('buy')}>
+            <span>
+              {t.buy(coin)}
+              <small>{t.buyNote(coin)}</small>
+            </span>
+          </button>
+        </div>
+        <div className="co-pair">
+          {/* Invented copy: the design offers BCH only. */}
+          <div className="cf-field">
+            <label id="co-coin">{t.whichCoin}</label>
+            <div className="cf-seg" role="group" aria-labelledby="co-coin">
+              {OFFER_COINS.map((c) => (
+                <button key={c} type="button" aria-pressed={coin === c} onClick={() => chooseCoin(c)}>
+                  {t.coinName(c)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="cf-field">
+            <label id="co-money">{t.whichMoney}</label>
+            <div className="cf-seg" role="group" aria-labelledby="co-money">
+              {SELL_FIATS.map((f) => (
+                <button key={f.code} type="button" aria-pressed={form.fiat === f.code} onClick={() => chooseFiat(f.code)}>
+                  {t.fiatName(f.code)}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </StepCard>
+    );
+  } else if (step === 2) {
+    screen = (
+      <StepCard
+        {...card}
+        back={backTo(1)}
+        title={t.price}
+        figure={yourPrice ?? '—'}
+        figureNote={yourPrice ? s.perCoin(coin) : (priceStatus ?? undefined)}
+        actions={<Button variant="primary" onClick={nextFromPrice}>{t.continue}</Button>}
+      >
+        <div className="cf-seg" role="group" aria-label={t.price}>
+          <button type="button" aria-pressed={form.priceType === 'market'} onClick={() => set({ priceType: 'market' })}>
+            {t.marketPrice}
+          </button>
+          <button type="button" aria-pressed={form.priceType === 'fixed'} onClick={() => set({ priceType: 'fixed' })}>
+            {t.fixedPrice}
+          </button>
+        </div>
+
+        {form.priceType === 'market' ? (
+          <div className="cf-field" data-invalid={shown('margin') ? true : undefined}>
+            <label id="co-margin" htmlFor="margin">
+              {t.marginLabel(buying)}
+            </label>
+            <div className="co-margin">
+              <div className="cf-seg" role="group" aria-labelledby="co-margin">
+                <button type="button" aria-pressed={!marginBelow} onClick={() => setMargin(false, marginSize)}>
+                  {t.aboveMarket}
+                </button>
+                <button type="button" aria-pressed={marginBelow} onClick={() => setMargin(true, marginSize)}>
+                  {t.belowMarket}
+                </button>
+              </div>
+              <div className="cf-inputgroup">
+                <span className="cf-addon" aria-hidden="true">
+                  {marginBelow ? '−' : '+'}
+                </span>
+                <input
+                  id="margin"
+                  className="cf-input"
+                  data-mono
+                  inputMode="decimal"
+                  value={marginSize}
+                  aria-describedby="margin-hint"
+                  aria-invalid={shown('margin') ? true : undefined}
+                  onChange={(e) => {
+                    // A typed sign moves the toggle, so "-2" still means 2% below the market.
+                    const typed = e.target.value.trim();
+                    if (/^[+\-−]/.test(typed)) setMargin(typed[0] !== '+', typed.slice(1).trim());
+                    else setMargin(marginBelow, typed);
+                  }}
+                />
+                <span className="cf-addon">%</span>
+              </div>
+            </div>
+            <span className="cf-hint" id="margin-hint" aria-live="polite">
+              {shown('margin') ??
+                [
+                  verifiedQuote && marginBps !== null
+                    ? t.marginHint(
+                        buying,
+                        formatFiat(applyMargin(verifiedQuote.price, marginBps), form.fiat),
+                        coin,
+                        t.vsMarket(marginBps),
+                        formatFiat(Number(verifiedQuote.price), form.fiat),
+                      )
+                    : verifiedQuote
+                      ? null
+                      : quote.loading
+                        ? t.loadingMarket
+                        : t.marketUnavailable,
+                  range ? t.similarOffers(buying, describeRange(range, t.rangeTo)) : null,
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+            </span>
+          </div>
+        ) : (
+          <div className="cf-field" data-invalid={shown('fixedPrice') ? true : undefined}>
+            <label htmlFor="fixed">{t.pricePer(coin)}</label>
+            <div className="cf-inputgroup">
+              <input
+                id="fixed"
+                className="cf-input"
+                data-mono
+                inputMode="decimal"
+                value={form.fixedPrice}
+                aria-invalid={shown('fixedPrice') ? true : undefined}
+                onChange={(e) => edit('fixedPrice', { fixedPrice: e.target.value })}
+              />
+              <span className="cf-addon">{form.fiat}</span>
+            </div>
+            <span className="cf-hint">
+              {shown('fixedPrice') ?? (verifiedQuote ? t.fixedVsMarket(formatFiat(Number(verifiedQuote.price), form.fiat)) : t.fixedStays)}
+            </span>
+          </div>
+        )}
+      </StepCard>
+    );
+  } else if (step === 3) {
+    screen = (
+      <StepCard
+        {...card}
+        back={backTo(2)}
+        title={s.createAmounts(buying)}
+        figure={rangeText}
+        figureNote={priceShort ?? undefined}
+        actions={<Button variant="primary" onClick={nextFromAmounts}>{t.continue}</Button>}
+      >
+        <div className="s-2">
+          <div className="cf-field" data-invalid={shown('min') ? true : undefined}>
+            <label htmlFor="min">{t.smallest}</label>
+            <div className="cf-inputgroup">
+              <input
+                id="min"
+                className="cf-input"
+                data-mono
+                inputMode="decimal"
+                value={form.min}
+                aria-invalid={shown('min') ? true : undefined}
+                onChange={(e) => edit('min', { min: e.target.value })}
+              />
+              <span className="cf-addon">{coin}</span>
+            </div>
+            <span className="cf-hint">{shown('min') ?? (approx(form.min) ? `≈ ${approx(form.min)}` : ' ')}</span>
+          </div>
+          <div className="cf-field" data-invalid={shown('max') ? true : undefined}>
+            <label htmlFor="max">{t.largest}</label>
+            <div className="cf-inputgroup">
+              <input
+                id="max"
+                className="cf-input"
+                data-mono
+                inputMode="decimal"
+                value={form.max}
+                aria-invalid={shown('max') ? true : undefined}
+                onChange={(e) => edit('max', { max: e.target.value })}
+              />
+              <span className="cf-addon">{coin}</span>
+            </div>
+            <span className="cf-hint">{shown('max') ?? (approx(form.max) ? `≈ ${approx(form.max)}` : ' ')}</span>
+          </div>
+        </div>
+      </StepCard>
+    );
+  } else if (step === 4) {
+    screen = (
+      <StepCard
+        {...card}
+        back={backTo(3)}
+        title={t.stepTitle(3, buying)}
+        actions={<Button variant="primary" onClick={nextFromMethods}>{t.reviewOffer}</Button>}
+      >
+        <div className="cf-field" data-invalid={methodsMessage ? true : undefined}>
+          <span className="st-sr" id="co-methods">
+            {t.methodsLabel(buying)}
+          </span>
+          <div className="co-chips" role="group" aria-labelledby="co-methods">
+            {[...shownNames, ...customNames].map((name) => (
+              <button key={name} type="button" className="co-chip" aria-pressed={isChosen(name)} onClick={() => toggleChip(name)}>
+                {paymentMethodLabel(name)}
+              </button>
+            ))}
+            {!moreOpen && hiddenNames.some((n) => !isChosen(n)) && (
+              // Invented copy: the design shows only the most used methods.
+              <button type="button" className="co-chip" aria-expanded={false} onClick={() => setMoreOpen(true)}>
+                {t.more}
+              </button>
+            )}
+            <button type="button" className="co-chip" aria-pressed={otherOpen} aria-expanded={otherOpen} onClick={() => setOtherOpen((o) => !o)}>
+              {t.other}
+            </button>
+          </div>
+          {otherOpen && (
+            <div className="co-other">
+              <input
+                className="cf-input"
+                aria-label={t.otherLabel}
+                placeholder="Revolut, Payoneer"
+                value={other}
+                onChange={(e) => setOther(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addOther();
+                  }
+                }}
+              />
+              <Button onClick={addOther} disabled={!other.trim()}>
+                {t.add}
+              </Button>
+            </div>
+          )}
+          <span className="cf-hint">{methodsMessage ?? t.methodsHint(buying)}</span>
+          {/* Invented copy: the design has no reversible payment methods. */}
+          {reversibleNote && <Notice tone="attention">{reversibleNote}</Notice>}
+        </div>
+
+        <div className="cf-field">
+          <label htmlFor="window">{t.timeToPay}</label>
+          <select id="window" className="cf-select" value={form.paymentWindowSec} onChange={(e) => set({ paymentWindowSec: Number(e.target.value) })}>
+            {PAYMENT_WINDOWS_SEC.map((sec) => (
+              <option key={sec} value={sec}>
+                {t.minutes(sec / 60)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </StepCard>
+    );
+  } else {
+    // What publishing costs, or whether Campfire pays for it: the status line, and its sentence under the button.
+    const cost: { tone: 'verified' | 'attention' | 'escrow'; title: string; body: ReactNode } = !buying
+      ? { tone: 'escrow', title: t.lessThanCent, body: t.lessThanCentBody }
+      : blocked === 'daily'
+        ? { tone: 'attention', title: t.freeUsedUp, body: t.freeUsedUpBody(status?.dailyOffers, nextSlot) }
+        : blocked === 'open'
+          ? // Invented copy: the design has a screen for the daily limit only.
+            { tone: 'attention', title: t.openPaid(status?.openNow), body: t.openPaidBody(status?.openOffersPerIdentity) }
+          : blocked === 'disabled'
+            ? // Invented copy.
+              { tone: 'attention', title: t.notPaying, body: t.tryLater }
+            : limitHit
+              ? { tone: 'attention', title: t.couldNotPay, body: limitHit }
+              : { tone: 'verified', title: t.freeForYou, body: t.freeForYouBody };
+    screen = (
+      <StepCard
+        {...card}
+        back={backTo(4)}
+        title={t.stepTitle('review', buying)}
+        figure={rangeText}
+        figureNote={`${t.youTrade(buying)} · ${priceShort ?? priceStatus ?? '—'}`}
+        status={<StatusLine tone={cost.tone}>{cost.title}</StatusLine>}
+        alert={
+          <>
+            {!buying && Boolean(scan.error) && !scan.data && (
+              <Notice tone="danger" title={t.coinsError}>
+                {t.networkSilent}{' '}
+                <button type="button" className="cf-copy" onClick={scan.reload}>
+                  {messages.common.tryAgain}
+                </button>
+              </Notice>
+            )}
+            {short && scan.data && (
+              <Notice tone="attention" title={t.shortBch}>
+                {t.shortBchBody(formatBch(needed), bch !== null ? formatBch(bch) : '', describeScan(scan.data))}{' '}
+                <button type="button" className="cf-copy" onClick={scan.reload}>
+                  {t.checkAgain}
+                </button>
+              </Notice>
+            )}
+            {prep.data && markerIndex === null && (
+              <Notice tone="attention" title={t.noFreshAddress}>
+                {t.lookupSlow}{' '}
+                <button type="button" className="cf-copy" onClick={prep.reload}>
+                  {messages.common.tryAgain}
+                </button>
+              </Notice>
+            )}
+            {declined && (
+              <Notice tone="attention" title={t.nothingPublished}>
+                {messages.trade.walletDeclined}
+              </Notice>
+            )}
+            {failure && (
+              <Notice tone="danger" title={t.notPublished}>
+                {failure}
+              </Notice>
+            )}
+          </>
+        }
+        actions={
+          wallet.status !== 'connected' ? (
+            <Button variant="primary" busy={wallet.status === 'pairing' || wallet.status === 'connecting'} onClick={wallet.connect} note={noWalletNote}>
+              {t.connectToPublish}
+            </Button>
+          ) : buying && (blocked === 'daily' || blocked === 'disabled') ? (
+            <Button variant="primary" to="/offers">
+              {t.backToOffers}
+            </Button>
+          ) : buying && blocked === 'open' ? (
+            <Button variant="primary" to="/offers/mine">
+              {t.goToMyOffers}
+            </Button>
+          ) : buying ? (
+            <Button variant="primary" busy={publishing} disabled={!config || !prep.data || markerIndex === null || !status} onClick={publish} note={t.noSignature}>
+              {t.publish}
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              signs
+              busy={publishing}
+              busyLabel={busyStep.label}
+              disabled={!config || !prep.data || !scan.data || markerIndex === null || short}
+              onClick={publish}
+            >
+              {t.publish}
+            </Button>
+          )
+        }
+      >
+        {/* The rest of the offer, one line each, with a way back to the screen that sets it. */}
+        <dl className="co-review">
+          <dt>{t.payBy(buying)}</dt>
+          <dd>
+            {payNames.join(', ') || '—'} <EditLink onClick={() => setStep(4)} />
+          </dd>
+          <dt>{t.timeToPay}</dt>
+          <dd className="co-num">{t.minutes(windowMinutes)}</dd>
+        </dl>
+        <p className="cf-small cf-muted">{cost.body}</p>
+      </StepCard>
+    );
+  }
 
   return (
     <main className="s-main" data-narrow>
-      <div className="s-pagehead">
-        <Link className="s-back" to="/offers">
-          {t.backOffers}
-        </Link>
-        <span className="cf-stepper">{step === 'review' ? t.review : t.stepOf(step)}</span>
-        <div className="cf-progress" aria-hidden="true">
-          {[1, 2, 3].map((n) => (
-            <i key={n} data-state={step === 'review' || n < step ? 'done' : n === step ? 'current' : undefined} />
-          ))}
+      <Link className="s-back" to="/offers">
+        {t.backOffers}
+      </Link>
+      <StepLayout card={screen} />
+      {/* What a publisher may want to check but need not decide: below the step, folded. */}
+      <Details summary={t.arbiterAndPrice} tag={null}>
+        <div className="cf-well cf-small">
+          {t.campfireArbiter} {config ? <HashLink value={config.arbiterPk} kind="plain" /> : <Skeleton width={90} style={{ display: 'inline-block' }} />}
+          <br />
+          <span className="cf-muted">{t.arbiterNote}</span>
         </div>
-        <h1 className="cf-title">{t.title}</h1>
-      </div>
-
-      <section className="cf-card" data-pad>
-        <div className="s-form">
-          <h2 className="co-step" tabIndex={-1} ref={heading}>
-            {t.stepTitle(step, buying)}
-          </h2>
-
-          {step === 1 && (
-            <>
-              {/* Invented copy: the design offers BCH only. */}
-              <div className="cf-field">
-                <label id="co-coin">{t.whichCoin}</label>
-                <div className="cf-seg" role="group" aria-labelledby="co-coin">
-                  {OFFER_COINS.map((c) => (
-                    <button key={c} type="button" aria-pressed={coin === c} onClick={() => chooseCoin(c)}>
-                      {t.coinName(c)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="cf-stack" data-gap="3">
-                <button type="button" className="cf-choice" aria-pressed={!buying} onClick={() => chooseSide('sell')}>
-                  <span>
-                    {t.sell(coin)}
-                    <small>{t.sellNote}</small>
-                  </span>
-                </button>
-                <button type="button" className="cf-choice" aria-pressed={buying} onClick={() => chooseSide('buy')}>
-                  <span>
-                    {t.buy(coin)}
-                    <small>{t.buyNote(coin)}</small>
-                  </span>
-                </button>
-              </div>
-              <div className="cf-field">
-                <label id="co-money">{t.whichMoney}</label>
-                <div className="cf-seg" role="group" aria-labelledby="co-money">
-                  {SELL_FIATS.map((f) => (
-                    <button key={f.code} type="button" aria-pressed={form.fiat === f.code} onClick={() => chooseFiat(f.code)}>
-                      {t.fiatName(f.code)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="s-actions">
-                <Button variant="primary" onClick={() => setStep(2)}>
-                  {t.continue}
-                </Button>
-              </div>
-            </>
-          )}
-
-          {step === 2 && (
-            <>
-              <div className="cf-field">
-                <label id="co-price">{t.price}</label>
-                <div className="cf-seg" role="group" aria-labelledby="co-price">
-                  <button type="button" aria-pressed={form.priceType === 'market'} onClick={() => set({ priceType: 'market' })}>
-                    {t.marketPrice}
-                  </button>
-                  <button type="button" aria-pressed={form.priceType === 'fixed'} onClick={() => set({ priceType: 'fixed' })}>
-                    {t.fixedPrice}
-                  </button>
-                </div>
-              </div>
-
-              {form.priceType === 'market' ? (
-                <div className="cf-field" data-invalid={shown('margin') ? true : undefined}>
-                  <label id="co-margin" htmlFor="margin">
-                    {t.marginLabel(buying)}
-                  </label>
-                  <div className="cf-seg" role="group" aria-labelledby="co-margin">
-                    <button type="button" aria-pressed={!marginBelow} onClick={() => setMargin(false, marginSize)}>
-                      {t.aboveMarket}
-                    </button>
-                    <button type="button" aria-pressed={marginBelow} onClick={() => setMargin(true, marginSize)}>
-                      {t.belowMarket}
-                    </button>
-                  </div>
-                  <div className="cf-inputgroup">
-                    <span className="cf-addon" aria-hidden="true">
-                      {marginBelow ? '−' : '+'}
-                    </span>
-                    <input
-                      id="margin"
-                      className="cf-input"
-                      data-mono
-                      inputMode="decimal"
-                      value={marginSize}
-                      aria-describedby="margin-hint"
-                      aria-invalid={shown('margin') ? true : undefined}
-                      onChange={(e) => {
-                        // A typed sign moves the toggle, so "-2" still means 2% below the market.
-                        const typed = e.target.value.trim();
-                        if (/^[+\-−]/.test(typed)) setMargin(typed[0] !== '+', typed.slice(1).trim());
-                        else setMargin(marginBelow, typed);
-                      }}
-                    />
-                    <span className="cf-addon">%</span>
-                  </div>
-                  <span className="cf-hint" id="margin-hint">
-                    {shown('margin') ??
-                      [
-                        verifiedQuote && marginBps !== null
-                          ? t.marginHint(
-                              buying,
-                              formatFiat(applyMargin(verifiedQuote.price, marginBps), form.fiat),
-                              coin,
-                              t.vsMarket(marginBps),
-                              formatFiat(Number(verifiedQuote.price), form.fiat),
-                            )
-                          : verifiedQuote
-                            ? null
-                            : quote.loading
-                              ? t.loadingMarket
-                              : t.marketUnavailable,
-                        range ? t.similarOffers(buying, describeRange(range, t.rangeTo)) : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
-                  </span>
-                </div>
-              ) : (
-                <div className="cf-field" data-invalid={shown('fixedPrice') ? true : undefined}>
-                  <label htmlFor="fixed">{t.pricePer(coin)}</label>
-                  <div className="cf-inputgroup">
-                    <input
-                      id="fixed"
-                      className="cf-input"
-                      data-mono
-                      inputMode="decimal"
-                      value={form.fixedPrice}
-                      aria-invalid={shown('fixedPrice') ? true : undefined}
-                      onChange={(e) => edit('fixedPrice', { fixedPrice: e.target.value })}
-                    />
-                    <span className="cf-addon">{form.fiat}</span>
-                  </div>
-                  <span className="cf-hint">
-                    {shown('fixedPrice') ??
-                      (verifiedQuote ? t.fixedVsMarket(formatFiat(Number(verifiedQuote.price), form.fiat)) : t.fixedStays)}
-                  </span>
-                </div>
-              )}
-              {priceHint}
-
-              <div className="s-2">
-                <div className="cf-field" data-invalid={shown('min') ? true : undefined}>
-                  <label htmlFor="min">{t.smallest}</label>
-                  <div className="cf-inputgroup">
-                    <input
-                      id="min"
-                      className="cf-input"
-                      data-mono
-                      inputMode="decimal"
-                      value={form.min}
-                      aria-invalid={shown('min') ? true : undefined}
-                      onChange={(e) => edit('min', { min: e.target.value })}
-                    />
-                    <span className="cf-addon">{coin}</span>
-                  </div>
-                  <span className="cf-hint">{shown('min') ?? (approx(form.min) ? `≈ ${approx(form.min)}` : ' ')}</span>
-                </div>
-                <div className="cf-field" data-invalid={shown('max') ? true : undefined}>
-                  <label htmlFor="max">{t.largest}</label>
-                  <div className="cf-inputgroup">
-                    <input
-                      id="max"
-                      className="cf-input"
-                      data-mono
-                      inputMode="decimal"
-                      value={form.max}
-                      aria-invalid={shown('max') ? true : undefined}
-                      onChange={(e) => edit('max', { max: e.target.value })}
-                    />
-                    <span className="cf-addon">{coin}</span>
-                  </div>
-                  <span className="cf-hint">{shown('max') ?? (approx(form.max) ? `≈ ${approx(form.max)}` : ' ')}</span>
-                </div>
-              </div>
-
-              <div className="s-actions">
-                <Button variant="primary" onClick={nextFromPrice}>
-                  {t.continue}
-                </Button>
-                <Button variant="ghost" onClick={() => setStep(1)}>
-                  {t.back}
-                </Button>
-              </div>
-            </>
-          )}
-
-          {step === 3 && (
-            <>
-              <div className="cf-field" data-invalid={methodsMessage ? true : undefined}>
-                <label id="co-methods">{t.methodsLabel(buying)}</label>
-                <div className="co-chips" role="group" aria-labelledby="co-methods">
-                  {[...shownNames, ...customNames].map((name) => (
-                    <button key={name} type="button" className="co-chip" aria-pressed={isChosen(name)} onClick={() => toggleChip(name)}>
-                      {paymentMethodLabel(name)}
-                    </button>
-                  ))}
-                  {!moreOpen && hiddenNames.some((n) => !isChosen(n)) && (
-                    // Invented copy: the design shows only the most used methods.
-                    <button type="button" className="co-chip" aria-expanded={false} onClick={() => setMoreOpen(true)}>
-                      {t.more}
-                    </button>
-                  )}
-                  <button type="button" className="co-chip" aria-pressed={otherOpen} aria-expanded={otherOpen} onClick={() => setOtherOpen((o) => !o)}>
-                    {t.other}
-                  </button>
-                </div>
-                {otherOpen && (
-                  <div className="co-other">
-                    <input
-                      className="cf-input"
-                      aria-label={t.otherLabel}
-                      placeholder="Revolut, Payoneer"
-                      value={other}
-                      onChange={(e) => setOther(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          addOther();
-                        }
-                      }}
-                    />
-                    <Button onClick={addOther} disabled={!other.trim()}>
-                      {t.add}
-                    </Button>
-                  </div>
-                )}
-                <span className="cf-hint">{methodsMessage ?? t.methodsHint(buying)}</span>
-                {/* Invented copy: the design has no reversible payment methods. */}
-                {reversibleNote && <Notice tone="attention">{reversibleNote}</Notice>}
-              </div>
-
-              <div className="s-2">
-                <div className="cf-field">
-                  <label htmlFor="window">{t.timeToPay}</label>
-                  <select id="window" className="cf-select" value={form.paymentWindowSec} onChange={(e) => set({ paymentWindowSec: Number(e.target.value) })}>
-                    {PAYMENT_WINDOWS_SEC.map((s) => (
-                      <option key={s} value={s}>
-                        {t.minutes(s / 60)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="s-actions">
-                <Button variant="primary" onClick={nextFromMethods}>
-                  {t.reviewOffer}
-                </Button>
-                <Button variant="ghost" onClick={() => setStep(2)}>
-                  {t.back}
-                </Button>
-              </div>
-            </>
-          )}
-
-          {step === 'review' && (
-            <>
-              <div className="cf-card" data-pad>
-                <dl className="cf-dl">
-                  <dt>{t.youTrade(buying)}</dt>
-                  <dd className="co-num">
-                    {rangeText} <EditLink onClick={() => setStep(2)} />
-                  </dd>
-                  <dt>{t.price}</dt>
-                  <dd className="co-num">
-                    {(priceLine?.startsWith(t.yourPricePrefix) ? priceLine.slice(t.yourPricePrefix.length) : priceLine) ?? priceStatus ?? '—'} <EditLink onClick={() => setStep(2)} />
-                  </dd>
-                  <dt>{t.payBy(buying)}</dt>
-                  <dd>
-                    {payNames.join(', ') || '—'} <EditLink onClick={() => setStep(3)} />
-                  </dd>
-                  <dt>{t.timeToPay}</dt>
-                  <dd className="co-num">{t.minutes(windowMinutes)}</dd>
-                  <dt>{t.openFor}</dt>
-                  <dd>
-                    {t.untilClosed}
-                    <span className="cf-hint">{t.dormantHint(DORMANT_DAYS)}</span>
-                  </dd>
-                </dl>
-              </div>
-
-              {buying ? (
-                blocked === 'daily' ? (
-                  <Notice tone="attention" title={t.freeUsedUp}>
-                    {t.freeUsedUpBody(status?.dailyOffers, nextSlot)}
-                  </Notice>
-                ) : blocked === 'open' ? (
-                  // Invented copy: the design has a screen for the daily limit only.
-                  <Notice tone="attention" title={t.openPaid(status?.openNow)}>
-                    {t.openPaidBody(status?.openOffersPerIdentity)}
-                  </Notice>
-                ) : blocked === 'disabled' ? (
-                  // Invented copy.
-                  <Notice tone="attention" title={t.notPaying}>
-                    {t.tryLater}
-                  </Notice>
-                ) : limitHit ? (
-                  <Notice tone="attention" title={t.couldNotPay}>
-                    {limitHit}
-                  </Notice>
-                ) : (
-                  <Notice tone="verified" title={t.freeForYou}>
-                    {t.freeForYouBody}
-                  </Notice>
-                )
-              ) : (
-                <Notice title={t.lessThanCent}>{t.lessThanCentBody}</Notice>
-              )}
-
-              {!buying && Boolean(scan.error) && !scan.data && (
-                <Notice tone="danger" title={t.coinsError}>
-                  {t.networkSilent}{' '}
-                  <button type="button" className="cf-copy" onClick={scan.reload}>
-                    {messages.common.tryAgain}
-                  </button>
-                </Notice>
-              )}
-              {short && scan.data && (
-                <Notice tone="attention" title={t.shortBch}>
-                  {t.shortBchBody(formatBch(needed), bch !== null ? formatBch(bch) : '', describeScan(scan.data))}{' '}
-                  <button type="button" className="cf-copy" onClick={scan.reload}>
-                    {t.checkAgain}
-                  </button>
-                </Notice>
-              )}
-              {prep.data && markerIndex === null && (
-                <Notice tone="attention" title={t.noFreshAddress}>
-                  {t.lookupSlow}{' '}
-                  <button type="button" className="cf-copy" onClick={prep.reload}>
-                    {messages.common.tryAgain}
-                  </button>
-                </Notice>
-              )}
-              {declined && (
-                <Notice tone="attention" title={t.nothingPublished}>
-                  {messages.trade.walletDeclined}
-                </Notice>
-              )}
-              {failure && (
-                <Notice tone="danger" title={t.notPublished}>
-                  {failure}
-                </Notice>
-              )}
-
-              <div className="s-actions">
-                {wallet.status !== 'connected' ? (
-                  <Button variant="primary" busy={wallet.status === 'pairing' || wallet.status === 'connecting'} onClick={wallet.connect} note={noWalletNote}>
-                    {t.connectToPublish}
-                  </Button>
-                ) : buying && (blocked === 'daily' || blocked === 'disabled') ? (
-                  <Button variant="primary" to="/offers">
-                    {t.backToOffers}
-                  </Button>
-                ) : buying && blocked === 'open' ? (
-                  <Button variant="primary" to="/offers/mine">
-                    {t.goToMyOffers}
-                  </Button>
-                ) : buying ? (
-                  <Button
-                    variant="primary"
-                    busy={publishing}
-                    disabled={!config || !prep.data || markerIndex === null || !status}
-                    onClick={publish}
-                    note={t.noSignature}
-                  >
-                    {t.publish}
-                  </Button>
-                ) : (
-                  <Button
-                    variant="primary"
-                    signs
-                    busy={publishing}
-                    busyLabel={busyStep.label}
-                    disabled={!config || !prep.data || !scan.data || markerIndex === null || short}
-                    onClick={publish}
-                  >
-                    {t.publish}
-                  </Button>
-                )}
-                <Button variant="ghost" onClick={() => setStep(3)}>
-                  {t.back}
-                </Button>
-              </div>
-
-              <Details summary={t.arbiterAndPrice} tag={null}>
-                <div className="cf-well cf-small">
-                  {t.campfireArbiter} {config ? <HashLink value={config.arbiterPk} kind="plain" /> : <Skeleton width={90} style={{ display: 'inline-block' }} />}
-                  <br />
-                  <span className="cf-muted">{t.arbiterNote}</span>
-                </div>
-                {form.priceType === 'market' && (
-                  <div className="cf-well cf-small">
-                    {t.campfireOracle} {config ? <HashLink value={config.oraclePk} kind="plain" /> : <Skeleton width={90} style={{ display: 'inline-block' }} />}
-                    <br />
-                    <span className="cf-muted">{t.oracleNote}</span>
-                  </div>
-                )}
-                <div className="cf-well cf-small">{t.markerNote(formatBch(MARKER_SATOSHIS), buying, Boolean(config?.offerCategory))}</div>
-              </Details>
-            </>
-          )}
+        {form.priceType === 'market' && (
+          <div className="cf-well cf-small">
+            {t.campfireOracle} {config ? <HashLink value={config.oraclePk} kind="plain" /> : <Skeleton width={90} style={{ display: 'inline-block' }} />}
+            <br />
+            <span className="cf-muted">{t.oracleNote}</span>
+          </div>
+        )}
+        <div className="cf-well cf-small">{t.markerNote(formatBch(MARKER_SATOSHIS), buying, Boolean(config?.offerCategory))}</div>
+        <div className="cf-well cf-small">
+          {t.openFor}: {t.untilClosed}
+          <br />
+          <span className="cf-muted">{t.dormantHint(DORMANT_DAYS)}</span>
         </div>
-      </section>
+      </Details>
     </main>
   );
 }

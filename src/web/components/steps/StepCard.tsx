@@ -62,11 +62,12 @@ export function StepCard(props: StepCardProps) {
           {props.tag}
         </div>
         {props.level === 1 ? (
-          <h1 className="st-title" id={titleId}>
+          // Focusable from code, so a multi-screen form can move to the new screen's title for a screen reader.
+          <h1 className="st-title" id={titleId} tabIndex={-1}>
             {props.title}
           </h1>
         ) : (
-          <h2 className="st-title" id={titleId}>
+          <h2 className="st-title" id={titleId} tabIndex={-1}>
             {props.title}
           </h2>
         )}
@@ -95,7 +96,12 @@ export function StepRail({ labels, current, turn }: { labels: readonly string[];
   const t = useMessages().steps;
   const last = labels.length - 1;
   return (
-    <ol className="st-rail" aria-label={t.rail} data-turn={turn} style={{ gridTemplateColumns: `repeat(${labels.length}, minmax(0, 1fr))` }}>
+    <ol
+      className="st-rail"
+      aria-label={t.rail}
+      data-turn={turn}
+      style={{ gridTemplateColumns: `repeat(${labels.length}, minmax(0, 1fr))`, ['--st-n' as string]: labels.length }}
+    >
       {labels.map((label, i) => {
         const state = turn === 'done' || i < current ? 'done' : i === current ? 'current' : undefined;
         return (

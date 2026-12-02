@@ -8,10 +8,10 @@
   main.s-main[data-steps] { max-width: calc(1040px + 2 * var(--space-6)); padding-left: var(--space-6); padding-right: var(--space-6); }
 }
 .st-layout { display: grid; gap: var(--space-3); align-items: start; }
-/* A trade step on a phone is seen with a wallet, whose bottom nav already leads back to Offers and Trades: the link
-   above the card would only push the step's button below the fold. */
+/* With a wallet, a phone has the bottom nav, which already leads back to Offers and Trades: the link above a step card
+   would only push the step's button below the fold. Without a wallet there is no bottom nav, so the link stays. */
 @media (max-width: 719px) {
-  main.s-main[data-steps] > .s-back { display: none; }
+  .cf:has(.cf-bottomnav) main.s-main:has(> .st-layout) > .s-back { display: none; }
 }
 @media (min-width: 960px) {
   .st-layout[data-support] { grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-6); }
@@ -59,7 +59,7 @@
 .st-rail > li { display: grid; gap: 6px; min-width: 0; }
 .st-rail__bar { height: 4px; border-radius: var(--radius-pill); background: rgba(244, 243, 238, 0.16); }
 /* Each done segment shows its own slice of one gradient, so the colours run on from segment to segment. */
-.st-rail > li[data-state="done"] > .st-rail__bar { background-image: var(--brand-gradient); background-size: 400% 100%; }
+.st-rail > li[data-state="done"] > .st-rail__bar { background-image: var(--brand-gradient); background-size: calc(var(--st-n, 4) * 100%) 100%; }
 .st-rail[data-turn="you"] > li[data-state="current"] > .st-rail__bar { background: var(--brasa-500); }
 .st-rail[data-turn="other"] > li[data-state="current"] > .st-rail__bar { background: var(--azul-300); }
 .st-rail[data-turn="arbiter"] > li[data-state="current"] > .st-rail__bar { background: var(--violeta-300); }
@@ -181,3 +181,15 @@
 /* A fold inside a step for something optional (the note to the buyer): its summary reads like a link. */
 .st-fold > summary { cursor: pointer; width: fit-content; font: 600 14px/20px var(--font-text); color: var(--escrow); }
 .st-fold[open] > summary { margin-bottom: var(--space-2); }
+
+/* ---------- Create offer ---------- */
+/* Above or below the market and by how much, on one row. */
+.co-margin { display: flex; gap: var(--space-2); align-items: stretch; }
+.co-margin > .cf-inputgroup { flex: 1; min-width: 0; }
+/* The rest of the offer in the review: label over value, one short block each. */
+.co-review { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: 0; font-size: 14px; line-height: 20px; }
+.co-review dt { color: var(--text-muted); }
+.co-review dd { margin: 0; overflow-wrap: anywhere; }
+.co-pair { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-3); align-items: end; }
+.co-pair .cf-seg { display: flex; }
+.co-pair .cf-seg > button { flex: 1; }

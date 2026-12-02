@@ -37,6 +37,10 @@ const en = {
   receivedPayment: 'I received the payment',
   /** The title of the seller's payment-details screen. */
   howPaid: 'How do you get paid?',
+  // Creating an offer: the five screens, and the titles the create messages do not have.
+  createSteps: ['What', 'Price', 'Amounts', 'Payment', 'Publish'] as readonly string[],
+  createAmounts: (buying: boolean): string => (buying ? 'How much do you want to buy?' : 'How much do you want to sell?'),
+  perCoin: (coin: string): string => `your price per ${coin}`,
   feeShort: (percent: number, fee: string): string => `includes the ${percent}% service fee (${fee})`,
 };
 
@@ -66,6 +70,9 @@ const es: typeof en = {
   nothingLocked: 'Todavía no hay nada bloqueado',
   receivedPayment: 'Recibí el pago',
   howPaid: '¿Cómo te pagan?',
+  createSteps: ['Qué', 'Precio', 'Montos', 'Pago', 'Publicar'] as readonly string[],
+  createAmounts: (buying: boolean): string => (buying ? '¿Cuánto quieres comprar?' : '¿Cuánto quieres vender?'),
+  perCoin: (coin: string): string => `tu precio por ${coin}`,
   feeShort: (percent: number, fee: string): string => `incluye la comisión del servicio del ${percentEs(percent)} (${fee})`,
 };
 
