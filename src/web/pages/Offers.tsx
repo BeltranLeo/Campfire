@@ -269,7 +269,8 @@ export function Offers() {
       )}
       <div className="o-status">
         <span className="cf-small cf-muted">
-          {status}
+          {/* Announced when the count or the ranking changes; the refresh time stays outside so the 30 s poll is silent. */}
+          <span role="status">{status}</span>
           {updated}
         </span>
         {/* The same place on both sides: no offer fits, so post the one you want. */}

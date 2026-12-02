@@ -46,6 +46,8 @@ a.o-row:focus-visible { outline-offset: -2px; border-radius: var(--radius-md); }
 
 .o-amount { min-width: 0; }
 .o-amountinput { font-variant-numeric: tabular-nums; font-weight: 600; }
+/* The example amount is a hint, not an answer: regular weight keeps it from reading as something already typed. */
+.o-amountinput::placeholder { font-weight: 400; }
 
 /* Title and the buy / sell switch share a row; the amount and the Filters button share the next. */
 .o-head { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); }

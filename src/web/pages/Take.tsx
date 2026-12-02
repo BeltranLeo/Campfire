@@ -160,7 +160,7 @@ function TakeOffer({ offer }: { offer: Offer }) {
   const payFiat = amount !== null && amount > 0n ? fiatOf(amount) : null;
   const youPay = payFiat ? formatFiatAmount(payFiat, doc.fiat) : null;
   const feeFiat = payFiat && priceArgs && buyerFeeBps > 0 ? fiatDifference(payFiat, fiatForUnits({ units: amount!, ...priceArgs, buyerFeeBps: 0 }) ?? payFiat) : null;
-  const feeLine = feeFiat ? t.feeIncluded(buyerFeeBps / 100, formatFiatAmount(feeFiat, doc.fiat)) : null;
+  const feeLine = feeFiat && inRange ? t.feeIncluded(buyerFeeBps / 100, formatFiatAmount(feeFiat, doc.fiat)) : null;
 
   function chooseMode(next: AmountMode) {
     // Carry the amount across so switching does not lose what was typed.
@@ -269,11 +269,13 @@ function TakeOffer({ offer }: { offer: Offer }) {
                   inputMode="decimal"
                   value={input}
                   aria-invalid={!inRange || undefined}
+                  aria-describedby="amount-hint"
                   onChange={(e) => (mode === 'fiat' ? setFiatInput(e.target.value) : setCoinInput(e.target.value))}
                 />
                 <span className="cf-addon">{mode === 'fiat' ? doc.fiat : asset.symbol}</span>
               </div>
-              <span className="cf-hint">
+              {/* Tied to the field and announced when it turns into an error, so the limits are heard as well as seen. */}
+              <span className="cf-hint" id="amount-hint" aria-live="polite">
                 {mode === 'fiat'
                   ? inRange
                     ? t.between(fiatRange)
@@ -293,7 +295,8 @@ function TakeOffer({ offer }: { offer: Offer }) {
             ) : (
               <TakeWell
                 label={mode === 'fiat' ? t.youGet : t.youPay}
-                big={mode === 'fiat' ? (amount !== null && amount > 0n ? `≈ ${formatAmount(amount, asset)}` : null) : youPay && `≈ ${youPay}`}
+                // An amount the offer does not accept gets no answer: a figure here would read as a quote for it.
+                big={!inRange ? null : mode === 'fiat' ? (amount !== null && amount > 0n ? `≈ ${formatAmount(amount, asset)}` : null) : youPay && `≈ ${youPay}`}
                 unitPrice={unitPrice}
                 marginBps={marginBps}
                 fiat={doc.fiat}
@@ -523,11 +526,12 @@ function TakeBuyOffer({ offer }: { offer: Offer }) {
                   inputMode="decimal"
                   value={input}
                   aria-invalid={!inRange || undefined}
+                  aria-describedby="amount-hint"
                   onChange={(e) => setInput(e.target.value)}
                 />
                 <span className="cf-addon">{asset.symbol}</span>
               </div>
-              <span className="cf-hint">
+              <span className="cf-hint" id="amount-hint" aria-live="polite">
                 {inRange ? t.betweenDot(range) : t.enterBetween(range)}
                 {have !== null && t.walletHas(haveToken !== null ? t.rangeEnds(formatAmount(haveToken, asset), formatBch(have)) : formatBch(have))}
               </span>
@@ -540,7 +544,7 @@ function TakeBuyOffer({ offer }: { offer: Offer }) {
             ) : (
               <TakeWell
                 label={t.youGet}
-                big={youReceive && `≈ ${youReceive}`}
+                big={inRange ? youReceive && `≈ ${youReceive}` : null}
                 unitPrice={unitPrice}
                 marginBps={marginBps}
                 fiat={doc.fiat}
