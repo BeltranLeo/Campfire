@@ -5,7 +5,7 @@
 const withYouText = (n: number | null) => (n === null ? null : n === 0 ? 'first time' : `${n} with you`);
 const withYouTextEs = (n: number | null) => (n === null ? null : n === 0 ? 'primera vez' : `${n} contigo`);
 // 1 → "1 %", 0.5 → "0,5 %": Spanish writes the decimal comma and a space before the sign.
-const percentEs = (percent: number) => `${String(percent).replace('.', ',')} %`;
+export const percentEs = (percent: number) => `${String(percent).replace('.', ',')} %`;
 
 const en = {
   back: '← Offers',

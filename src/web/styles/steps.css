@@ -1,0 +1,175 @@
+/* Trade steps (components/steps/): one card per step, a night-blue head and a light body, with the chat and the
+   details beside it on a computer and behind two buttons on a phone. The head borrows the landing page's vault:
+   night 900 under a glass edge, a large Rubik figure, and the brand gradient only on the progress already made.
+   Budget: on a 375 × 667 phone the head, the step's content and the main button fit above the fold. */
+
+/* ---------- Page and layout ---------- */
+@media (min-width: 960px) {
+  main.s-main[data-steps] { max-width: calc(1040px + 2 * var(--space-6)); padding-left: var(--space-6); padding-right: var(--space-6); }
+}
+.st-layout { display: grid; gap: var(--space-3); align-items: start; }
+/* A trade step on a phone is seen with a wallet, whose bottom nav already leads back to Offers and Trades: the link
+   above the card would only push the step's button below the fold. */
+@media (max-width: 719px) {
+  main.s-main[data-steps] > .s-back { display: none; }
+}
+@media (min-width: 960px) {
+  .st-layout[data-support] { grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-6); }
+  /* The column is as tall as the step, so the chat has room for its messages and its field at the bottom. */
+  .st-layout[data-support] > .st-aside { align-self: stretch; }
+}
+.st-main { display: grid; gap: var(--space-3); min-width: 0; }
+
+/* ---------- The step card ---------- */
+.st-card { border-radius: var(--radius-xl); overflow: hidden; background: var(--surface); box-shadow: var(--shadow-light); }
+
+.st-head {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  background: var(--noche-900);
+  /* The glass edge of the landing page's vault: a thin light line along the top. */
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  color: var(--luz-perla);
+}
+.st-head :focus-visible { outline-color: var(--azul-300); }
+
+/* Whose move it is, in the colour of that move. Every colour reads at 4.5:1 or more on night 900. */
+.st-turn { font: 600 13px/18px var(--font-text); color: var(--noche-niebla); }
+.st-card[data-turn="you"] .st-turn { color: var(--brasa-300); }
+.st-card[data-turn="other"] .st-turn { color: var(--azul-300); }
+.st-card[data-turn="arbiter"] .st-turn { color: var(--violeta-300); }
+.st-card[data-turn="done"] .st-turn { color: var(--verde-300); }
+
+.st-turnrow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.st-back { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; margin: -6px 0 -6px -8px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; color: var(--luz-perla); font: 600 13px/18px var(--font-text); cursor: pointer; }
+.st-back::before { content: "←"; color: var(--noche-niebla); }
+.st-back:hover { background: rgba(244, 243, 238, 0.08); }
+.st-tag {display: inline-flex; align-items: center; gap: 6px; font: 600 12px/16px var(--font-text); color: var(--noche-bruma); }
+.st-tag::before { content: ""; width: 8px; height: 8px; border-radius: var(--radius-pill); border: 1.5px solid currentColor; }
+.st-tag[data-kind="chain"] { color: var(--verde-300); }
+.st-tag[data-kind="chain"]::before { background: var(--verde-500); border-color: var(--verde-500); }
+
+.st-title {font: 600 22px/28px var(--font-display); letter-spacing: -0.01em; text-wrap: balance; color: var(--luz-perla); }
+.st-figure { margin-top: var(--space-2); font: 600 clamp(30px, 8.5vw, 40px)/1.1 var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: #fff; }
+.st-figurenote { font-size: 14px; line-height: 20px; color: var(--noche-niebla); font-variant-numeric: tabular-nums; }
+
+/* ---------- Rail: the four steps as one bar ---------- */
+.st-rail { display: grid; gap: var(--space-1); margin: 0 0 var(--space-3); padding: 0; list-style: none; }
+.st-rail > li { display: grid; gap: 6px; min-width: 0; }
+.st-rail__bar { height: 4px; border-radius: var(--radius-pill); background: rgba(244, 243, 238, 0.16); }
+/* Each done segment shows its own slice of one gradient, so the colours run on from segment to segment. */
+.st-rail > li[data-state="done"] > .st-rail__bar { background-image: var(--brand-gradient); background-size: 400% 100%; }
+.st-rail[data-turn="you"] > li[data-state="current"] > .st-rail__bar { background: var(--brasa-500); }
+.st-rail[data-turn="other"] > li[data-state="current"] > .st-rail__bar { background: var(--azul-300); }
+.st-rail[data-turn="arbiter"] > li[data-state="current"] > .st-rail__bar { background: var(--violeta-300); }
+.st-rail__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px/16px var(--font-text); color: var(--noche-niebla); }
+.st-rail > li[data-state="current"] > .st-rail__label { color: var(--luz-perla); }
+
+/* ---------- Status line: deadline and checks in one line ---------- */
+.st-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-md);
+  background: rgba(244, 243, 238, 0.06);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--on-night);
+}
+.st-status__dot { flex: none; width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--azul-300); }
+.st-status[data-tone="verified"] .st-status__dot { background: var(--verde-500); }
+.st-status[data-tone="attention"] .st-status__dot { background: var(--ambar-500); }
+.st-status[data-tone="danger"] .st-status__dot { background: var(--alerta-300); }
+.st-status[data-tone="danger"] .st-status__text { color: #fff; }
+.st-status__text { flex: 1; min-width: 0; }
+.st-status__deadline { flex: none; display: flex; align-items: baseline; gap: var(--space-1); color: var(--noche-niebla); font-size: 13px; }
+/* The countdown keeps its meaning (amber, red at the end) in shades that read on night blue. */
+.st-head .cf-countdown { color: var(--ambar-500); }
+.st-head .cf-countdown[data-low] { color: var(--alerta-300); }
+.cf-countdown[data-size="sm"] { font-size: 15px; line-height: 20px; }
+
+/* ---------- Body: content, the main button, a quiet way out ---------- */
+.st-body { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); }
+.st-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-3); }
+.st-footer { display: flex; justify-content: center; margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2)); }
+/* On a phone the main button takes the whole width, under the thumb; its note stays under it. */
+@container s-main (max-width: 559px) {
+  /* A phone's budget: a tighter frame around the same content. */
+  .st-head { padding: var(--space-4) var(--space-4) var(--space-4); }
+  .st-rail { margin-bottom: var(--space-2); }
+  .st-status { margin-top: var(--space-2); }
+  .st-body { gap: var(--space-3); padding: var(--space-4); }
+  .st-actions { flex-direction: column; align-items: stretch; }
+  .st-actions > .s-primary { align-items: stretch; }
+  .st-actions .cf-btn { width: 100%; }
+}
+
+/* ---------- Support: chat and details ---------- */
+.st-supportbar { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.st-supportbar > .cf-btn { background: var(--surface); }
+.st-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--action); color: var(--on-action); font: 600 12px/1 var(--font-text); font-variant-numeric: tabular-nums; }
+
+.st-aside {
+  position: sticky;
+  top: calc(76px + var(--space-4));
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 76px - 2 * var(--space-4));
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-light);
+}
+.st-tabs { display: flex; border-bottom: 1px solid var(--border); }
+.st-tabs > button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 48px; padding: 0 var(--space-4); border: 0; background: none; color: var(--text-muted); font: 600 15px/20px var(--font-text); cursor: pointer; }
+.st-tabs > button:hover { color: var(--text); }
+.st-tabs > button[aria-selected="true"] { color: var(--text); box-shadow: inset 0 -2px 0 var(--brasa-500); }
+.st-tabs > button:focus-visible { outline-offset: -2px; }
+.st-tabpanel { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); }
+
+/* The trade chat inside the panel or the sheet: it fills the room left, its messages scroll and its field stays at
+   the bottom. On a computer the column is at least tall enough for a short conversation. */
+.st-aside { min-height: 480px; }
+.st-tabpanel:has(> .tr-chat), .st-sheet__body:has(> .tr-chat) { display: flex; flex-direction: column; }
+.tr-chat[data-bare] { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.tr-chat[data-bare] .cf-chat { flex: 1; min-height: 120px; max-height: none; }
+.st-tabpanel[hidden], .st-sheet__body[hidden] { display: none; }
+.st-details { display: grid; gap: var(--space-5); }
+
+/* ---------- Sheet: the browser's modal dialog ---------- */
+.st-sheet {
+  width: min(560px, calc(100vw - 2 * var(--space-4)));
+  max-width: none;
+  max-height: min(80vh, 720px);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 24px 60px -20px rgba(7, 18, 42, 0.55);
+}
+.st-sheet[open] { display: flex; flex-direction: column; }
+.st-sheet::backdrop { background: rgba(7, 18, 42, 0.55); }
+.st-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5); border-bottom: 1px solid var(--border); }
+.st-sheet__body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-5); }
+/* On a phone the sheet is the whole screen, like a page of its own. */
+@media (max-width: 599px) {
+  .st-sheet { width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .st-sheet[open] { animation: st-sheet-in 220ms cubic-bezier(0.22, 0.8, 0.24, 1); }
+  .st-sheet[open]::backdrop { animation: st-fade-in 220ms ease-out; }
+}
+@keyframes st-sheet-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes st-fade-in { from { opacity: 0; } }
+
+/* /dev/steps only: the screen picker and the budget measure, pinned to the corner. */
+.st-devbar { position: fixed; right: var(--space-2); bottom: var(--space-2); z-index: 50; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--noche-950); color: var(--verde-300); font: 600 12px/16px var(--font-data); opacity: 0.92; }
+.st-devbar[data-over] { color: var(--alerta-300); }
+.st-devbar select { max-width: 150px; font: inherit; }
+
+.st-sr {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

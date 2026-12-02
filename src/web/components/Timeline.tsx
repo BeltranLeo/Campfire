@@ -52,11 +52,11 @@ function StepMeta({ step }: { step: Step }) {
 export const confirmationsText = (n: number) => text().trade.confirmations(n);
 
 /** Time left until `deadline` (Unix seconds), in amber; `data-low` marks the last 20 % of the window. Stops at 00:00. */
-export function Countdown({ deadline, windowSec }: { deadline: number; windowSec: number }) {
+export function Countdown({ deadline, windowSec, size }: { deadline: number; windowSec: number; size?: 'sm' }) {
   const now = useNow(1000);
   const left = Math.max(0, deadline - now / 1000);
   return (
-    <span className="cf-countdown" data-low={left < windowSec * 0.2 || undefined} role="timer">
+    <span className="cf-countdown" data-size={size} data-low={left < windowSec * 0.2 || undefined} role="timer">
       {formatCountdown(left)}
     </span>
   );

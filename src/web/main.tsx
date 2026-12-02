@@ -16,6 +16,7 @@ import './styles/home.css';
 import './styles/chat.css';
 import './styles/chats.css';
 import './styles/notifications.css';
+import './styles/steps.css';
 import './styles/app.css';
 import './styles/lang.css';
 import './styles/brand.css';

@@ -19,6 +19,7 @@ import { about } from './i18n/about';
 import { transparency } from './i18n/transparency';
 import { roadmap } from './i18n/roadmap';
 import { arbiter } from './i18n/arbiter';
+import { steps } from './i18n/steps';
 
 export type Lang = 'en' | 'es';
 
@@ -246,6 +247,7 @@ const en = {
   transparency: transparency.en,
   roadmap: roadmap.en,
   arbiter: arbiter.en,
+  steps: steps.en,
   welcome: {
     step: (step: number, of: number) => `Step ${step} of ${of}`,
     back: 'Back',
@@ -459,6 +461,7 @@ const es: Messages = {
   transparency: transparency.es,
   roadmap: roadmap.es,
   arbiter: arbiter.es,
+  steps: steps.es,
   welcome: {
     step: (step: number, of: number) => `Paso ${step} de ${of}`,
     back: 'Atrás',

@@ -38,6 +38,8 @@ import {
 import { DORMANT_DAYS } from '../sell';
 import { effectiveMode, fiatDifference, resolveAmount, takerFeeBps, usablePrice, type AmountMode } from '../takeAmount';
 import { useWallet } from '../wallet';
+import { StatusLine, StepCard, StepTag } from '../components/steps/StepCard';
+import { StepLayout } from '../components/steps/Support';
 import { useMessages } from '../lang';
 
 // Taking an offer (Take-* screens). On a sell offer the buyer chooses an amount, sees an indicative signed quote and
@@ -58,13 +60,15 @@ export function Take() {
   const m = useMessages();
   const t = m.take;
 
+  // A sell offer is one step card whose title is the page's heading (TakeOffer); every other screen keeps its own.
+  const stepCard = offer.data !== undefined && !buyOffer;
   return (
     <main className="s-main" data-narrow>
       <div className="s-pagehead">
         <Link className="s-back" to="/offers">
           {t.back}
         </Link>
-        <h1 className="cf-title">{symbol ? (buyOffer ? t.titleSellTo(symbol) : t.titleBuy(symbol)) : t.titleLoading}</h1>
+        {!stepCard && <h1 className="cf-title">{symbol ? (buyOffer ? t.titleSellTo(symbol) : t.titleBuy(symbol)) : t.titleLoading}</h1>}
       </div>
       {offer.data ? (
         buyOffer ? <TakeBuyOffer offer={offer.data} /> : <TakeOffer offer={offer.data} />
@@ -226,98 +230,100 @@ function TakeOffer({ offer }: { offer: Offer }) {
   const ownOffer = identity !== null && identity === offer.sellerIdentity;
   const rep = reputation.data;
 
-  return (
-    <>
-      <OfferSummary
-        asset={asset}
-        title={asset.symbol}
-        tag={null}
-        range={formatRange(doc.min, doc.max, asset)}
-        methods={doc.paymentMethods}
-        window={formatPaymentWindow(doc.paymentWindowSec)}
-        party={t.sellerRecord(aliasFor(offer.sellerIdentity).name, rep ? rep.completedAsSeller : null, withYou)}
-        terms={doc.terms}
-      />
+  const party = t.sellerRecord(aliasFor(offer.sellerIdentity).name, rep ? rep.completedAsSeller : null, withYou);
+  const loading = (price.type === 'floating' && quote.loading && !quote.data) || (rates.loading && !rates.data);
+  // An amount the offer does not accept gets no answer: a figure here would read as a quote for it.
+  const big = !inRange ? null : mode === 'fiat' ? (amount !== null && amount > 0n ? `≈ ${formatAmount(amount, asset)}` : null) : youPay && `≈ ${youPay}`;
+  const details = (
+    <OfferDetails
+      offer={offer}
+      party="seller"
+      quote={verified}
+      payout={identity ? { address: payout, fresh: prep.data?.fresh !== false } : null}
+      // What used to sit under the button: still one tap away, so the step and its button fit on a phone.
+      notes={
+        <>
+          {unitPrice && <p className="cf-small cf-muted">{t.priceHeldTake}</p>}
+          {feeLine && <p className="cf-small cf-muted">{feeLine}</p>}
+          <p className="cf-small cf-muted">
+            <strong>{t.noBchNeeded}</strong> {identity ? t.freeWithWallet(prep.data?.fresh !== false, asset.symbol) : t.freeNoWallet}
+          </p>
+          <p className="cf-small cf-muted">
+            <strong>{t.nextTitle}</strong> {t.nextTake(asset.symbol)}
+          </p>
+        </>
+      }
+    />
+  );
 
-      {offer.status !== 'Published' ? (
+  if (offer.status !== 'Published') {
+    return (
+      <>
+        <h1 className="cf-title">{t.titleBuy(asset.symbol)}</h1>
+        <OfferSummary
+          asset={asset}
+          title={asset.symbol}
+          tag={null}
+          range={formatRange(doc.min, doc.max, asset)}
+          methods={doc.paymentMethods}
+          window={formatPaymentWindow(doc.paymentWindowSec)}
+          party={party}
+          terms={doc.terms}
+        />
         <section className="cf-card">
           <EmptyState title={offer.status === 'Dormant' ? t.dormant : t.closed} action={<Button to="/offers">{t.backToOffers}</Button>}>
             {offer.status === 'Dormant' ? t.dormantBody(DORMANT_DAYS) : t.closedBySeller}
           </EmptyState>
         </section>
-      ) : (
-        <section className="cf-card" data-pad>
-          <div className="s-form">
-            <div className="cf-field" data-invalid={!inRange || undefined}>
-              {/* Pesos or coins for every coin: a PUSD buyer thinks in their own money as much as a BCH buyer. */}
-              <div className="tk-label">
-                <label htmlFor="amount">{mode === 'fiat' ? t.youPay : t.youGet}</label>
-                <div className="cf-seg" role="group" aria-label={t.typeIn}>
-                  <button type="button" aria-pressed={mode === 'fiat'} disabled={!priced} title={priced ? undefined : t.priceUnavailable} onClick={() => chooseMode('fiat')}>
-                    {doc.fiat}
-                  </button>
-                  <button type="button" aria-pressed={mode === 'coin'} onClick={() => chooseMode('coin')}>
-                    {asset.symbol}
-                  </button>
-                </div>
-              </div>
-              <div className="cf-inputgroup">
-                <input
-                  id="amount"
-                  className="cf-input"
-                  data-mono={mode === 'coin' || undefined}
-                  inputMode="decimal"
-                  value={input}
-                  aria-invalid={!inRange || undefined}
-                  aria-describedby="amount-hint"
-                  onChange={(e) => (mode === 'fiat' ? setFiatInput(e.target.value) : setCoinInput(e.target.value))}
-                />
-                <span className="cf-addon">{mode === 'fiat' ? doc.fiat : asset.symbol}</span>
-              </div>
-              {/* Tied to the field and announced when it turns into an error, so the limits are heard as well as seen. */}
-              <span className="cf-hint" id="amount-hint" aria-live="polite">
-                {mode === 'fiat'
-                  ? inRange
-                    ? t.between(fiatRange)
-                    : result.state === 'invalid'
-                      ? t.enterMoney(fiatRange)
-                      : t.outside(fiatRange)
-                  : inRange
-                    ? t.betweenDot(coinRange)
-                    : t.enterBetween(coinRange)}
-              </span>
-            </div>
+        {details}
+      </>
+    );
+  }
 
-            {expired ? (
-              <Notice tone="attention" title={t.expired}>
-                {t.expiredBody}
-              </Notice>
-            ) : (
-              <TakeWell
-                label={mode === 'fiat' ? t.youGet : t.youPay}
-                // An amount the offer does not accept gets no answer: a figure here would read as a quote for it.
-                big={!inRange ? null : mode === 'fiat' ? (amount !== null && amount > 0n ? `≈ ${formatAmount(amount, asset)}` : null) : youPay && `≈ ${youPay}`}
-                unitPrice={unitPrice}
-                marginBps={marginBps}
-                fiat={doc.fiat}
-                asset={asset}
-                holds={t.priceHeldTake}
-                fee={feeLine}
-                loading={(price.type === 'floating' && quote.loading && !quote.data) || (rates.loading && !rates.data)}
-              />
-            )}
-
-            {/* Without the fee no amount can be priced, so Take offer stays off: say why, and offer to load it again. */}
-            {rates.error && !rates.data ? <RetryNotice title={t.feesError} error={rates.error} onRetry={rates.reload} /> : null}
-            {prep.error && !prep.data ? <RetryNotice title={t.prepError} error={prep.error} onRetry={prep.reload} /> : null}
-            {failure && (
-              <Notice tone="danger" title={t.notTaken}>
-                {failure}
-              </Notice>
-            )}
-
-            <div className="s-actions">
-              {wallet.status !== 'connected' ? (
+  // One step card (components/steps/): who sells and that the offer is on mainnet, how much the money buys at the
+  // price the trade will use, the escrow's promise in one line, then the amount and the one button. The offer's
+  // methods and window close the card; the price rules, the fee explained and what taking starts are in the details.
+  return (
+    <>
+      <StepLayout
+        card={
+          <StepCard
+            level={1}
+            turn="you"
+            turnLabel={party}
+            tag={<StepTag kind="chain">{t.offerOnMainnet}</StepTag>}
+            title={t.titleBuy(asset.symbol)}
+            figure={expired ? undefined : (big ?? (loading ? '…' : '—'))}
+            // The figure answers "what do I get" (or "what do I pay", typing in coins), so the line under it says which.
+            figureNote={
+              expired
+                ? undefined
+                : unitPrice
+                  ? `${mode === 'fiat' ? t.youGet : t.youPay} · 1 ${asset.symbol} = ${formatFiat(applyMargin(unitPrice, marginBps), doc.fiat)}`
+                  : loading
+                    ? undefined
+                    : t.priceUnavailable
+            }
+            status={<StatusLine tone="escrow">{m.steps.payAfterLock}</StatusLine>}
+            alert={
+              <>
+                {expired && (
+                  <Notice tone="attention" title={t.expired}>
+                    {t.expiredBody}
+                  </Notice>
+                )}
+                {/* Without the fee no amount can be priced, so Take offer stays off: say why, and offer to load it again. */}
+                {rates.error && !rates.data ? <RetryNotice title={t.feesError} error={rates.error} onRetry={rates.reload} /> : null}
+                {prep.error && !prep.data ? <RetryNotice title={t.prepError} error={prep.error} onRetry={prep.reload} /> : null}
+                {failure && (
+                  <Notice tone="danger" title={t.notTaken}>
+                    {failure}
+                  </Notice>
+                )}
+              </>
+            }
+            actions={
+              wallet.status !== 'connected' ? (
                 <Button
                   variant="primary"
                   busy={wallet.status === 'pairing' || wallet.status === 'connecting'}
@@ -345,34 +351,72 @@ function TakeOffer({ offer }: { offer: Offer }) {
                   // Say why the button waits: a long-used wallet takes a few seconds to find a fresh address.
                   note={!prep.data ? findingNote : t.noSignature}
                 >
-                  {/* Only the coins: the fiat is re-quoted when the offer is taken, so the well above gives it with ≈. */}
+                  {/* Only the coins: the fiat is re-quoted when the offer is taken, so the figure above gives it with ≈. */}
                   {t.takeBuy(formatAmount(amount!, asset))}
                 </Button>
-              )}
+              )
+            }
+            footer={
+              <span className="cf-small cf-muted">
+                {doc.paymentMethods.map(paymentMethodLabel).join(' · ')} · {formatPaymentWindow(doc.paymentWindowSec)}
+              </span>
+            }
+          >
+            <div className="cf-field" data-invalid={!inRange || undefined}>
+              {/* Pesos or coins for every coin: a PUSD buyer thinks in their own money as much as a BCH buyer. */}
+              <div className="tk-label">
+                <label htmlFor="amount">{mode === 'fiat' ? t.youPay : t.youGet}</label>
+                <div className="cf-seg" role="group" aria-label={t.typeIn}>
+                  <button type="button" aria-pressed={mode === 'fiat'} disabled={!priced} title={priced ? undefined : t.priceUnavailable} onClick={() => chooseMode('fiat')}>
+                    {doc.fiat}
+                  </button>
+                  <button type="button" aria-pressed={mode === 'coin'} onClick={() => chooseMode('coin')}>
+                    {asset.symbol}
+                  </button>
+                </div>
+              </div>
+              <div className="cf-inputgroup">
+                <input
+                  id="amount"
+                  className="cf-input"
+                  data-mono={mode === 'coin' || undefined}
+                  inputMode="decimal"
+                  value={input}
+                  aria-invalid={!inRange || undefined}
+                  aria-describedby="amount-hint"
+                  onChange={(e) => (mode === 'fiat' ? setFiatInput(e.target.value) : setCoinInput(e.target.value))}
+                />
+                <span className="cf-addon">{mode === 'fiat' ? doc.fiat : asset.symbol}</span>
+              </div>
+              {/* Tied to the field and announced when it turns into an error, so the limits are heard as well as seen.
+                  The fee's amount stays here, beside the money it is part of; its explanation is in the details. */}
+              <span className="cf-hint" id="amount-hint" aria-live="polite">
+                {mode === 'fiat'
+                  ? inRange
+                    ? t.between(fiatRange)
+                    : result.state === 'invalid'
+                      ? t.enterMoney(fiatRange)
+                      : t.outside(fiatRange)
+                  : inRange
+                    ? t.betweenDot(coinRange)
+                    : t.enterBetween(coinRange)}
+                {inRange && feeFiat && ` · ${m.steps.feeShort(buyerFeeBps / 100, formatFiatAmount(feeFiat, doc.fiat))}`}
+              </span>
             </div>
-            {/* What reassures a first-time buyer, under the button instead of a box above it: what it costs, and what
-                taking starts. "You pay only once the coins are locked" is the escrow's whole promise to the buyer. */}
-            <p className="cf-small cf-muted">
-              <strong>{t.noBchNeeded}</strong>{' '}
-              {identity ? t.freeWithWallet(prep.data?.fresh !== false, asset.symbol) : t.freeNoWallet}
-            </p>
-            <p className="cf-small cf-muted">
-              <strong>{t.nextTitle}</strong> {t.nextTake(asset.symbol)}
-            </p>
-          </div>
-        </section>
-      )}
-
-      <OfferDetails
-        offer={offer}
-        party="seller"
-        quote={verified}
-        payout={identity ? { address: payout, fresh: prep.data?.fresh !== false } : null}
+            {doc.terms && (
+              <details className="tk-terms cf-small cf-muted">
+                <summary>
+                  {t.terms} {doc.terms}
+                </summary>
+              </details>
+            )}
+          </StepCard>
+        }
       />
+      {details}
     </>
   );
 }
-
 
 // --- Selling to a buy offer (Take-Buy) ---
 
@@ -707,6 +751,8 @@ function OfferDetails(props: {
   party: 'seller' | 'buyer';
   quote: PriceQuote | null;
   payout: { address: string | null; fresh: boolean } | null;
+  /** Lines about taking the offer (the price rule, the fee, what taking starts), above the identifiers. */
+  notes?: ReactNode;
 }) {
   const { offer } = props;
   const doc = offer.document;
@@ -714,6 +760,7 @@ function OfferDetails(props: {
   const t = m.take;
   return (
     <Details summary={t.offerDetails} tag={<ProvenanceTag kind="chain">{m.common.onChain}</ProvenanceTag>}>
+      {props.notes && <div className="cf-stack" data-gap="2">{props.notes}</div>}
       <dl className="cf-dl">
         <dt>{t.offer}</dt>
         <dd>

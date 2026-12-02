@@ -11,6 +11,8 @@ import {
   createChatFeed,
   createChatReader,
   markMessagesRead,
+  lastRead,
+  unreadCount,
   sendChatImage,
   sendChatMessage,
   type ChatLine,
@@ -37,12 +39,26 @@ const POLL_MS = 3000;
 // Within this many pixels of the end the list counts as scrolled to the newest message.
 const BOTTOM_SLACK = 24;
 
-export function TradeChat({ trade, role }: { trade: Trade; role: ChatRole }) {
+export function TradeChat({
+  trade,
+  role,
+  bare = false,
+  visible = true,
+  onUnread,
+}: {
+  trade: Trade;
+  role: ChatRole;
+  bare?: boolean;
+  /** False while the chat sits in a closed sheet or a hidden tab: nothing is marked read until it is shown. */
+  visible?: boolean;
+  /** Messages from the other person not read yet, for the button or tab that opens a hidden chat. */
+  onUnread?: (count: number) => void;
+}) {
   const t = useMessages().chat;
   const sessionKey = readSessionKey(trade.id);
   const state = chatState(trade, role, sessionKey);
   useCloseOnTime(trade, state);
-  const sectionRef = useRef<HTMLElement>(null);
+  const sectionRef = useRef<HTMLElement & HTMLDivElement>(null);
   const [params] = useSearchParams();
   const wantsChat = params.has('chat');
 
@@ -57,7 +73,9 @@ export function TradeChat({ trade, role }: { trade: Trade; role: ChatRole }) {
   let body: ReactNode;
   if (state === 'open' || state === 'closed') {
     // A new key when the trade ends: the closed chat fetches once and stops polling.
-    body = <ChatThread key={state} trade={trade} role={role} sessionKey={sessionKey} open={state === 'open'} />;
+    body = (
+      <ChatThread key={state} trade={trade} role={role} sessionKey={sessionKey} open={state === 'open'} visible={visible} onUnread={onUnread} />
+    );
   } else if (state === 'no-key') {
     body = <Notice tone="attention">{noChatKey()}</Notice>;
   } else {
@@ -66,6 +84,16 @@ export function TradeChat({ trade, role }: { trade: Trade; role: ChatRole }) {
         <div className="cf-msg" data-system>
           {notOpenText(t, trade, role)}
         </div>
+      </div>
+    );
+  }
+
+  // Inside the step's support panel the tab or the sheet already names the chat: no card and no heading of its own.
+  if (bare) {
+    return (
+      <div ref={sectionRef} id="chat" className="tr-chat" data-bare>
+        <p className="cf-small cf-muted">{t.encrypted}</p>
+        {body}
       </div>
     );
   }
@@ -107,7 +135,21 @@ function notOpenText(t: Messages['chat'], trade: Trade, role: ChatRole): string 
   return accepter === role ? t.opensOnYourAccept : t.opensOnTheirAccept(accepter);
 }
 
-function ChatThread({ trade, role, sessionKey, open }: { trade: Trade; role: ChatRole; sessionKey: string | null; open: boolean }) {
+function ChatThread({
+  trade,
+  role,
+  sessionKey,
+  open,
+  visible,
+  onUnread,
+}: {
+  trade: Trade;
+  role: ChatRole;
+  sessionKey: string | null;
+  open: boolean;
+  visible: boolean;
+  onUnread?: (count: number) => void;
+}) {
   const { identity } = useWallet();
   const t = useMessages().chat;
   // The feed holds what was received, so each poll asks only for the messages it has not seen.
@@ -129,13 +171,15 @@ function ChatThread({ trade, role, sessionKey, open }: { trade: Trade; role: Cha
     reader.read(messages).then((read) => {
       if (!current) return;
       setLines(read);
-      // Shown now, so read: the counters in the header drop at once.
-      markMessagesRead(trade.id, messages);
+      // Shown now, so read: the counters in the header drop at once. A chat behind a closed sheet or a hidden tab is
+      // not shown, so it only counts what is new for the button that opens it.
+      if (visible) markMessagesRead(trade.id, messages);
+      onUnread?.(visible ? 0 : unreadCount(messages, role, lastRead(trade.id)));
     });
     return () => {
       current = false;
     };
-  }, [poll.data, reader, trade.id]);
+  }, [poll.data, reader, trade.id, visible, role, onUnread]);
 
   // The list follows new messages only when the reader was already at the newest one, or just sent one; someone
   // scrolled up to read history is left where they are. Only the list scrolls, never the page.

@@ -6,6 +6,7 @@ import { ArbiterList } from './pages/ArbiterList';
 import { Chats } from './pages/Chats';
 import { CreateOffer } from './pages/CreateOffer';
 import { DevComponents } from './pages/DevComponents';
+import { DevSteps } from './pages/DevSteps';
 import { Home } from './pages/Home';
 import { Landing } from './pages/Landing';
 import { MyOffers } from './pages/MyOffers';
@@ -65,6 +66,7 @@ export function App() {
         <Route path="transparency" element={<Transparency />} />
         <Route path="roadmap" element={<Roadmap />} />
         {import.meta.env.DEV && <Route path="dev/components" element={<DevComponents />} />}
+        {import.meta.env.DEV && <Route path="dev/steps" element={<DevSteps />} />}
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
