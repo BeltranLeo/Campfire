@@ -5,7 +5,9 @@ import { aliasFor } from '../alias';
 import { verifyPriceQuote, type PriceQuote } from '../../protocol/trades.js';
 import type { TradeFee } from '../../protocol/fees.js';
 import { apiGet, apiPost, type Offer, type Reputation, type Trade } from '../api';
-import { ActionCard } from '../components/ActionCard';
+import { StatusLine, StepCard, StepDeadline, turnLabel, type StepFrame } from '../components/steps/StepCard';
+import { ProblemButton } from '../components/steps/Support';
+import { useSubStep } from '../hooks/useSubStep';
 import { Button } from '../components/Button';
 import { DisputeForm } from '../components/DisputeForm';
 import { useAdvanced } from '../advanced';
@@ -67,17 +69,51 @@ const BCH = { symbol: 'BCH', decimals: 8, isBch: true } as const;
 /** Stands in for localStorage when the browser blocks it: nothing is saved, nothing is found. */
 const NO_STORE = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
 
+/** The payment details typed for a trade, kept in this tab only. */
+function draftKey(tradeId: string) {
+  return `campfire.paydraft:${tradeId}`;
+}
+function readDraft(tradeId: string): PaymentFields {
+  try {
+    const raw = sessionStorage.getItem(draftKey(tradeId));
+    return raw ? { ...EMPTY_PAYMENT_FIELDS, ...(JSON.parse(raw) as Partial<PaymentFields>) } : EMPTY_PAYMENT_FIELDS;
+  } catch {
+    return EMPTY_PAYMENT_FIELDS;
+  }
+}
+function writeDraft(tradeId: string, fields: PaymentFields) {
+  try {
+    sessionStorage.setItem(draftKey(tradeId), JSON.stringify(fields));
+  } catch {
+    // Storage blocked: the fields still work, they are just not kept across a reload.
+  }
+}
+
 type Action = 'accept' | 'decline' | 'deposit' | 'release' | 'dispute' | 'withdraw';
 
-export function SellerAction(props: { trade: Trade; amount: string; fiat: string; onUpdate: (t: Trade) => void }) {
-  const { trade } = props;
+export function SellerAction(props: { trade: Trade; amount: string; fiat: string; frame: StepFrame; onUpdate: (t: Trade) => void }) {
+  const { trade, frame } = props;
   const wallet = useWallet();
   const { identity, xpubs } = wallet;
   const { busy, error, run } = useTradeAction<Action>(trade, identity, props.onUpdate);
   const messages = useMessages();
   const t = messages.seller;
   const tp = messages.tradePage;
-  const [fields, setFields] = useState<PaymentFields>(EMPTY_PAYMENT_FIELDS);
+  const s = messages.steps;
+  // The payment details being typed, kept for this tab (sessionStorage) so a reload or the page's polling between the
+  // sub-steps does not lose them. They leave the browser only sealed for the buyer.
+  const [fields, setFieldsState] = useState<PaymentFields>(() => readDraft(trade.id));
+  const setFields = (next: PaymentFields) => {
+    setFieldsState(next);
+    writeDraft(trade.id, next);
+  };
+  // Accepting is three screens on a sell offer (the request, how you get paid, the lock) and two on a buy offer (how
+  // you get paid, the lock); releasing is two (check your bank, release). The browser keeps where the seller is.
+  const [acceptStep, setAcceptStep] = useSubStep(trade.id, trade.status, ['review', 'details', 'lock'] as const);
+  const [releaseStep, setReleaseStep] = useSubStep(trade.id, trade.status, ['check', 'release'] as const);
+  // In a dispute the seller can still release once the payment shows up: the same two screens, after a first one that
+  // says what the dispute is.
+  const [disputeStep, setDisputeStep] = useSubStep(trade.id, trade.status, ['wait', 'check', 'release'] as const);
   // The fields travel as one text, sealed for the buyer; '' while nothing is typed, so an earlier saved version counts.
   const details = composePaymentDetails(fields, trade.fiat);
   const detailsReady = paymentFieldsReady(fields, trade.fiat);
@@ -277,11 +313,6 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
       {error.message}
     </Notice>
   );
-  const disputeButton = !disputing && (
-    <Button variant="arbiter" disabled={busy !== null} onClick={() => setDisputing(true)}>
-      {t.openDispute}
-    </Button>
-  );
   const disputeForm = disputing && (
     <DisputeForm reasons={disputeReasons()} busy={busy === 'dispute'} locked={busy !== null} onSend={openDispute} onBack={() => setDisputing(false)} />
   );
@@ -333,20 +364,16 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
       </>
     ),
   };
-  const releaseChecks = (
-    <>
-      <Notice tone="attention" title={t.bankOnly}>
-        {t.bankOnlyBody(isBch)}
-      </Notice>
-      <div className="cf-stack" data-gap="2">
-        {RELEASE_CHECKS.map((check) => (
-          <label key={check} className="s-tick">
-            <input type="checkbox" checked={ticked.has(check)} disabled={busy !== null} onChange={(e) => tick(check, e.target.checked)} />
-            <span>{checkLabels[check]}</span>
-          </label>
-        ))}
-      </div>
-    </>
+  // "Only your bank app counts" is the status line of the steps that show these.
+  const checkBoxes = (
+    <div className="cf-stack" data-gap="2">
+      {RELEASE_CHECKS.map((check) => (
+        <label key={check} className="s-tick">
+          <input type="checkbox" checked={ticked.has(check)} disabled={busy !== null} onChange={(e) => tick(check, e.target.checked)} />
+          <span>{checkLabels[check]}</span>
+        </label>
+      ))}
+    </div>
   );
   // Releasing cannot be undone, so the button is red (danger), not the Brasa of an ordinary next step.
   const releaseButton = () => (
@@ -362,6 +389,8 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
   );
 
   const savedDetails = trade.side === 'buy' ? loadSavedDetails(browserStore() ?? NO_STORE, trade.id) : null;
+  // The details count as given when typed in full, or, on a buy offer, when an earlier attempt already sealed them.
+  const detailsGiven = details === '' ? savedDetails !== null : detailsReady;
 
   // The price moved against the taker while the request waited: on a buy offer the seller took it and confirms; on a
   // sell offer the seller published it and waits.
@@ -373,28 +402,51 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
     );
   }
 
+  // What every step of this card shares.
+  const card = { level: 1 as const, rail: progress, tag: frame.tag };
+  const back = (to: () => void) => ({ label: messages.create.back, onClick: to });
+  const prepNotices = (
+    <>
+      {walletNotices}
+      {failure}
+      {/* Locking needs the wallet's next keys: if looking them up failed, say so here, with a retry, instead of leaving
+          the button off with no reason. */}
+      {prep.error && !prep.data ? <RetryNotice title={messages.common.prepError} error={prep.error} onRetry={prep.reload} /> : null}
+    </>
+  );
+  // The ways out once the coins are locked: the seller can only ask the arbiter (the buyer is the one who cancels).
+  const problem = (label: string, intro?: ReactNode) => (
+    <ProblemButton label={label}>
+      <div className="cf-stack">
+        {intro}
+        {failure}
+        {disputeForm || (
+          <Button block variant="arbiter" disabled={busy !== null} onClick={() => setDisputing(true)}>
+            {t.openDispute}
+          </Button>
+        )}
+      </div>
+    </ProblemButton>
+  );
+
   if (trade.side === 'buy' && trade.status === 'Requested') {
     // Invented copy: the design shows the buyer's side of this wait only.
     return (
-      <ActionCard
+      <StepCard
+        {...card}
         turn="other"
-        progress={progress}
+        turnLabel={turnLabel('other', frame.name)}
         title={t.waitingBuyer}
-        reassurance={t.nothingLockedYet}
-        deadline={
-          window && (
-            <>
-              <Countdown deadline={window.deadline} windowSec={window.windowSec} />
-              <span className="cf-small cf-muted">{t.leftForBuyer}</span>
-            </>
-          )
+        figure={props.amount}
+        figureNote={s.forWhat(props.fiat)}
+        status={
+          <StatusLine tone="escrow" deadline={window && <StepDeadline deadline={window.deadline} windowSec={window.windowSec} label={s.left} />}>
+            {t.nothingLockedYet}
+          </StatusLine>
         }
-      >
-        <p className="cf-muted">{t.whenBuyerAccepts(deposit)}</p>
-        {walletNotices}
-        {failure}
-        <div className="s-actions">
-          {/* Nothing is on-chain before the buyer accepts, so taking the request back needs no signature. */}
+        alert={prepNotices}
+        actions={
+          // Nothing is on-chain before the buyer accepts, so taking the request back needs no signature.
           <Button
             busy={busy === 'withdraw'}
             disabled={busy !== null && busy !== 'withdraw'}
@@ -406,198 +458,307 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
           >
             {tp.cancelRequest}
           </Button>
-        </div>
-      </ActionCard>
+        }
+      >
+        <p className="cf-small cf-muted">{t.whenBuyerAccepts(deposit)}</p>
+      </StepCard>
     );
   }
 
   if (trade.side === 'buy' && trade.status === 'Accepted') {
+    const deadline = trade.fundingDeadline && <StepDeadline deadline={trade.fundingDeadline} windowSec={1800} label={s.left} />;
+    // Two screens: how the buyer pays you, then the lock. The lock waits for the details.
+    if (acceptStep === 'lock' && detailsGiven) {
+      return (
+        <StepCard
+          {...card}
+          turn="you"
+          turnLabel={turnLabel('you', frame.name)}
+          back={back(() => setAcceptStep('details'))}
+          title={t.lockForTrade(lockLabel)}
+          status={
+            <StatusLine tone="escrow" deadline={deadline}>
+              {t.contractOnly}
+            </StatusLine>
+          }
+          alert={prepNotices}
+          actions={
+            <Button
+              variant="primary"
+              signs
+              busy={busy === 'deposit'}
+              busyLabel={busyStep.label}
+              disabled={short || !detailsGiven || (busy !== null && busy !== 'deposit')}
+              onClick={depositOnly}
+            >
+              {t.lockForTrade(lockLabel)}
+            </Button>
+          }
+        >
+          <p className="cf-small cf-muted">{t.youLock(deposit, breakdown)}</p>
+          <FeeNote fees={trade.fees} paidBack={Boolean(trade.buyerFeeBps)} />
+        </StepCard>
+      );
+    }
     return (
-      <ActionCard
+      <StepCard
+        {...card}
         turn="you"
-        progress={progress}
-        title={t.buyerAccepted(isBch)}
-        reassurance={t.contractOnly}
-        deadline={
-          trade.fundingDeadline && (
-            <>
-              <Countdown deadline={trade.fundingDeadline} windowSec={1800} />
-              <span className="cf-small cf-muted">{t.leftToLockThen(isBch)}</span>
-            </>
-          )
+        turnLabel={turnLabel('you', frame.name)}
+        title={s.howPaid}
+        status={
+          <StatusLine tone="escrow" deadline={deadline}>
+            {t.buyerAccepted(isBch)}
+          </StatusLine>
+        }
+        actions={
+          <Button variant="primary" disabled={!detailsGiven} onClick={() => setAcceptStep('lock')}>
+            {messages.create.continue}
+          </Button>
         }
       >
-        <PaymentFieldsForm
-          fields={fields}
-          fiat={trade.fiat}
-          onChange={setFields}
-          title={t.howToPay}
-          saved={savedDetails !== null}
-          hint={t.sealedHint(isBch)}
-        />
-        <p className="cf-small cf-muted">{t.youLock(deposit, breakdown)}</p>
-        <FeeNote fees={trade.fees} paidBack={Boolean(trade.buyerFeeBps)} />
-        {walletNotices}
-        {failure}
-        <div className="s-actions">
-          <Button
-            variant="primary"
-            signs
-            busy={busy === 'deposit'}
-            busyLabel={busyStep.label}
-            disabled={short || (details === '' ? !savedDetails : !detailsReady) || (busy !== null && busy !== 'deposit')}
-            onClick={depositOnly}
-          >
-            {t.lockForTrade(lockLabel)}
-          </Button>
-        </div>
-      </ActionCard>
+        <PaymentFieldsForm fields={fields} fiat={trade.fiat} onChange={setFields} title={t.howToPay} hideTitle foldNote saved={savedDetails !== null} hint={t.sealedHint(isBch)} />
+      </StepCard>
     );
   }
 
   switch (trade.status) {
-    case 'Requested':
-      // One card: what the seller gives and gets, how that compares with the market, who is asking, how to be paid.
-      return (
-        <ActionCard
-          turn="you"
-          progress={progress}
-          title={t.acceptBuyer}
-          deadline={
-            window && (
+    case 'Requested': {
+      // Three screens: the request (what you give and get, who asks), how the buyer pays you, then accept and lock in
+      // one signature. Only the last one does anything; the first two are this browser's.
+      const deadline = window && <StepDeadline deadline={window.deadline} windowSec={window.windowSec} label={s.toAccept} />;
+      const status = (
+        <StatusLine tone={expired ? 'attention' : 'escrow'} deadline={deadline}>
+          {s.nothingLocked}
+        </StatusLine>
+      );
+      const expiredNotice = expired && (
+        <Notice tone="attention" title={t.expired}>
+          {t.expiredBody}
+        </Notice>
+      );
+      if (acceptStep === 'lock' && detailsReady) {
+        return (
+          <StepCard
+            {...card}
+            rail={{ labels: progress?.labels ?? messages.trade.sellerSteps, current: 1 }}
+            turn="you"
+            turnLabel={turnLabel('you', frame.name)}
+            back={back(() => setAcceptStep('details'))}
+            title={t.acceptAndLock(lockLabel)}
+            status={status}
+            alert={
               <>
-                <Countdown deadline={window.deadline} windowSec={window.windowSec} />
-                <span className="cf-small cf-muted">{t.leftToAcceptPrice}</span>
+                {expiredNotice}
+                {prepNotices}
               </>
-            )
+            }
+            actions={
+              <Button
+                variant="primary"
+                signs
+                busy={busy === 'accept' || busy === 'deposit'}
+                busyLabel={busyStep.label}
+                disabled={expired || !detailsReady || !prep.data || short || (busy !== null && busy !== 'accept' && busy !== 'deposit')}
+                onClick={acceptAndDeposit}
+                note={!prep.data && !prep.error ? findingNote : undefined}
+              >
+                {t.acceptAndLock(lockLabel)}
+              </Button>
+            }
+          >
+            <p className="cf-small cf-muted">{t.youLock(deposit, breakdown)}</p>
+            <FeeNote fees={trade.fees} paidBack={Boolean(trade.buyerFeeBps)} />
+          </StepCard>
+        );
+      }
+      if (acceptStep !== 'review') {
+        return (
+          <StepCard
+            {...card}
+            turn="you"
+            turnLabel={turnLabel('you', frame.name)}
+            back={back(() => setAcceptStep('review'))}
+            title={s.howPaid}
+            status={status}
+            alert={expiredNotice}
+            actions={
+              <Button variant="primary" disabled={!detailsReady || expired} onClick={() => setAcceptStep('lock')}>
+                {messages.create.continue}
+              </Button>
+            }
+          >
+            <PaymentFieldsForm fields={fields} fiat={trade.fiat} onChange={setFields} title={t.howToPay} hideTitle foldNote hint={t.sealedHintShort} />
+          </StepCard>
+        );
+      }
+      return (
+        <StepCard
+          {...card}
+          turn="you"
+          turnLabel={turnLabel('you', frame.name)}
+          title={t.acceptBuyer}
+          figure={props.fiat}
+          figureNote={`${t.youReceive} · ${t.youGive} ${props.amount}`}
+          status={status}
+          alert={
+            <>
+              {expiredNotice}
+              {failure}
+            </>
           }
-        >
-          <DealSummary trade={trade} amount={props.amount} fiat={props.fiat} symbol={symbol} />
-          <BuyerLine trade={trade} />
-          <PaymentFieldsForm
-            fields={fields}
-            fiat={trade.fiat}
-            onChange={setFields}
-            title={t.howToPay}
-            hint={t.sealedHintShort}
-          />
-          {expired && (
-            <Notice tone="attention" title={t.expired}>
-              {t.expiredBody}
-            </Notice>
-          )}
-          {walletNotices}
-          {failure}
-          {/* Accept needs the wallet's next keys: if looking them up failed, say so here, with a retry, instead of
-              leaving the button off with no reason. */}
-          {prep.error && !prep.data ? <RetryNotice title={messages.common.prepError} error={prep.error} onRetry={prep.reload} /> : null}
-          <div className="s-actions">
-            <Button
-              variant="primary"
-              signs
-              busy={busy === 'accept' || busy === 'deposit'}
-              busyLabel={busyStep.label}
-              disabled={expired || !detailsReady || !prep.data || short || (busy !== null && busy !== 'accept' && busy !== 'deposit')}
-              onClick={acceptAndDeposit}
-            >
-              {t.acceptAndLock(lockLabel)}
+          actions={
+            <Button variant="primary" disabled={expired || busy !== null} onClick={() => setAcceptStep('details')}>
+              {messages.create.continue}
             </Button>
-            <Button busy={busy === 'decline'} disabled={busy !== null && busy !== 'decline'} onClick={decline}>
+          }
+          footer={
+            <Button variant="ghost" size="sm" busy={busy === 'decline'} disabled={busy !== null && busy !== 'decline'} onClick={decline}>
               {tp.decline}
             </Button>
-          </div>
-          {!prep.data && !prep.error && <span className="cf-small cf-subtle">{findingNote}</span>}
-          <Details summary={t.whatAccepting} tag={null}>
-            <div className="cf-stack" data-gap="2">
-              <p className="cf-small cf-muted">{t.acceptingBody(deposit, breakdown, isBch)}</p>
-              <FeeNote fees={trade.fees} paidBack={Boolean(trade.buyerFeeBps)} />
-              {trade.quote && (
-                <p className="cf-small cf-muted">{t.priceSigned}</p>
-              )}
-              <RequestTechnical trade={trade} />
-            </div>
-          </Details>
-        </ActionCard>
-      );
-    case 'Accepted':
-      return (
-        <ActionCard
-          turn="you"
-          progress={progress}
-          title={t.lockForTrade(lockLabel)}
-          reassurance={t.contractOnly}
-          deadline={
-            trade.fundingDeadline && (
-              <>
-                <Countdown deadline={trade.fundingDeadline} windowSec={1800} />
-                <span className="cf-small cf-muted">{t.leftToLockOrDrop}</span>
-              </>
-            )
           }
         >
-          <p className="cf-muted">{t.youLockShown(deposit, breakdown, isBch)}</p>
-          {walletNotices}
-          {failure}
-          <div className="s-actions">
+          <BuyerLine trade={trade} compact />
+          <DealSummary trade={trade} amount={props.amount} fiat={props.fiat} symbol={symbol} only="gain" />
+        </StepCard>
+      );
+    }
+    case 'Accepted':
+      return (
+        <StepCard
+          {...card}
+          turn="you"
+          turnLabel={turnLabel('you', frame.name)}
+          title={t.lockForTrade(lockLabel)}
+          status={
+            <StatusLine tone="escrow" deadline={trade.fundingDeadline && <StepDeadline deadline={trade.fundingDeadline} windowSec={1800} label={s.left} />}>
+              {t.contractOnly}
+            </StatusLine>
+          }
+          alert={prepNotices}
+          actions={
             <Button variant="primary" signs busy={busy === 'deposit'} busyLabel={busyStep.label} disabled={short || (busy !== null && busy !== 'deposit')} onClick={depositOnly}>
               {t.lock(lockLabel)}
             </Button>
-          </div>
-        </ActionCard>
+          }
+        >
+          <p className="cf-small cf-muted">{t.youLockShown(deposit, breakdown, isBch)}</p>
+        </StepCard>
       );
     case 'Funded': {
       const windowSec = trade.paymentDeadline && trade.fundedAt ? trade.paymentDeadline - trade.fundedAt : 0;
       return (
-        <ActionCard
+        <StepCard
+          {...card}
           turn="other"
-          progress={progress}
+          turnLabel={turnLabel('other', frame.name)}
           title={t.waitingPayment}
-          reassurance={t.onlyBuyerOrYou(isBch)}
-          deadline={
-            trade.paymentDeadline && (
-              <>
-                <Countdown deadline={trade.paymentDeadline} windowSec={windowSec} />
-                <span className="cf-small cf-muted">{t.leftForBuyerPay}</span>
-              </>
-            )
+          figure={props.fiat}
+          figureNote={s.forWhat(props.amount)}
+          status={
+            <StatusLine
+              tone="verified"
+              deadline={trade.paymentDeadline && <StepDeadline deadline={trade.paymentDeadline} windowSec={windowSec} label={s.left} />}
+            >
+              {t.onlyBuyerOrYou(isBch)}
+            </StatusLine>
           }
+          alert={failure}
+          footer={problem(s.problem)}
         >
-          <p className="cf-muted">{t.checkThenRelease}</p>
-          {failure}
-          {disputeForm}
-          <div className="s-actions">{disputeButton}</div>
-        </ActionCard>
+          <p className="cf-small cf-muted">{t.checkThenRelease}</p>
+        </StepCard>
       );
     }
-    case 'Paid':
+    case 'Paid': {
+      // Two screens: check the bank (the two ticks that stop the fake-screenshot scam), then release. The ticks are
+      // not kept across a reload, so a reload asks for them again before the release.
+      if (releaseStep === 'release' && releaseReady(ticked)) {
+        return (
+          <StepCard
+            {...card}
+            turn="you"
+            turnLabel={turnLabel('you', frame.name)}
+            back={back(() => setReleaseStep('check'))}
+            title={t.releaseTo(props.amount)}
+            figure={props.amount}
+            figureNote={s.forWhat(props.fiat)}
+            status={<StatusLine tone="attention">{t.bankOnlyBody(isBch)}</StatusLine>}
+            alert={failure}
+            actions={releaseButton()}
+          />
+        );
+      }
       return (
-        <ActionCard
+        <StepCard
+          {...card}
           turn="you"
-          progress={progress}
+          turnLabel={turnLabel('you', frame.name)}
           title={t.buyerSaysPaid}
-          reassurance={t.lockedUntilRelease(isBch)}
+          figure={props.fiat}
+          figureNote={s.forWhat(props.amount)}
+          status={<StatusLine tone="attention">{t.bankOnly}</StatusLine>}
+          alert={failure}
+          actions={
+            <Button variant="primary" disabled={!releaseReady(ticked)} onClick={() => setReleaseStep('release')}>
+              {messages.create.continue}
+            </Button>
+          }
+          footer={problem(t.notReceived, <p className="cf-small cf-muted">{t.notReceivedBody(isBch)}</p>)}
         >
-          {releaseChecks}
-          {failure}
-          {disputeForm}
-          <div className="s-actions">
-            {releaseButton()}
-            {disputeButton}
-          </div>
-          <Details summary={t.notReceived} tag={null}>
-            <p className="cf-small cf-muted">{t.notReceivedBody(isBch)}</p>
-          </Details>
-        </ActionCard>
+          {checkBoxes}
+        </StepCard>
       );
+    }
     case 'Disputed': {
       const opened = trade.disputedAt !== undefined ? formatDateTime(trade.disputedAt) : null;
+      if (disputeStep === 'release' && releaseReady(ticked)) {
+        return (
+          <StepCard
+            {...card}
+            turn="arbiter"
+            turnLabel={turnLabel('arbiter', frame.name)}
+            back={back(() => setDisputeStep('check'))}
+            title={t.releaseTo(props.amount)}
+            status={<StatusLine tone="attention">{t.bankOnlyBody(isBch)}</StatusLine>}
+            alert={failure}
+            actions={releaseButton()}
+          />
+        );
+      }
+      if (disputeStep !== 'wait') {
+        return (
+          <StepCard
+            {...card}
+            turn="arbiter"
+            turnLabel={turnLabel('arbiter', frame.name)}
+            back={back(() => setDisputeStep('wait'))}
+            title={t.buyerSaysPaid}
+            figure={props.fiat}
+            status={<StatusLine tone="attention">{t.bankOnly}</StatusLine>}
+            actions={
+              <Button variant="primary" disabled={!releaseReady(ticked)} onClick={() => setDisputeStep('release')}>
+                {messages.create.continue}
+              </Button>
+            }
+          >
+            {checkBoxes}
+          </StepCard>
+        );
+      }
       return (
-        <ActionCard turn="arbiter" title={tp.reviewing}>
-          <p className="cf-muted">{t.disputeBy(trade.disputedBy === 'seller', opened)}</p>
-          {releaseChecks}
-          {failure}
-          <div className="s-actions">{releaseButton()}</div>
-        </ActionCard>
+        <StepCard
+          {...card}
+          turn="arbiter"
+          turnLabel={turnLabel('arbiter', frame.name)}
+          title={tp.reviewing}
+          figure={props.amount}
+          figureNote={s.forWhat(props.fiat)}
+          alert={failure}
+          actions={<Button onClick={() => setDisputeStep('check')}>{s.receivedPayment}</Button>}
+        >
+          <p className="cf-small cf-muted">{t.disputeBy(trade.disputedBy === 'seller', opened)}</p>
+        </StepCard>
       );
     }
     default:
@@ -617,14 +778,30 @@ function PaymentFieldsForm(props: {
   hint: ReactNode;
   /** An earlier, sealed version exists: empty fields keep it. */
   saved?: boolean;
+  /** The step card's title already says what the fields are for: the legend stays for screen readers only. */
+  hideTitle?: boolean;
+  /** The optional note behind a fold, so the two fields that matter and the button fit on a phone. */
+  foldNote?: boolean;
 }) {
   const { fields } = props;
   const t = useMessages().seller;
   const set = (patch: Partial<PaymentFields>) => props.onChange({ ...fields, ...patch });
   const tooLong = composePaymentDetails(fields, props.fiat).length > MAX_DETAILS_LENGTH;
+  const noteField = (
+    <input
+      id="pay-note"
+      className="cf-input"
+      aria-label={props.foldNote ? t.noteLabel : undefined}
+      autoComplete="off"
+      maxLength={200}
+      placeholder={t.notePlaceholder}
+      value={fields.note}
+      onChange={(e) => set({ note: e.target.value })}
+    />
+  );
   return (
     <fieldset className="s-paymentfields">
-      <legend>{props.title}</legend>
+      <legend className={props.hideTitle ? 'st-sr' : undefined}>{props.title}</legend>
       {props.saved && <span className="cf-small cf-muted">{t.savedKept}</span>}
       <div className="cf-field">
         <label htmlFor="pay-account">{t.accountLabel(props.fiat)}</label>
@@ -634,19 +811,22 @@ function PaymentFieldsForm(props: {
         <label htmlFor="pay-holder">{t.holder}</label>
         <input id="pay-holder" className="cf-input" autoComplete="off" maxLength={120} value={fields.holder} onChange={(e) => set({ holder: e.target.value })} />
       </div>
-      <div className="cf-field" data-invalid={tooLong || undefined}>
-        <label htmlFor="pay-note">{t.noteLabel}</label>
-        <input
-          id="pay-note"
-          className="cf-input"
-          autoComplete="off"
-          maxLength={200}
-          placeholder={t.notePlaceholder}
-          value={fields.note}
-          onChange={(e) => set({ note: e.target.value })}
-        />
-        <span className="cf-hint">{tooLong ? t.tooLong(MAX_DETAILS_LENGTH) : props.hint}</span>
-      </div>
+      {props.foldNote ? (
+        <>
+          {/* Open by itself when a note was already typed, or when it makes the details too long. */}
+          <details className="st-fold" open={fields.note !== '' || tooLong || undefined}>
+            <summary>{t.noteLabel}</summary>
+            {noteField}
+          </details>
+          <span className="cf-hint">{tooLong ? t.tooLong(MAX_DETAILS_LENGTH) : props.hint}</span>
+        </>
+      ) : (
+        <div className="cf-field" data-invalid={tooLong || undefined}>
+          <label htmlFor="pay-note">{t.noteLabel}</label>
+          {noteField}
+          <span className="cf-hint">{tooLong ? t.tooLong(MAX_DETAILS_LENGTH) : props.hint}</span>
+        </div>
+      )}
     </fieldset>
   );
 }
@@ -677,7 +857,20 @@ function formatSignedPercent(ratio: number): string {
  * from a market-price offer carries the signed quote it was priced with; a fixed-price one does not, so the current
  * oracle price is read only to compare, and says so.
  */
-function DealSummary({ trade, amount, fiat, symbol }: { trade: Trade; amount: string; fiat: string; symbol: string }) {
+export function DealSummary({
+  trade,
+  amount,
+  fiat,
+  symbol,
+  only,
+}: {
+  trade: Trade;
+  amount: string;
+  fiat: string;
+  symbol: string;
+  /** "gain": only the line that compares with selling at market, for the step card; the rest is in the details. */
+  only?: 'gain';
+}) {
   const t = useMessages().seller;
   const pair = `${symbol}/${trade.fiat}`;
   const bchPair = `BCH/${trade.fiat}`;
@@ -703,6 +896,20 @@ function DealSummary({ trade, amount, fiat, symbol }: { trade: Trade; amount: st
   const costsFiat = bchPrice !== null ? (Number(costs) / 1e8) * bchPrice : null;
   const net = gain !== null && costsFiat !== null ? gain - costsFiat : null;
   const result = net ?? gain;
+
+  const gainLine = result !== null && marketValue !== null && (
+    <div className="s-deal__gain" data-sign={result < 0 ? 'negative' : 'positive'}>
+      <span>{t.gain(result < 0)}</span>
+      <strong className="cf-amount">
+        {net !== null ? '≈ ' : ''}
+        {formatSignedFiat(result, trade.fiat)}
+      </strong>
+      {net !== null && gain !== null && costsFiat !== null && (
+        <span className="cf-small cf-muted">{t.gainBreakdown(formatSignedFiat(gain, trade.fiat), formatFiat(costsFiat, trade.fiat))}</span>
+      )}
+    </div>
+  );
+  if (only === 'gain') return gainLine || null;
 
   return (
     <div className="cf-well cf-stack s-deal" data-gap="3">
@@ -745,24 +952,47 @@ function DealSummary({ trade, amount, fiat, symbol }: { trade: Trade; amount: st
           {costsFiat !== null && <span className="cf-small cf-muted"> ≈ {formatFiat(costsFiat, trade.fiat)}</span>}
         </dd>
       </dl>
-      {result !== null && marketValue !== null && (
-        <div className="s-deal__gain" data-sign={result < 0 ? 'negative' : 'positive'}>
-          <span>{t.gain(result < 0)}</span>
-          <strong className="cf-amount">
-            {net !== null ? '≈ ' : ''}
-            {formatSignedFiat(result, trade.fiat)}
-          </strong>
-          {net !== null && gain !== null && costsFiat !== null && (
-            <span className="cf-small cf-muted">{t.gainBreakdown(formatSignedFiat(gain, trade.fiat), formatFiat(costsFiat, trade.fiat))}</span>
-          )}
-        </div>
+      {gainLine}
+    </div>
+  );
+}
+
+/**
+ * What the seller's step card leaves to the details panel: the deal in full and, while a request waits, what accepting
+ * does, the fees, the price rule and the buyer's keys.
+ */
+export function SellerDetailsNotes({ trade, amount, fiat }: { trade: Trade; amount: string; fiat: string }) {
+  const messages = useMessages();
+  const t = messages.seller;
+  const { symbol } = assetInfo(trade.asset, trade.assetDecimals, useConfig());
+  const isBch = trade.asset === 'BCH';
+  const funding = expectedEscrowFunding(trade);
+  const deposit = isBch ? formatAmount(funding.satoshis, BCH) : t.depositPlus(amount, formatBch(funding.satoshis));
+  const breakdown = isBch
+    ? t.breakdownBch(formatAmount(trade.amount, BCH), formatBch(1000n))
+    : t.breakdownToken(amount, formatBch(funding.satoshis - 1000n), formatBch(1000n));
+  const waiting = trade.status === 'Requested' || trade.status === 'Accepted';
+  return (
+    <div className="cf-stack" data-gap="3">
+      {fiat && <DealSummary trade={trade} amount={amount} fiat={fiat} symbol={symbol} />}
+      {trade.status === 'Requested' && <BuyerLine trade={trade} />}
+      {(trade.status === 'Paid' || trade.status === 'Disputed') && <p className="cf-small cf-muted">{t.lockedUntilRelease(isBch)}</p>}
+      {waiting && (
+        <>
+          <p className="cf-small cf-muted">{t.nothingLockedYet}</p>
+          <h3 className="cf-heading">{t.whatAccepting}</h3>
+          <p className="cf-small cf-muted">{t.acceptingBody(deposit, breakdown, isBch)}</p>
+          <FeeNote fees={trade.fees} paidBack={Boolean(trade.buyerFeeBps)} />
+          {trade.quote && <p className="cf-small cf-muted">{t.priceSigned}</p>}
+          <RequestTechnical trade={trade} />
+        </>
       )}
     </div>
   );
 }
 
 /** Who asks, in one line. The count is Campfire's own, so it says so. */
-function BuyerLine({ trade }: { trade: Trade }) {
+function BuyerLine({ trade, compact = false }: { trade: Trade; compact?: boolean }) {
   const reputation = usePoll(() => apiGet<Reputation>(`/api/identities/${trade.buyerIdentity}/reputation`), trade.buyerIdentity);
   const rep = reputation.data;
   const messages = useMessages();
@@ -781,7 +1011,8 @@ function BuyerLine({ trade }: { trade: Trade }) {
           <Skeleton width={140} />
         )}
       </span>
-      <span className="cf-small cf-subtle">{t.countedByCampfire}</span>
+      {/* On the step card the note about where the count comes from is in the details. */}
+      {!compact && <span className="cf-small cf-subtle">{t.countedByCampfire}</span>}
     </div>
   );
 }
@@ -816,7 +1047,7 @@ function RequestTechnical({ trade }: { trade: Trade }) {
 
 // --- Endings ---
 
-export function SellerResult({ trade, amount }: { trade: Trade; amount: string }) {
+export function SellerResult({ trade, amount, frame }: { trade: Trade; amount: string; frame: StepFrame }) {
   const messages = useMessages();
   const t = messages.seller;
   const tp = messages.tradePage;
@@ -828,7 +1059,10 @@ export function SellerResult({ trade, amount }: { trade: Trade; amount: string }
   const ended = trade.completedAt ?? trade.verdictIssuedAt ?? trade.updatedAt;
   const back = signedPayoutPkh(trade, 'seller');
   const backAddress = back ? <HashLink value={pkhToCashAddress(back)} kind="address" /> : null;
-  let notice: ReactNode;
+  // Each ending in the same parts as before: a title, the sentence that explains it, and the facts to check.
+  let title: string;
+  let body: string;
+  let tone: 'verified' | 'attention' | 'escrow' = 'escrow';
   let rows: ReactNode;
   const row = (label: string) =>
     settlement && (
@@ -845,27 +1079,20 @@ export function SellerResult({ trade, amount }: { trade: Trade; amount: string }
   );
   switch (trade.status) {
     case 'Released':
-      notice = (
-        <Notice tone="verified" title={tp.completed}>
-          {t.youReleased(amount)}
-        </Notice>
-      );
+      title = tp.completed;
+      body = t.youReleased(amount);
+      tone = 'verified';
       rows = row(tp.release);
       break;
     case 'ResolvedBuyer':
-      notice = (
-        <Notice tone="attention" title={t.decidedBuyer}>
-          {t.wentToBuyer(amount)}
-        </Notice>
-      );
+      title = t.decidedBuyer;
+      body = t.wentToBuyer(amount);
+      tone = 'attention';
       rows = row(tp.arbitrate);
       break;
     case 'ResolvedSeller':
-      notice = trade.disputedAt ? (
-        <Notice title={t.decidedYou}>{t.cameBack(amount)}</Notice>
-      ) : (
-        <Notice title={tp.windowEnded}>{t.windowEndedBody(amount)}</Notice>
-      );
+      title = trade.disputedAt ? t.decidedYou : tp.windowEnded;
+      body = trade.disputedAt ? t.cameBack(amount) : t.windowEndedBody(amount);
       rows = (
         <>
           {row(tp.arbitrate)}
@@ -874,7 +1101,8 @@ export function SellerResult({ trade, amount }: { trade: Trade; amount: string }
       );
       break;
     case 'Cancelled':
-      notice = <Notice title={t.buyerCancelled}>{t.cameBack(amount)}</Notice>;
+      title = t.buyerCancelled;
+      body = t.cameBack(amount);
       rows = (
         <>
           {row(tp.cancel)}
@@ -883,7 +1111,8 @@ export function SellerResult({ trade, amount }: { trade: Trade; amount: string }
       );
       break;
     case 'Refunded':
-      notice = <Notice title={t.coinsBack}>{t.refundBack(amount)}</Notice>;
+      title = t.coinsBack;
+      body = t.refundBack(amount);
       rows = (
         <>
           {row(tp.refund)}
@@ -892,33 +1121,35 @@ export function SellerResult({ trade, amount }: { trade: Trade; amount: string }
       );
       break;
     default:
-      notice =
-        trade.withdrawnAt !== undefined ? (
-          <Notice title={tp.withdrawn}>{tp.withdrawnBody}</Notice>
-        ) : (
-          <Notice title={tp.dropped}>{t.droppedBody}</Notice>
-        );
+      title = trade.withdrawnAt !== undefined ? tp.withdrawn : tp.dropped;
+      body = trade.withdrawnAt !== undefined ? tp.withdrawnBody : t.droppedBody;
       rows = null;
   }
+  const sold = trade.status === 'Released' || trade.status === 'ResolvedBuyer';
   return (
-    <section className="cf-card" data-flush>
-      <div className="cf-card__section cf-stack">
-        {notice}
-        <dl className="cf-dl">
-          {rows}
-          <dt>{tp.ended}</dt>
-          <dd>{formatDateTime(ended)}</dd>
-        </dl>
-        <div className="s-actions">
-          <Button variant="primary" to="/trades">
-            {t.backToTrades}
-          </Button>
-        </div>
-      </div>
-    </section>
+    <StepCard
+      level={1}
+      rail={sold ? { labels: messages.trade.sellerSteps, current: messages.trade.sellerSteps.length - 1 } : null}
+      tag={frame.tag}
+      turn="done"
+      turnLabel={`${messages.steps.ended} · ${frame.name}`}
+      title={title}
+      figure={sold ? amount : undefined}
+      status={<StatusLine tone={tone}>{body}</StatusLine>}
+      actions={
+        <Button variant="primary" to="/trades">
+          {t.backToTrades}
+        </Button>
+      }
+    >
+      <dl className="cf-dl">
+        {rows}
+        <dt>{tp.ended}</dt>
+        <dd>{formatDateTime(ended)}</dd>
+      </dl>
+    </StepCard>
   );
 }
-
 
 // Invented copy: the design predates the service fees (protocol section 5.1).
 /** The service fees the deposit pays besides the escrow, fixed when the trade was requested. */

@@ -1,6 +1,8 @@
 import { useId, type ReactNode } from 'react';
 import type { Turn } from '../../trade';
 import { useMessages } from '../../lang';
+import { text } from '../../messages';
+import { Countdown } from '../Timeline';
 
 // The card of a trade step: a night-blue head that says where the trade is and what this step is about, and a light
 // body that holds what the person reads or fills in and the one main button. The head takes the landing page's
@@ -140,5 +142,29 @@ export function StatusLine({ tone, children, deadline }: { tone: StatusTone; chi
       </span>
       {deadline && <span className="st-status__deadline">{deadline}</span>}
     </p>
+  );
+}
+
+/** What frames every step of a trade's card: who the other person is and where the money stands. */
+export interface StepFrame {
+  /** The other person's name, after "Your turn" or "Waiting". */
+  name: string;
+  /** The honesty tag (StepTag): a real escrow on mainnet, or nothing on-chain yet. */
+  tag: ReactNode;
+}
+
+/** "Your turn · Merry Cedar", "Waiting · Merry Cedar": whose move it is, and with whom. */
+export function turnLabel(turn: Turn, name: string): string {
+  const t = text().trade;
+  return `${turn === 'you' ? t.turnYou : turn === 'other' ? t.turnOther : t.turnArbiter} · ${name}`;
+}
+
+/** A deadline in the status line: the small countdown and what the time is for. */
+export function StepDeadline({ deadline, windowSec, label }: { deadline: number; windowSec: number; label: string }) {
+  return (
+    <>
+      <Countdown deadline={deadline} windowSec={windowSec} size="sm" />
+      <span>{label}</span>
+    </>
   );
 }

@@ -19,9 +19,10 @@ import { StatusLine, StepCard, StepTag } from '../components/steps/StepCard';
 import { ProblemButton, StepLayout, SupportPanel } from '../components/steps/Support';
 import { useLang, useMessages } from '../lang';
 import type { Trade, TradeState } from '../api';
-import { BuyerViewPreview } from './TradePage';
+import { TradeViewPreview } from './TradePage';
 import type { Lang, Messages } from '../messages';
 
+const SAMPLE_TRADE_ID = 'dev0000000000000000000000000000a1';
 const SAMPLE_TX = '4f1c9a0000000000000000000000000000000000000000000000000000e07b';
 const NAME = 'Merry Cedar';
 
@@ -857,7 +858,21 @@ export function DevSteps() {
   // ?trade=Funded draws the buyer's real trade page for a sample trade in that state (TradePage.tsx).
   const real = params.get('trade') as TradeState | null;
   // &checked draws it as if this browser had checked the escrow and seen no double spend.
-  if (real) return <BuyerViewPreview trade={sampleTrade(real)} checked={params.has('checked')} />;
+  // &as=seller draws the seller's page instead of the buyer's.
+  const role = params.get('as') === 'seller' ? 'seller' : 'buyer';
+  // &step=confirm opens a sub-step directly, as if the page had been reloaded on it (useSubStep reads it first).
+  const step = params.get('step');
+  if (real && step) {
+    try {
+      // The key useSubStep reads: the trade, its state, and the names of the split the step belongs to.
+      const split = role === 'buyer' ? 'details|confirm' : real === 'Disputed' ? 'wait|check|release' : step === 'check' || step === 'release' ? 'check|release' : 'review|details|lock';
+      sessionStorage.setItem(`campfire.step:${SAMPLE_TRADE_ID}:${real}:${split}`, step);
+    } catch {
+      // Storage blocked: the page opens on the first sub-step.
+    }
+  }
+  // Keyed on the whole query, so each link is a fresh page and its sub-step is read again.
+  if (real) return <TradeViewPreview key={params.toString()} trade={sampleTrade(real)} checked={params.has('checked')} role={role} />;
   return (
     <main className="s-main" data-steps>
       {screen.render(ctx)}
@@ -921,7 +936,7 @@ function sampleTrade(status: TradeState): Trade {
   const funded = !['Requested', 'Accepted', 'Dropped'].includes(status);
   const paid = ['Paid', 'Released', 'Disputed'].includes(status);
   return {
-    id: 'dev0000000000000000000000000000a1',
+    id: SAMPLE_TRADE_ID,
     status,
     side: 'sell',
     offerTxid: SAMPLE_TX,
@@ -933,6 +948,8 @@ function sampleTrade(status: TradeState): Trade {
     fiat: 'ARS',
     fiatAmount: '19209.74',
     buyerFeeBps: 100,
+    buyerSessionPk: '03' + '22'.repeat(32),
+    fees: [{ role: 'arbiter', pkh: '33'.repeat(20), satoshis: '25000' }],
     arbiterPk: '02' + '11'.repeat(32),
     createdAt: now - 1200,
     updatedAt: now - 60,

@@ -8,7 +8,7 @@ import { ApiError, apiGet, apiPost, type Offer, type Reputation, type Trade } fr
 import { aliasFor } from '../alias';
 import { assetInfo, type AssetInfo } from '../assets';
 import { Button } from '../components/Button';
-import { StatusLine, StepCard, StepTag, type StatusTone } from '../components/steps/StepCard';
+import { StatusLine, StepCard, StepDeadline, StepTag, turnLabel, type StatusTone, type StepFrame } from '../components/steps/StepCard';
 import { ProblemButton, StepLayout, SupportPanel } from '../components/steps/Support';
 import { useSubStep } from '../hooks/useSubStep';
 import { DisputeForm } from '../components/DisputeForm';
@@ -39,7 +39,7 @@ import { useConfirmations } from '../hooks/useConfirmations';
 import { otherParty } from '../mytrades';
 import { usePoll } from '../hooks/usePoll';
 import { useTradeAction } from '../hooks/useTradeAction';
-import { SellerAction, SellerResult } from './SellerTrade';
+import { SellerAction, SellerDetailsNotes, SellerResult } from './SellerTrade';
 import { ConfirmNewPrice, WaitingNewPrice } from '../components/NewPrice';
 import { useFindingAddressNote } from '../hooks/useBusyStep';
 import { prepareIndices } from '../indices';
@@ -175,17 +175,17 @@ function TradeView({
   const watched = useDoubleSpendWatch(trade.fundingTxid, trade.fundedAt, zeroConf);
   const check = preview ? preview.check : checked;
   const ds = preview ? preview.ds : watched;
-  // The buyer's chat sits in a tab or a sheet: what it has not shown yet is counted on the button that opens it, and
-  // a link from /chats (?chat) opens it.
+  // The chat sits in a tab or a sheet: what it has not shown yet is counted on the button that opens it, and a link
+  // from /chats (?chat) opens it.
   const [unread, setUnread] = useState(0);
   const wantsChat = useSearchParams()[0].has('chat');
 
-  // The buyer's page is one step at a time (components/steps/): the card names the step, its figure and its one
-  // button; the chat and the details (the trade's story, the other person, the on-chain data) sit beside it on a
-  // computer and behind two buttons on a phone. The seller's and a visitor's views keep the column below for now.
-  if (view === 'buyer') {
-    const frame: BuyerFrame = {
-      name: otherParty(trade, 'buyer'),
+  // The buyer's and the seller's page is one step at a time (components/steps/): the card names the step, its figure
+  // and its one button; the chat and the details (the trade's story, the other person, the on-chain data) sit beside
+  // it on a computer and behind two buttons on a phone. A visitor's view keeps the column below.
+  if (view === 'buyer' || view === 'seller') {
+    const frame: StepFrame = {
+      name: otherParty(trade, view),
       tag: trade.fundingTxid ? (
         <StepTag kind="chain">{t.realEscrow}</StepTag>
       ) : (
@@ -194,13 +194,15 @@ function TradeView({
     };
     const details = (
       <div className="st-details">
-        <PartyLine trade={trade} view="buyer" />
-        {trade.fundingTxid && !isFinal(trade) && <p className="cf-small cf-muted">{t.lockedForYou}</p>}
+        <PartyLine trade={trade} view={view} />
+        {view === 'buyer' && trade.fundingTxid && !isFinal(trade) && <p className="cf-small cf-muted">{t.lockedForYou}</p>}
         {trade.status === 'Funded' && trade.paymentDeadline && trade.fundedAt && (
           <p className="cf-small cf-muted">
-            <Countdown deadline={trade.paymentDeadline} windowSec={trade.paymentDeadline - trade.fundedAt} size="sm" /> {t.leftToMark}
+            <Countdown deadline={trade.paymentDeadline} windowSec={trade.paymentDeadline - trade.fundedAt} size="sm" />{' '}
+            {view === 'buyer' ? t.leftToMark : m.seller.leftForBuyerPay}
           </p>
         )}
+        {view === 'seller' && <SellerDetailsNotes trade={trade} amount={amount} fiat={fiat} />}
         <section className="cf-stack" data-gap="3" aria-label={m.steps.progress}>
           <h2 className="cf-heading">{m.steps.progress}</h2>
           <Timeline steps={timeline(onChain, view, amount)} />
@@ -210,12 +212,18 @@ function TradeView({
     );
     return (
       <main className="s-main" data-steps>
-        <Link className="s-back" to={trade.side !== 'buy' ? '/offers' : '/trades'}>
-          {trade.side !== 'buy' ? t.backOffers : t.backTrades}
+        <Link className="s-back" to={view === 'buyer' && trade.side !== 'buy' ? '/offers' : '/trades'}>
+          {view === 'buyer' && trade.side !== 'buy' ? t.backOffers : t.backTrades}
         </Link>
         <StepLayout
           card={
-            isFinal(trade) ? (
+            view === 'seller' ? (
+              isFinal(trade) ? (
+                <SellerResult trade={trade} amount={amount} frame={frame} />
+              ) : (
+                <SellerAction trade={trade} amount={amount} fiat={fiat} frame={frame} onUpdate={onUpdate} />
+              )
+            ) : isFinal(trade) ? (
               <BuyerResult trade={trade} amount={amount} payout={payout} frame={frame} />
             ) : (
               <BuyerAction trade={onChain} amount={amount} fiat={fiat} check={check} ds={ds} frame={frame} onUpdate={onUpdate} reload={reload} />
@@ -223,7 +231,7 @@ function TradeView({
           }
           support={
             <SupportPanel
-              chat={(visible) => <TradeChat trade={trade} role="buyer" bare visible={visible} onUnread={setUnread} />}
+              chat={(visible) => <TradeChat trade={trade} role={view} bare visible={visible} onUnread={setUnread} />}
               details={details}
               unread={unread}
               showChat={wantsChat}
@@ -238,15 +246,9 @@ function TradeView({
     <main className="s-main" data-desk="wide">
       <div className="s-trade">
         <div className="s-pagehead">
-          {view === 'seller' ? (
-            <Link className="s-back" to="/trades">
-              {t.backTrades}
-            </Link>
-          ) : (
-            <Link className="s-back" to="/transparency">
-              {t.backTransparency}
-            </Link>
-          )}
+          <Link className="s-back" to="/transparency">
+            {t.backTransparency}
+          </Link>
           <h1 className="cf-title">
             {(view === 'visitor' && isFinal(trade) && t.visitorTitle(trade.status, amount)) ||
               (trade.public ? amount : tradeTitle(trade.status, view, amount, fiat))}
@@ -259,23 +261,13 @@ function TradeView({
               <ProvenanceTag kind="offchain">{isFinal(trade) ? t.nothingWentOnChain : t.nothingOnChain}</ProvenanceTag>
             )}
           </div>
-          {view === 'seller' && <PartyLine trade={trade} view={view} />}
         </div>
 
-        {view === 'seller' ? (
-          isFinal(trade) ? (
-            <SellerResult trade={trade} amount={amount} />
-          ) : (
-            <SellerAction trade={trade} amount={amount} fiat={fiat} onUpdate={onUpdate} />
-          )
-        ) : (
-          <VisitorCard trade={trade} />
-        )}
+        <VisitorCard trade={trade} />
 
         {/* A visitor to an ended trade came to read its story, so it starts open for them. */}
         <ProgressCard steps={timeline(onChain, view, amount)} final={isFinal(trade)} open={view === 'visitor' && isFinal(trade)} />
 
-        {view === 'seller' && <TradeChat trade={trade} role={view} />}
 
         <OnChainDetails trade={onChain} asset={asset} amount={amount} fiat={fiat} payout={payout} check={check} ds={ds} view={view} />
       </div>
@@ -335,19 +327,6 @@ function ProgressCard({ steps, final, open }: { steps: Step[]; final: boolean; o
 
 // --- The buyer's steps (components/steps/): one card per state, the chat and the details beside it ---
 
-/** What frames every step of the buyer's card: whose turn it is and where the money stands. */
-interface BuyerFrame {
-  /** The other person's name, after "Your turn" or "Waiting". */
-  name: string;
-  /** The honesty tag: a real escrow on mainnet, or nothing on-chain yet. */
-  tag: ReactNode;
-}
-
-function turnLabel(turn: 'you' | 'other' | 'arbiter', name: string): string {
-  const t = text().trade;
-  return `${turn === 'you' ? t.turnYou : turn === 'other' ? t.turnOther : t.turnArbiter} · ${name}`;
-}
-
 /**
  * The state of a funded trade in one line, and in full when something is wrong. This browser checks the escrow and
  * watches the deposit for double spends; while all is well the line says so and nothing else shows. A problem keeps
@@ -380,7 +359,7 @@ function BuyerAction(props: {
   fiat: string;
   check: EscrowCheck | null | 'error';
   ds: DoubleSpendState;
-  frame: BuyerFrame;
+  frame: StepFrame;
   onUpdate: (t: Trade) => void;
   reload: () => void;
 }) {
@@ -701,19 +680,9 @@ function BuyerAction(props: {
   }
 }
 
-/** A deadline in the status line: the small countdown and what the time is for. */
-function StepDeadline({ deadline, windowSec, label }: { deadline: number; windowSec: number; label: string }) {
-  return (
-    <>
-      <Countdown deadline={deadline} windowSec={windowSec} size="sm" />
-      <span>{label}</span>
-    </>
-  );
-}
-
 // The buyer who published a buy offer accepts a seller's request (Trade-BuyOffer-Buyer). Accepting sends only the
 // buyer's keys: no signature and no coins. Before that, this browser checks the request against the offer.
-function BuyRequest(props: { trade: Trade; amount: string; fiat: string; frame: BuyerFrame; onUpdate: (t: Trade) => void }) {
+function BuyRequest(props: { trade: Trade; amount: string; fiat: string; frame: StepFrame; onUpdate: (t: Trade) => void }) {
   const { trade } = props;
   const wallet = useWallet();
   const { identity, xpubs } = wallet;
@@ -993,7 +962,7 @@ function PaymentDetails({ trade, fiat, showAmount = true }: { trade: Trade; fiat
 
 // --- Endings ---
 
-function BuyerResult({ trade, amount, payout, frame }: { trade: Trade; amount: string; payout: string | null; frame: BuyerFrame }) {
+function BuyerResult({ trade, amount, payout, frame }: { trade: Trade; amount: string; payout: string | null; frame: StepFrame }) {
   const m = useMessages();
   const t = m.tradePage;
   const settlement = trade.settlementTxid && (
@@ -1444,10 +1413,10 @@ function TradeError({ error, id, onRetry }: { error: unknown; id: string; onRetr
   );
 }
 
-/** /dev/steps only: the buyer's real page for a sample trade, to look at every state without a wallet. */
-export function BuyerViewPreview({ trade, checked }: { trade: Trade; checked: boolean }) {
+/** /dev/steps only: the buyer's or the seller's real page for a sample trade, to look at every state without a wallet. */
+export function TradeViewPreview({ trade, checked, role }: { trade: Trade; checked: boolean; role: 'buyer' | 'seller' }) {
   const preview = checked
     ? { check: { termsMatch: true, addressMatch: true, payoutIsMine: true, funding: 'match' as const }, ds: { phase: 'clear' as const, checkedAt: new Date() } }
     : undefined;
-  return <TradeView trade={trade} role="buyer" onUpdate={() => undefined} reload={() => undefined} preview={preview} />;
+  return <TradeView trade={trade} role={role} onUpdate={() => undefined} reload={() => undefined} preview={preview} />;
 }

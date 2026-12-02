@@ -95,6 +95,10 @@
 /* ---------- Body: content, the main button, a quiet way out ---------- */
 .st-body { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); }
 .st-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-3); }
+/* A long label ("Conecta tu billetera para tomar esta oferta") wraps to a second line instead of pushing the button
+   past the card's edge on a phone. */
+.st-actions > .s-primary { min-width: 0; max-width: 100%; }
+.st-actions .cf-btn { max-width: 100%; white-space: normal; text-align: center; padding-top: var(--space-2); padding-bottom: var(--space-2); }
 .st-footer { display: flex; justify-content: center; margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2)); }
 /* On a phone the main button takes the whole width, under the thumb; its note stays under it. */
 @container s-main (max-width: 559px) {
@@ -173,3 +177,7 @@
 .st-devbar select { max-width: 150px; font: inherit; }
 
 .st-sr {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* A fold inside a step for something optional (the note to the buyer): its summary reads like a link. */
+.st-fold > summary { cursor: pointer; width: fit-content; font: 600 14px/20px var(--font-text); color: var(--escrow); }
+.st-fold[open] > summary { margin-bottom: var(--space-2); }

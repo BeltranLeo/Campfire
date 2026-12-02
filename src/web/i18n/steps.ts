@@ -31,6 +31,12 @@ const en = {
   progress: 'Progress',
   /** The pay step's title: the button under it says the rest ("I've sent the payment"). */
   sendPayment: 'Send the payment',
+  /** The seller's status line before the coins are locked; the details say the rest (you sign only when you lock). */
+  nothingLocked: 'Nothing is locked yet',
+  /** In a dispute, the seller's way to the release once the money arrived. */
+  receivedPayment: 'I received the payment',
+  /** The title of the seller's payment-details screen. */
+  howPaid: 'How do you get paid?',
   feeShort: (percent: number, fee: string): string => `includes the ${percent}% service fee (${fee})`,
 };
 
@@ -57,6 +63,9 @@ const es: typeof en = {
   ended: 'Operación terminada',
   progress: 'Progreso',
   sendPayment: 'Envía el pago',
+  nothingLocked: 'Todavía no hay nada bloqueado',
+  receivedPayment: 'Recibí el pago',
+  howPaid: '¿Cómo te pagan?',
   feeShort: (percent: number, fee: string): string => `incluye la comisión del servicio del ${percentEs(percent)} (${fee})`,
 };
 
