@@ -640,7 +640,7 @@ export function CreateOffer() {
                   <dd className="co-num">{t.minutes(windowMinutes)}</dd>
                   <dt>{t.openFor}</dt>
                   <dd>
-                    {t.untilClosed}
+                    {t.untilClosed}{' '}
                     <span className="cf-hint">{t.dormantHint(DORMANT_DAYS)}</span>
                   </dd>
                 </dl>
