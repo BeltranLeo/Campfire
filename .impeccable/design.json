@@ -272,7 +272,7 @@
     "keyCharacteristics": [
       "Night blue for state, ivory and white for action, in that order on every trade step.",
       "Brasa orange is the only warm accent and means \"your next step\".",
-      "The brand gradient appears only as progress already made (the step rail) and in the logo.",
+      "The brand gradient appears only as progress already made (the step rail) and in the logo. One exception, in Aye's approved landing page: two display lines carry gradient text, the last word of the hero title (the warm half, yellow to coral) and the second line of the phrase on the glass banner (pearl to blue to green). Nowhere else, and never in the app.",
       "Amounts and identifiers are data: Geist Mono with tabular figures.",
       "A trade step, its figure and its main button fit a 375 × 667 viewport."
     ],
@@ -322,7 +322,7 @@
       "**Do** give every state a shape or a word besides its colour."
     ],
     "donts": [
-      "**Don't** use the brand gradient on text, buttons or backgrounds; it marks progress made and the logo only.",
+      "**Don't** use the brand gradient on text, buttons or backgrounds; it marks progress made and the logo only. The landing page's two gradient display lines (hero title, glass banner phrase) are the one exception.",
       "**Don't** put glass or blur behind forms, tables or long text.",
       "**Don't** put white text on Brasa Glow (#f07a2e): it reads at 2.8:1.",
       "**Don't** let a colour change family: blue never means \"act now\", Brasa never means \"waiting\".",
