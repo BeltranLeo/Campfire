@@ -133,6 +133,10 @@
       "data": {
         "displayName": "Data",
         "purpose": "Amounts, hashes and countdowns, tabular."
+      },
+      "body-sm": {
+        "displayName": "Body small",
+        "purpose": "Text that supports a line above it: notes under figures, payment methods, menu links, the footer, compact buttons."
       }
     },
     "shadows": [
@@ -264,7 +268,7 @@
   ],
   "narrative": {
     "northStar": "The Glass Vault",
-    "overview": "Campfire's escrow is a contract that protects the coins and that anyone can see into. The interface takes that literally. Night blue and glass carry what the contract and the trade say: where the money stands, whose turn it is, how long is left. Ivory and white carry what the person does: an amount to type, a choice, one button. A trade step reads top to bottom as the vault and then the hand on it.\n\nThe world comes from the landing page that Aye designed, and the app shares its palette, its night glass header and footer, its Rubik titles and its soft-shadowed white cards. Inside the app the treatment is quieter than on the landing page, because these are working screens. The people who use them handle money but may never have used a cryptocurrency. Density is low: one decision and one primary button per screen, everyday words, and the technical layer (transactions, keys, the arbiter) folded into Details but never hidden from whoever looks for it.\n\nEvery colour has one meaning, and the honesty marks (real on mainnet or not, signs in the wallet or not) are always visible, in shape and words as well as hue. Today the system has one theme: light ivory pages under a night header and footer. A dark theme is planned and not built yet.",
+    "overview": "Campfire's escrow is a contract that protects the coins and that anyone can see into. The interface takes that literally. Night blue and glass carry what the contract and the trade say: where the money stands, whose turn it is, how long is left. Ivory and white carry what the person does: an amount to type, a choice, one button. A trade step reads top to bottom as the vault and then the hand on it.\n\nThe world comes from the landing page that Aye designed, and the app shares its palette, its night glass header and footer, its Rubik titles and its soft-shadowed white cards. Inside the app the treatment is quieter than on the landing page, because these are working screens. The people who use them handle money but may never have used a cryptocurrency. Density is low: one decision and one primary button per screen, everyday words, and the technical layer (transactions, keys, the arbiter) folded into Details but never hidden from whoever looks for it.\n\nEvery colour has one meaning, and the honesty marks (real on mainnet or not, signs in the wallet or not) are always visible, in shape and words as well as hue. Light is the default: ivory pages under a night header and footer. When the system asks for dark, the pages turn night (`--bg` noche-900, cards noche-800) with the kit's dark semantic values in `tokens.css`; night surfaces stay night in both themes. There is no switch in the app yet, and the landing page keeps its own fixed look.",
     "keyCharacteristics": [
       "Night blue for state, ivory and white for action, in that order on every trade step.",
       "Brasa orange is the only warm accent and means \"your next step\".",

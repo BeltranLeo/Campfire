@@ -1,5 +1,6 @@
 /* Campfire tokens, copied from the design system kit (tokens.json). Change the kit and copy again; do not edit by hand.
-   The app has one neutral theme, Aye's: the kit's dark values are left out. */
+   Light is the default; the kit's dark semantic values follow the system's preference (no switch in the app yet).
+   The palette is the same in both themes. */
 
 @font-face { font-family: 'Rubik'; src: url('../fonts/Rubik-Variable-latin.woff2') format('woff2'); font-weight: 300 900; font-style: normal; font-display: swap; }
 @font-face { font-family: 'Figtree'; src: url('../fonts/Figtree-Variable-latin.woff2') format('woff2'); font-weight: 300 900; font-style: normal; font-display: swap; }
@@ -110,6 +111,40 @@
   --shadow-glass: 0 10px 24px -14px rgba(11, 23, 51, 0.08);
   --shadow-sheet: 0 20px 40px -20px rgba(11, 23, 51, 0.08);
   --shadow-action: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 16px -8px rgba(201, 79, 20, 0.7);
+}
+/* The kit's "System" mode: dark when the system asks for it. */
+@media (prefers-color-scheme: dark) {
+  :root {
+  color-scheme: dark;
+  --bg: var(--noche-900);
+  --surface: var(--noche-800);
+  --border: var(--noche-600);
+  --text: var(--luz-perla);
+  --text-muted: var(--noche-niebla);
+  --action: var(--brasa-600);
+  --action-hover: var(--brasa-600_hover);
+  --on-action: var(--luz-blanco);
+  --action-accent: var(--brasa-500);
+  --action-text: var(--brasa-300);
+  --attention: var(--ambar-500);
+  --attention-bg: rgba(245, 169, 46, 0.14);
+  --escrow: var(--azul-300);
+  --escrow-fill: var(--azul-500);
+  --escrow-bg: rgba(53, 123, 195, 0.18);
+  --verified: var(--verde-500);
+  --verified-fill: var(--verde-500);
+  --on-verified: var(--noche-900);
+  --verified-bg: rgba(10, 193, 142, 0.15);
+  --arbiter: var(--violeta-300);
+  --arbiter-bg: rgba(113, 60, 155, 0.22);
+  --danger: var(--alerta-300);
+  --danger-fill: var(--alerta-500);
+  --danger-bg: rgba(214, 51, 79, 0.18);
+  --glass: rgba(255, 255, 255, 0.07);
+  --glass-edge: rgba(255, 255, 255, 0.16);
+  --shadow-tint: rgba(7, 18, 42, 0.55);
+  --focus-ring: var(--escrow);
+  }
 }
 :root {
   --space-1: 4px;

@@ -1,7 +1,7 @@
 /* Aye's look for the whole app, taken from her landing page (src/web/landing/landing.css): a night-blue glass
    header and footer, ivory pages, white cards with a soft shadow, pill labels without an outline, and her
    buttons, chips and fields. Loaded last, so it adjusts the shared components without rewriting them.
-   One neutral theme: there is no dark mode. */
+   Light first; the rules that name light colours directly get their dark values in the last section. */
 
 :root {
   --brand-gradient: linear-gradient(90deg, #f8d234, #f5a92e, #e77937, #cb374c, #ab3b86, #593b8f, #357bc3, #42bfae, #0ac18e);
@@ -133,3 +133,26 @@ main h1.cf-display, main h1.cf-title { font-size: clamp(30px, 14px + 2.2vw, 44px
 
 /* The three ways onward at the end of a reading page sit in one row on a computer, not stacked like a phone's. */
 @media (min-width: 720px) { .s-main[data-site] .s-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ---------- Dark, when the system asks for it (tokens.css swaps the semantic colours) ---------- */
+/* The rules above that name a light colour directly (white fields, night text, the pills' light fills) get the
+   kit's dark values here. Night surfaces (header, footer, the step card's head) are night in both themes. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --line-control: var(--noche-600);
+    --shadow-light: 0 1px 2px rgba(7, 18, 42, 0.4), 0 10px 30px rgba(7, 18, 42, 0.45);
+  }
+  .cf-btn { color: var(--text); }
+  .cf-btn:hover, .cf-btn[data-variant="ghost"]:hover { background: rgba(244, 243, 238, 0.06); }
+  /* Bruma, not niebla: niebla on the pill's fill over a card read at 4.2:1. */
+  .cf-pill { color: var(--noche-bruma); background: rgba(138, 150, 179, 0.14); }
+  .cf-pill[data-tone="attention"] { color: var(--attention); background: var(--attention-bg); }
+  .cf-pill[data-tone="escrow"] { color: var(--escrow); background: var(--escrow-bg); }
+  .cf-pill[data-tone="verified"], .cf-tag[data-kind="chain"] { color: var(--verified); background: var(--verified-bg); }
+  .cf-pill[data-tone="arbiter"] { color: var(--arbiter); background: var(--arbiter-bg); }
+  .cf-pill[data-tone="danger"] { color: var(--danger); background: var(--danger-bg); }
+  .cf-card { border-color: var(--border); }
+  .cf-input, .cf-select, .cf-textarea, .cf-inputgroup, .cf-seg { background: var(--noche-950); }
+  .cf-seg { border-color: var(--border); }
+  .cf-seg > button[aria-pressed="true"] { background: var(--luz-perla); color: var(--noche-900); }
+}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { PROTOCOL_SPEC_URL, REPO_URL } from '../links';
 import { setLang, useLang, useMessages } from '../lang';
@@ -11,6 +11,7 @@ import logoDark from '../logos/logo-dark.svg';
 import logoSymbol from '../logos/symbol-64.png';
 import { AdvancedSwitch } from './AdvancedSwitch';
 import { Icon, type IconName } from './Icon';
+import { PageSkeleton } from './States';
 import { NavBadge, NotificationsProvider } from './Notifications';
 import { BottomNav, WalletButton, WalletError } from './Wallet';
 
@@ -63,7 +64,9 @@ export function Shell() {
         </header>
       )}
       <WalletError />
-      <Outlet />
+      <Suspense fallback={<PageSkeleton />}>
+        <Outlet />
+      </Suspense>
       {!landing && <Footer />}
       {connected && <BottomNav />}
     </NotificationsProvider>

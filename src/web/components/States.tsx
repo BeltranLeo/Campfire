@@ -54,3 +54,21 @@ export function EmptyState({ title, children, action }: { title: string; childre
     </div>
   );
 }
+
+// A page that is not drawn yet (its code is still downloading, or a saved wallet is reconnecting): the page title and
+// one card, in the places the page will draw them.
+export function PageSkeleton() {
+  return (
+    <main className="s-main" aria-busy="true">
+      <div className="s-pagehead">
+        <Skeleton width={180} height={36} />
+      </div>
+      <section className="cf-card" data-pad>
+        <div className="cf-stack" data-gap="2">
+          <Skeleton width="35%" height={18} />
+          <Skeleton width="55%" height={36} />
+        </div>
+      </section>
+    </main>
+  );
+}

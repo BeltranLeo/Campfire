@@ -56,18 +56,42 @@ export function startLanding(root) {
   const current = (pairs) => { let hit = null; pairs.forEach(([a, s]) => { if (s && s.getBoundingClientRect().top < innerHeight * .4) hit = a; }); return hit; };
   const pick = (els, key) => { let n = +els[0].dataset[key]; els.forEach((el) => { if (el.getBoundingClientRect().top < innerHeight * .55) n = +el.dataset[key]; }); return n; };
   const live = (el) => { const r = el.getBoundingClientRect(); return r.top < innerHeight * .6 && r.bottom > innerHeight * .4; };
-  const onScroll = () => {
+  // Once per frame at most, and every layout read before the first write: a style write between two reads makes the
+  // browser lay the page out again, and a phone fires many scroll events per frame.
+  let frame = 0;
+  const update = () => {
+    frame = 0;
+    // Read
     const h = document.documentElement.scrollHeight - innerHeight;
-    bar.style.setProperty('--p', h > 0 ? (scrollY / h).toFixed(4) : 0);
-    nav.classList.toggle('scrolled', scrollY > hero.offsetHeight - 120);
-    nav.classList.toggle('calm', closing.getBoundingClientRect().top < innerHeight * .8);
-    rail.classList.toggle('show', scrollY > innerHeight * .5);
-    const r = current(railLinks); railLinks.forEach(([a]) => a.classList.toggle('on', a === r));
-    const n = current(navMap); navMap.forEach(([a]) => a.classList.toggle('on', a === n));
-    if (!reduce) { const wr = why.getBoundingClientRect(); why.style.setProperty('--o', Math.max(-1, Math.min(1, (innerHeight / 2 - wr.top - wr.height / 2) / innerHeight)).toFixed(3)); const pr = problem.getBoundingClientRect(); const st = problem.querySelector('.hold-stage'), grid = problem.querySelector('.problem-grid'); grid.style.setProperty('--cy', (st.getBoundingClientRect().top - grid.getBoundingClientRect().top + st.offsetHeight * .46) + 'px'); const cr = contractSec.getBoundingClientRect(); contractSec.style.setProperty('--e', Math.max(0, Math.min(1, -cr.top / Math.max(1, cr.height - innerHeight))).toFixed(3)); problem.style.setProperty('--c', Math.max(-1, Math.min(1, (innerHeight / 2 - pr.top - pr.height / 2) / innerHeight)).toFixed(3)); }
-    if (!reduce && finePointer) hero.style.setProperty('--sy', Math.min(scrollY / innerHeight, 1).toFixed(3));
-    if (desk.matches) { if (live(ecoMap.closest('section'))) syncEco(); }
+    const y = scrollY, vh = innerHeight;
+    const scrolled = y > hero.offsetHeight - 120;
+    const calm = closing.getBoundingClientRect().top < vh * .8;
+    const r = current(railLinks), n = current(navMap);
+    let scenes = null;
+    if (!reduce) {
+      const wr = why.getBoundingClientRect(), pr = problem.getBoundingClientRect(), cr = contractSec.getBoundingClientRect();
+      const st = problem.querySelector('.hold-stage'), grid = problem.querySelector('.problem-grid');
+      scenes = {
+        o: Math.max(-1, Math.min(1, (vh / 2 - wr.top - wr.height / 2) / vh)).toFixed(3),
+        cy: (st.getBoundingClientRect().top - grid.getBoundingClientRect().top + st.offsetHeight * .46) + 'px',
+        e: Math.max(0, Math.min(1, -cr.top / Math.max(1, cr.height - vh))).toFixed(3),
+        c: Math.max(-1, Math.min(1, (vh / 2 - pr.top - pr.height / 2) / vh)).toFixed(3),
+        grid,
+      };
+    }
+    const eco = desk.matches && live(ecoMap.closest('section')) ? pick(ecoSteps, 'eco') : null;
+    // Write
+    bar.style.setProperty('--p', h > 0 ? (y / h).toFixed(4) : 0);
+    nav.classList.toggle('scrolled', scrolled);
+    nav.classList.toggle('calm', calm);
+    rail.classList.toggle('show', y > vh * .5);
+    railLinks.forEach(([a]) => a.classList.toggle('on', a === r));
+    navMap.forEach(([a]) => a.classList.toggle('on', a === n));
+    if (scenes) { why.style.setProperty('--o', scenes.o); scenes.grid.style.setProperty('--cy', scenes.cy); contractSec.style.setProperty('--e', scenes.e); problem.style.setProperty('--c', scenes.c); }
+    if (!reduce && finePointer) hero.style.setProperty('--sy', Math.min(y / vh, 1).toFixed(3));
+    if (eco !== null) setEco(eco);
   };
+  const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
   if (!reduce && finePointer) {
     hero.addEventListener('pointermove', (e) => { const r = hero.getBoundingClientRect(); hero.style.setProperty('--mx', ((e.clientX - r.left) / r.width - .5).toFixed(3)); hero.style.setProperty('--my', ((e.clientY - r.top) / r.height - .5).toFixed(3)); });
     hero.addEventListener('pointerleave', () => { hero.style.setProperty('--mx', 0); hero.style.setProperty('--my', 0); });
@@ -335,19 +359,33 @@ export function startLanding(root) {
   /* ===== 6 FAQ: tabs + one answer open at a time ===== */
   const tabs = $$('#faqTabs button'), qs = $$('#faqList details');
   const showCat = (cat) => {
-    tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.cat === cat)));
+    tabs.forEach((t) => { const on = t.dataset.cat === cat; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; });
+    $('#faqList').setAttribute('aria-labelledby', 'faqTab-' + cat);
     let first = true;
     qs.forEach((d) => { const on = d.dataset.cat === cat; d.hidden = !on; d.open = on && first; if (on) first = false; });
   };
-  tabs.forEach((t) => t.onclick = () => showCat(t.dataset.cat));
+  tabs.forEach((t, i) => {
+    t.onclick = () => showCat(t.dataset.cat);
+    // The ARIA tab pattern: arrows move between topics and choose them, Home and End jump to the ends.
+    t.onkeydown = (e) => {
+      const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      const next = tabs[(to + tabs.length) % tabs.length];
+      showCat(next.dataset.cat);
+      next.focus();
+    };
+  });
   qs.forEach((d) => d.addEventListener('toggle', () => { if (d.open) qs.forEach((o) => { if (o !== d) o.open = false; }); }));
   showCat('start');
 
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onScroll);
-  onScroll();
+  // The first state is drawn now, not on the next frame, so the header and the scenes never start in the wrong place.
+  update();
 
   return () => {
+    cancelAnimationFrame(frame);
     window.removeEventListener('scroll', onScroll);
     window.removeEventListener('resize', onScroll);
     observers.forEach((o) => o.disconnect());

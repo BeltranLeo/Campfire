@@ -89,25 +89,25 @@
     </div>
     <div class="bens">
       <article class="ben rv" style="--dot: var(--blue-500)">
-        <div class="ben-img"><img src="{{BEN1}}" alt=""></div>
+        <div class="ben-img"><img loading="lazy" decoding="async" src="{{BEN1}}" alt=""></div>
         <h3>Nobody can keep your coins.</h3>
         <p>The contract has a short list of exits, and none of them leads to Campfire or the arbiter.</p>
         <p class="gain">You never hand your coins to a company.</p>
       </article>
       <article class="ben rv d1" style="--dot: var(--ember-500)">
-        <div class="ben-img"><img src="{{BEN2}}" alt=""></div>
+        <div class="ben-img"><img loading="lazy" decoding="async" src="{{BEN2}}" alt=""></div>
         <h3>Your wallet is your login.</h3>
         <p>No account, password or e-mail. Each trade uses a new address of your wallet, so trades aren't linked on-chain.</p>
         <p class="gain">Start in minutes, share less about yourself.</p>
       </article>
       <article class="ben rv d2" style="--dot: var(--green-500)">
-        <div class="ben-img"><img src="{{BEN3}}" alt=""></div>
+        <div class="ben-img"><img loading="lazy" decoding="async" src="{{BEN3}}" alt=""></div>
         <h3>Check it yourself.</h3>
         <p>Your browser verifies the deposit on its own. Every contract exit that has run is listed on the Transparency page.</p>
         <p class="gain">Trust you can verify, not trust you're asked for.</p>
       </article>
       <article class="ben rv d3" style="--dot: var(--ember-500)">
-        <div class="ben-img"><img src="{{BEN4}}" alt=""></div>
+        <div class="ben-img"><img loading="lazy" decoding="async" src="{{BEN4}}" alt=""></div>
         <h3>Buy with zero BCH.</h3>
         <p>To buy you only need a wallet to receive. Pay the seller in fiat money, with the payment methods you already use.</p>
         <p class="gain">Your first BCH doesn't need someone else's BCH.</p>
@@ -140,8 +140,8 @@
             <path class="flow-line dashed" stroke="#A9B0BE" d="M448 209 C 470 209, 485 209, 505 209"/>
           </svg>
           <span class="callout" style="--lead: 13cqi">Platform wallet</span>
-          <img class="render" src="{{WALL}}" alt="">
-          <img class="coin-r c-old" src="{{COIN_BCH}}" alt="">
+          <img loading="lazy" decoding="async" class="render" src="{{WALL}}" alt="">
+          <img loading="lazy" decoding="async" class="coin-r c-old" src="{{COIN_BCH}}" alt="">
           <span class="cap grey l"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/></svg></span><span class="who-lbl l">Seller</span>
           <span class="cap grey r"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/></svg></span><span class="who-lbl r">Buyer</span>
         </div>
@@ -167,8 +167,8 @@
             <path class="flow-line dashed" stroke="url(#returnGrad)" marker-end="url(#headL)" d="M275 228 C 210 165, 145 170, 100 204"/>
           </svg>
           <span class="callout" style="--lead: 7cqi"><svg class="ic"><use href="#i-contract"/></svg>Contract on the blockchain</span>
-          <img class="render" src="{{BOOK}}" alt="">
-          <img class="coin-r c-new" src="{{COIN_BCH}}" alt="">
+          <img loading="lazy" decoding="async" class="render" src="{{BOOK}}" alt="">
+          <img loading="lazy" decoding="async" class="coin-r c-new" src="{{COIN_BCH}}" alt="">
           <span class="arrow-l" style="left:31%">Return</span>
           <span class="arrow-l" style="left:69%">Release</span>
           <span class="cap l"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/></svg></span><span class="who-lbl l">Seller</span>
@@ -258,7 +258,7 @@
           <div class="node contract" data-s="2" style="left:50%;top:50%;--c:var(--blue-300)"><span class="book"></span><b>Contract</b><small>Holds the coins</small></div>
           <div class="node" data-s="3" style="left:50%;top:87%;--c:var(--green-500)"><span class="gcap green"><svg class="ic"><use href="#i-network"/></svg></span><b>BCH network</b><small>Verifies every move</small></div>
           <div class="node n-arb" data-s="4" style="left:50%;top:13%;--c:var(--violet-300)"><span class="gcap violet"><svg class="ic"><use href="#i-arbiter"/></svg></span><b>Arbiter</b><small>Disputes and time-outs</small></div>
-          <img class="map-coin" id="mapCoin" src="{{COIN_BCH}}" alt="">
+          <img loading="lazy" decoding="async" class="map-coin" id="mapCoin" src="{{COIN_BCH}}" alt="">
         </div>
       </div>
     </div>
@@ -274,8 +274,8 @@
       <p class="lead rv d1">Choose a side and how you trade: take someone's offer or publish your own. Then tap the phone to play each step. Nothing here touches the network.</p>
     </div>
     <div class="ways rv" role="group" aria-label="Choose a side">
-      <button class="way" type="button" data-way="sell" aria-pressed="true"><span class="gcap ember"><svg class="ic"><use href="#i-out"/></svg></span><h3>I want to sell</h3><span class="go">BCH → fiat</span></button>
-      <button class="way" type="button" data-way="buy" aria-pressed="false"><span class="gcap ember"><svg class="ic"><use href="#i-in"/></svg></span><h3>I want to buy</h3><span class="go">Fiat → BCH</span></button>
+      <button class="way" type="button" data-way="sell" aria-pressed="true"><span class="gcap ember"><svg class="ic"><use href="#i-out"/></svg></span><strong class="way-title">I want to sell</strong><span class="go">BCH → fiat</span></button>
+      <button class="way" type="button" data-way="buy" aria-pressed="false"><span class="gcap ember"><svg class="ic"><use href="#i-in"/></svg></span><strong class="way-title">I want to buy</strong><span class="go">Fiat → BCH</span></button>
     </div>
     <div class="modes rv" id="modes" role="group" aria-label="How do you want to trade?"><button type="button" data-mode="take" aria-pressed="true">Take an offer</button><button type="button" data-mode="publish" aria-pressed="false">Publish an offer</button></div>
     <div class="trade-grid">
@@ -298,12 +298,12 @@
       <h2 id="h-faq" class="big rv">Questions?</h2>
       <p class="lead rv d1">Still unsure? These are the questions people ask first.</p>
       <div class="tabs" role="tablist" aria-label="Question topics" id="faqTabs">
-        <button role="tab" aria-selected="true" data-cat="start">Getting started <span>3</span></button>
-        <button role="tab" aria-selected="false" data-cat="safety">Safety <span>4</span></button>
-        <button role="tab" aria-selected="false" data-cat="costs">Costs and PUSD <span>2</span></button>
+        <button type="button" role="tab" id="faqTab-start" aria-selected="true" aria-controls="faqList" tabindex="0" data-cat="start">Getting started <span>3</span></button>
+        <button type="button" role="tab" id="faqTab-safety" aria-selected="false" aria-controls="faqList" tabindex="-1" data-cat="safety">Safety <span>4</span></button>
+        <button type="button" role="tab" id="faqTab-costs" aria-selected="false" aria-controls="faqList" tabindex="-1" data-cat="costs">Costs and PUSD <span>2</span></button>
       </div>
     </div>
-    <div class="faq" id="faqList">
+    <div class="faq" id="faqList" role="tabpanel" aria-labelledby="faqTab-start">
       <details data-cat="start" open><summary>Do I need Bitcoin Cash to buy?</summary><div class="ans">No. To buy you only need a compatible Bitcoin Cash wallet to receive the coins. You pay the seller in fiat money.</div></details>
       <details data-cat="start"><summary>Do I need to create an account?</summary><div class="ans">No. Connecting your wallet is the only sign-in. There are no accounts, passwords or e-mail addresses.</div></details>
       <details data-cat="start"><summary>How do I pay or get paid?</summary><div class="ans">Each offer lists the payment methods the seller accepts — for example a bank transfer or cash in person. The payment happens outside Campfire, directly between the two of you.</div></details>
@@ -321,7 +321,7 @@
 
 <section class="closing night" id="closing" aria-labelledby="h-close">
   <div class="wrap">
-    <img class="symbol rv" src="{{SYMBOL}}" alt="">
+    <img loading="lazy" decoding="async" class="symbol rv" src="{{SYMBOL}}" alt="">
     <h2 id="h-close" class="rv d1">Clear trades. Connected people.</h2>
     <p class="lead rv d2">Publish an offer or take one. While you trade, a contract on mainnet holds the coins, and every step can be checked on-chain.</p>
     <div class="ctas rv d3" style="margin-top:32px">
@@ -335,7 +335,7 @@
 
 <footer>
   <div class="wrap">
-    <div><img class="logo-f" src="{{LOGO_DARK}}" alt="Campfire"><p>Peer-to-peer Bitcoin Cash, held by a contract anyone can check.</p></div>
+    <div><img loading="lazy" decoding="async" class="logo-f" src="{{LOGO_DARK}}" alt="Campfire"><p>Peer-to-peer Bitcoin Cash, held by a contract anyone can check.</p></div>
     <div><h4>Product</h4><ul><li><a href="#/offers" data-to="/offers">Offers</a></li><li><a href="#/trades" data-to="/trades">My trades</a></li></ul></div>
     <div><h4>Learn</h4><ul><li><a href="#contract">How it works</a></li><li><a href="#/about" data-to="/about">About</a></li><li><a href="#faq">FAQ</a></li></ul></div>
     <div><h4>Verify</h4><ul><li><a href="#/transparency" data-to="/transparency">Transparency</a></li><li><a href="https://github.com/BeltranLeo/Campfire">Source code</a></li></ul></div>

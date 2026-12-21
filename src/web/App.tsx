@@ -1,24 +1,30 @@
+import { lazy, type ComponentType } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { Shell } from './components/Shell';
-import { About } from './pages/About';
-import { Arbiter } from './pages/Arbiter';
-import { ArbiterList } from './pages/ArbiterList';
-import { Chats } from './pages/Chats';
-import { CreateOffer } from './pages/CreateOffer';
-import { DevComponents } from './pages/DevComponents';
-import { DevSteps } from './pages/DevSteps';
-import { Home } from './pages/Home';
 import { Landing } from './pages/Landing';
-import { MyOffers } from './pages/MyOffers';
-import { MyTrades } from './pages/MyTrades';
 import { NotFound } from './pages/NotFound';
-import { Offers } from './pages/Offers';
-import { Roadmap } from './pages/Roadmap';
-import { Take } from './pages/Take';
-import { TradePage } from './pages/TradePage';
-import { Welcome } from './pages/Welcome';
-import { Transparency } from './pages/Transparency';
-import { Skeleton } from './components/States';
+
+// The front page is in the first download; every other page is fetched when it is first opened, so a visitor on a
+// phone does not wait for the trade, offer and arbiter screens (and the contract code they bring) to see the front page.
+const page = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) =>
+  lazy(() => load().then((m) => ({ default: m[name] })));
+const About = page(() => import('./pages/About'), 'About');
+const Arbiter = page(() => import('./pages/Arbiter'), 'Arbiter');
+const ArbiterList = page(() => import('./pages/ArbiterList'), 'ArbiterList');
+const Chats = page(() => import('./pages/Chats'), 'Chats');
+const CreateOffer = page(() => import('./pages/CreateOffer'), 'CreateOffer');
+const DevComponents = page(() => import('./pages/DevComponents'), 'DevComponents');
+const DevSteps = page(() => import('./pages/DevSteps'), 'DevSteps');
+const Home = page(() => import('./pages/Home'), 'Home');
+const MyOffers = page(() => import('./pages/MyOffers'), 'MyOffers');
+const MyTrades = page(() => import('./pages/MyTrades'), 'MyTrades');
+const Offers = page(() => import('./pages/Offers'), 'Offers');
+const Roadmap = page(() => import('./pages/Roadmap'), 'Roadmap');
+const Take = page(() => import('./pages/Take'), 'Take');
+const TradePage = page(() => import('./pages/TradePage'), 'TradePage');
+const Welcome = page(() => import('./pages/Welcome'), 'Welcome');
+const Transparency = page(() => import('./pages/Transparency'), 'Transparency');
+import { PageSkeleton } from './components/States';
 import { useWallet } from './wallet';
 
 // "/" is the front page for a visitor and Home for a connected wallet. While a saved wallet reconnects, neither
@@ -26,21 +32,7 @@ import { useWallet } from './wallet';
 function Front() {
   const { status } = useWallet();
   if (status === 'connected') return <Home />;
-  if (status === 'connecting') {
-    return (
-      <main className="s-main" aria-busy="true">
-        <div className="s-pagehead">
-          <Skeleton width={180} height={36} />
-        </div>
-        <section className="cf-card" data-pad>
-          <div className="cf-stack" data-gap="2">
-            <Skeleton width="35%" height={18} />
-            <Skeleton width="55%" height={36} />
-          </div>
-        </section>
-      </main>
-    );
-  }
+  if (status === 'connecting') return <PageSkeleton />;
   return <Landing />;
 }
 

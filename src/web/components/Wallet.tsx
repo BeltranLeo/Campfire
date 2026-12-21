@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, NavLink } from 'react-router';
-import QRCode from 'qrcode';
 import { aliasFor } from '../alias';
 import { spendableBch, tokenBalance } from '../coins';
 import { useConfig } from '../config';
@@ -17,6 +16,7 @@ import { NavBadge } from './Notifications';
 import { useMessages } from '../lang';
 import { BalanceEye } from './BalanceEye';
 import { BalanceLoading } from './BalanceLoading';
+import { useModal } from '../hooks/useModal';
 
 // The WizardConnect button at the top right, in its four states (Shell-* screens):
 // disconnected, pairing, connecting and connected with its menu.
@@ -24,12 +24,14 @@ export function WalletButton() {
   const wallet = useWallet();
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
+  // The menu is a disclosure (a panel of links and buttons), not an ARIA menu: Tab moves through it as through a page.
+  const menuId = useId();
   const msgs = useMessages();
   const t = msgs.wallet;
 
   if (wallet.status === 'disconnected') {
     return (
-      <button type="button" className="cf-btn" onClick={wallet.connect}>
+      <button type="button" className="cf-btn" data-wallet-button onClick={wallet.connect}>
         {/* Spanish runs longer, and on a phone the button shares one row with the nav: there it says less. */}
         <span className="s-connect__long">{t.connect}</span>
         <span className="s-connect__short">{t.connectShort}</span>
@@ -45,6 +47,7 @@ export function WalletButton() {
         <button
           type="button"
           className="cf-btn"
+          data-wallet-button
           aria-busy={!wallet.signInFailed}
           onClick={wallet.status === 'connecting' ? wallet.offerSignInChoice : undefined}
         >
@@ -78,8 +81,9 @@ export function WalletButton() {
       <button
         type="button"
         className="cf-wallet"
-        aria-haspopup="menu"
+        data-wallet-button
         aria-expanded={menuOpen}
+        aria-controls={menuId}
         onClick={() => {
           if (!menuOpen) {
             void wallet.refreshActiveTrades();
@@ -93,7 +97,7 @@ export function WalletButton() {
         <span className="cf-wallet__id">{aliasFor(wallet.identity).name}</span>
         <PillBalance />
       </button>
-      {menuOpen && <WalletMenu onClose={closeMenu} />}
+      {menuOpen && <WalletMenu id={menuId} onClose={closeMenu} />}
     </div>
   );
 }
@@ -163,7 +167,7 @@ function MenuBalance() {
   );
 }
 
-function WalletMenu({ onClose }: { onClose: () => void }) {
+function WalletMenu({ id, onClose }: { id: string; onClose: () => void }) {
   const wallet = useWallet();
   const msgs = useMessages();
   const t = msgs.wallet;
@@ -175,7 +179,10 @@ function WalletMenu({ onClose }: { onClose: () => void }) {
       if (!ref.current?.parentElement?.contains(event.target as Node)) onClose();
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Escape') return;
+      // Back to the button that opened it, or focus would fall to the top of the page.
+      ref.current?.parentElement?.querySelector<HTMLElement>('[data-wallet-button]')?.focus();
+      onClose();
     };
     document.addEventListener('pointerdown', onPointer);
     document.addEventListener('keydown', onKey);
@@ -192,7 +199,7 @@ function WalletMenu({ onClose }: { onClose: () => void }) {
   // Order: who you are (one row), what you hold, your record, your trades. Explanations fold behind a "?" or live on
   // About. How it works and Transparency are in the header nav (and here on a phone), the technical-details switch in the footer.
   return (
-    <div className="s-menu" role="menu" ref={ref}>
+    <div className="s-menu" id={id} ref={ref}>
       <div className="s-menu__id">
         <span className="o-avatar" aria-hidden="true">
           {alias.initials}
@@ -259,14 +266,7 @@ function PairingDialog({ uri, qrUri, onClose }: { uri: string; qrUri: string; on
   const [opened, setOpened] = useState(false);
   const t = useMessages().pairing;
 
-  useEffect(() => {
-    dialogRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  useModal(dialogRef, onClose);
 
   // If the wallet has not answered after 20 seconds, remind the user to open the app and scan again.
   useEffect(() => {
@@ -371,14 +371,7 @@ function SignInDialog({ failed, onRetry, onCancel }: { failed: boolean; onRetry:
   const dialogRef = useRef<HTMLDivElement>(null);
   const t = useMessages().signIn;
 
-  useEffect(() => {
-    dialogRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCancel();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onCancel]);
+  useModal(dialogRef, onCancel);
 
   // Not closed by a click outside: one stray tap would cancel a sign-in the wallet may already be showing.
   return (
@@ -459,10 +452,13 @@ function PairingQr({
   useEffect(() => {
     let current = true;
     // qrUri uses only QR alphanumeric characters, which keeps the code small and easy to scan.
-    QRCode.toDataURL(value, { margin: 0, width: 352, color: { dark: '#1f1a15', light: '#ffffff' } }).then(
-      (url) => current && setSrc(url),
-      () => {},
-    );
+    // The QR library is fetched with the first code drawn: most visits never pair a wallet.
+    import('qrcode')
+      .then(({ default: QRCode }) => QRCode.toDataURL(value, { margin: 0, width: 352, color: { dark: '#1f1a15', light: '#ffffff' } }))
+      .then(
+        (url) => current && setSrc(url),
+        () => {},
+      );
     return () => {
       current = false;
     };

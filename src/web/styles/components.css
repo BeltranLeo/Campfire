@@ -92,6 +92,12 @@
 .cf-hash[data-plain] { color: var(--text) !important; } .cf-hash[data-plain]::after { content: none; }
 .cf-copy { border: 0; background: none; padding: 2px var(--space-2); border-radius: var(--radius-sm); font: 600 12px/16px var(--font-text); color: var(--text-muted); cursor: pointer; }
 .cf-copy:hover { background: var(--bg); color: var(--text); }
+/* On a touch screen the small text buttons (Copy, Try again, Close) take a 44 px tall tap, drawn the same size:
+   the target grows up and down only, so two of them side by side never overlap. */
+@media (pointer: coarse) {
+  .cf-copy { position: relative; }
+  .cf-copy::after { content: ""; position: absolute; inset: -12px 0; }
+}
 
 /* ---------- Status chip (trade and offer states): a dot and text, tinted by meaning ---------- */
 .cf-pill { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); border: 1px solid currentColor; font: 600 12px/16px var(--font-text); white-space: nowrap; color: var(--text-muted); background: transparent; }

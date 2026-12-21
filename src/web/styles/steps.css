@@ -190,6 +190,13 @@
 .co-review { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: 0; font-size: 14px; line-height: 20px; }
 .co-review dt { color: var(--text-muted); }
 .co-review dd { margin: 0; overflow-wrap: anywhere; }
-.co-pair { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-3); align-items: end; }
+/* Side by side when both fit, one under the other when not: a grid with an auto column gave the first picker its full
+   width on a phone and cut the second one off. */
+/* Tighter than other fields (8 px between them, 4 px under each label) so the step still ends above a 375 × 667 fold
+   with the two pickers stacked. */
+.co-pair { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end; }
+.co-pair > .cf-field { flex: 1 1 auto; min-width: 0; gap: var(--space-1); }
 .co-pair .cf-seg { display: flex; }
-.co-pair .cf-seg > button { flex: 1; }
+/* Each choice as wide as its words: in equal halves "PUSD (dollar token)" wrapped to two lines; a longer name
+   (Spanish) still wraps rather than overflow. */
+.co-pair .cf-seg > button { flex: 1 1 auto; }

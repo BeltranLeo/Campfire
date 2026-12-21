@@ -65,6 +65,11 @@ typography:
     fontSize: "16px"
     fontWeight: 400
     lineHeight: "24px"
+  body-sm:
+    fontFamily: "Figtree, system-ui, -apple-system, sans-serif"
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: "20px"
   small:
     fontFamily: "Figtree, system-ui, -apple-system, sans-serif"
     fontSize: "13px"
@@ -168,7 +173,7 @@ Campfire's escrow is a contract that protects the coins and that anyone can see 
 
 The world comes from the landing page that Aye designed, and the app shares its palette, its night glass header and footer, its Rubik titles and its soft-shadowed white cards. Inside the app the treatment is quieter than on the landing page, because these are working screens. The people who use them handle money but may never have used a cryptocurrency. Density is low: one decision and one primary button per screen, everyday words, and the technical layer (transactions, keys, the arbiter) folded into Details but never hidden from whoever looks for it.
 
-Every colour has one meaning, and the honesty marks (real on mainnet or not, signs in the wallet or not) are always visible, in shape and words as well as hue. Today the system has one theme: light ivory pages under a night header and footer. A dark theme is planned and not built yet.
+Every colour has one meaning, and the honesty marks (real on mainnet or not, signs in the wallet or not) are always visible, in shape and words as well as hue. Light is the default: ivory pages under a night header and footer. When the system asks for dark, the pages turn night (`--bg` noche-900, cards noche-800) with the kit's dark semantic values in `tokens.css`; night surfaces stay night in both themes. There is no switch in the app yet, and the landing page keeps its own fixed look.
 
 **Key Characteristics:**
 - Night blue for state, ivory and white for action, in that order on every trade step.
@@ -226,6 +231,7 @@ A night-and-ivory ground with one warm accent and five semantic families, each w
 - **Title** (600, 22px/28px): a step's title, which is the page's heading on a trade.
 - **Headline** (600, 20px/28px): section and sheet headings, empty-state titles.
 - **Body** (400, 16px/24px): running text; buttons use Figtree 600 at 15px.
+- **Body small** (400, 14px/20px): text that supports a line above it: the note under the step's figure, offer payment methods, the wallet menu's links, the footer, compact buttons.
 - **Small** (400, 13px/18px): hints, notes under buttons, secondary lines.
 - **Label** (600, 12px/16px, 0.06em, uppercase): table headers, footer column titles.
 - **Data** (500, 15px/20px, tabular): amounts in tables and fields; hashes at 13px/18px.

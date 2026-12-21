@@ -1,20 +1,21 @@
 /* The landing page, from Aye's design (design/landing.src.html on the design branch). Every rule is scoped
    under .lp so the page cannot change the rest of the app. */
-/* ===== Brand tokens ("Campfire - Sistema de diseño", v1.1) ===== */
+/* ===== Brand tokens ===== */
+/* The colours and fonts are the app's (styles/tokens.css, copied from the design kit): the landing page keeps its
+   English names as aliases, so the kit stays the one source. Its light values are used in both themes: the page
+   has its own fixed look. Spacing, radii and motion are the landing page's own scale. */
 .lp {
-  --ivory: #F8F7EC; --pearl: #F4F3EE; --white: #FFFFFF; --cool-grey: #E8EAF0;
-  --night-950: #07122A; --night-900: #0B1733; --night-800: #13234A; --night-700: #1E3260; --night-600: #33476F;
-  --mist: #8A96B3; --slate: #5B6785;
-  --ember-50: #FDEEE3; --ember-300: #F9A86B; --ember-500: #F07A2E; --ember-600: #C94F14; --ember-hover: #B5480F; --ember-700: #A8460F;
-  --amber-50: #FDF5DC; --amber-500: #F5A92E; --amber-700: #8A5A00;
-  --blue-50: #E6F0FA; --blue-300: #6BB2DE; --blue-500: #357BC3; --blue-700: #2662AF;
-  --green-50: #E3F8F1; --green-500: #0AC18E; --green-700: #067A5A;
-  --violet-50: #F0E9F8; --violet-300: #B18AD8; --violet-700: #593B8F;
-  --alert-50: #FCE7EB; --alert-500: #D6334F; --alert-700: #B42A45;
-  --brand-gradient: linear-gradient(90deg, #F8D234, #F5A92E, #E77937, #CB374C, #AB3B86, #593B8F, #357BC3, #42BFAE, #0AC18E);
-  --font-display: "Rubik", "Figtree", system-ui, sans-serif;
-  --font-sans: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --ivory: var(--luz-marfil); --pearl: var(--luz-perla); --white: var(--luz-blanco); --cool-grey: var(--luz-gris_frio);
+  --night-950: var(--noche-950); --night-900: var(--noche-900); --night-800: var(--noche-800); --night-700: var(--noche-700); --night-600: var(--noche-600);
+  --mist: var(--noche-niebla); --slate: var(--noche-pizarra);
+  --ember-50: var(--brasa-50); --ember-300: var(--brasa-300); --ember-500: var(--brasa-500); --ember-600: var(--brasa-600); --ember-hover: var(--brasa-600_hover); --ember-700: var(--brasa-700);
+  --amber-50: var(--ambar-50); --amber-500: var(--ambar-500); --amber-700: var(--ambar-700);
+  --blue-50: var(--azul-50); --blue-300: var(--azul-300); --blue-500: var(--azul-500); --blue-700: var(--azul-700);
+  --green-50: var(--verde-50); --green-500: var(--verde-500); --green-700: var(--verde-700);
+  --violet-50: var(--violeta-50); --violet-300: var(--violeta-300); --violet-700: var(--violeta-700);
+  --alert-50: var(--alerta-50); --alert-500: var(--alerta-500); --alert-700: var(--alerta-700);
+  --font-sans: var(--font-text);
+  --font-mono: var(--font-data);
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px; --s9: 88px; --s10: 112px;
   --r-sm: 8px; --r-md: 12px; --r-lg: 18px; --r-xl: 28px; --r-full: 999px;
   --content: 1160px; --header: 76px;
@@ -278,8 +279,12 @@
 /* ===== 4 How does it work? (v2) ===== */
 .lp .eco { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: var(--s8); align-items: start; }
 .lp .eco-steps { display: grid; gap: 20vh; padding: 4vh 0 22vh; }
-.lp .eco-step { opacity: .55; transition: opacity var(--dur-3) var(--ease-out); }
-.lp .eco-step.on { opacity: 1; }
+/* The steps not in view step back by colour, not opacity: a faded paragraph fell to 2.7:1 on night. The heading turns
+   mist (5.8:1) and the pills lose their hue but keep their lightness, so every text stays above 4.5:1. */
+.lp .eco-step h3 { transition: color var(--dur-3) var(--ease-out); }
+.lp .eco-step .pill { transition: filter var(--dur-3) var(--ease-out); }
+.lp .eco-step:not(.on) h3 { color: var(--mist); }
+.lp .eco-step:not(.on) .pill { filter: grayscale(1); }
 .lp .eco-step h3 { font-size: 26px; line-height: 32px; margin: var(--s3) 0; }
 .lp .eco-step p { color: var(--mist); max-width: 46ch; }
 .lp .exit-list { list-style: none; margin: var(--s4) 0 0; padding: 0; display: grid; gap: var(--s2); }
@@ -338,16 +343,18 @@
 .lp .ways { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); margin-bottom: var(--s6); }
 .lp .way { display: flex; align-items: center; gap: var(--s4); padding: var(--s4) var(--s5); border-radius: 24px; cursor: pointer; text-align: left; border: 1px solid var(--cool-grey); background: rgba(255,255,255,.7); color: var(--slate); box-shadow: var(--shadow-light); transition: transform var(--dur-2) var(--ease-out), background var(--dur-3), color var(--dur-3), box-shadow var(--dur-3), border-color var(--dur-3); }
 .lp .way:hover { transform: translateY(-3px); }
-.lp .way h3 { font: 700 clamp(22px, 2.2vw, 28px)/1.15 var(--font-display); }
-.lp .way .go { margin-left: auto; font: 500 12px/1 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; opacity: .7; }
+/* A button holds phrasing content only, so the title is a strong, not a heading. */
+.lp .way .way-title { display: block; font: 700 clamp(22px, 2.2vw, 28px)/1.15 var(--font-display); }
+.lp .way .go { margin-left: auto; font: 500 12px/1 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--slate); }
 .lp .way .gcap { width: 64px; height: 52px; border-radius: 18px; flex: none; }
 .lp .way .gcap svg { width: 24px; height: 24px; transition: transform var(--dur-3) var(--ease-out); }
 .lp .way[aria-pressed="false"] .gcap { filter: saturate(.35) opacity(.75); }
 .lp .way[data-way="sell"][aria-pressed="true"] { background: linear-gradient(150deg, var(--night-700), var(--night-900)); color: var(--pearl); border-color: transparent; box-shadow: 0 24px 50px rgba(11,23,51,.28), inset 0 1px 0 rgba(255,255,255,.12); }
-.lp .way[data-way="buy"][aria-pressed="true"] { background: linear-gradient(150deg, #0FD49C, var(--green-700)); color: #F2FFF9; border-color: transparent; box-shadow: 0 24px 50px rgba(6,122,90,.3), inset 0 1px 0 rgba(255,255,255,.3); }
+/* Deep greens only: the light text read at 1.9:1 on the bright BCH green this gradient started from. */
+.lp .way[data-way="buy"][aria-pressed="true"] { background: linear-gradient(150deg, var(--green-700), #176B61); color: #F2FFF9; border-color: transparent; box-shadow: 0 24px 50px rgba(6,122,90,.3), inset 0 1px 0 rgba(255,255,255,.3); }
 .lp .way[data-way="sell"][aria-pressed="true"] .gcap svg { transform: translate(3px, -3px); }
 .lp .way[data-way="buy"][aria-pressed="true"] .gcap svg { transform: translate(-3px, 3px); }
-.lp .way[aria-pressed="true"] .go { opacity: 1; }
+.lp .way[aria-pressed="true"] .go { color: inherit; }
 /* Steps: compact. Only the current one opens; the others are one line each */
 .lp .trade-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-areas: "steps phone"; gap: var(--s8); align-items: center; }
 .lp #how[data-way="buy"] .trade-grid { grid-template-columns: 360px minmax(0, 1fr); grid-template-areas: "phone steps"; }
@@ -357,7 +364,8 @@
 .lp .stepper button { width: 100%; display: grid; grid-template-columns: 44px 1fr auto; gap: var(--s3); align-items: center; padding: 10px 16px; border: 0; background: none; cursor: pointer; text-align: left; }
 .lp .stepper .n { width: 40px; height: 32px; border-radius: 12px; display: grid; place-items: center; font: 500 14px/1 var(--font-mono); background: rgba(255,255,255,.8); border: 1px solid var(--cool-grey); color: var(--slate); }
 .lp .stepper li.done .n { background: var(--cool-grey); }
-.lp .stepper li.on .n { color: #fff; border-color: transparent; background: linear-gradient(160deg, #F8D234, #F07A2E 55%, #CB374C); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 6px 16px rgba(240,122,46,.4); }
+/* Night on the warm half of the gradient (6.4:1 at its darkest): white on it read at 2.2:1. */
+.lp .stepper li.on .n { color: var(--night-900); font-weight: 600; border-color: transparent; background: linear-gradient(160deg, #F8D234, #F5A92E 50%, #F07A2E); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 6px 16px rgba(240,122,46,.4); }
 .lp .stepper .ttl { font: 600 17px/24px var(--font-display); color: var(--slate); }
 .lp .stepper li.on .ttl, .lp .stepper li.done .ttl { color: var(--night-900); }
 .lp .stepper .body { display: none; padding: 0 16px 16px 72px; }
@@ -378,23 +386,23 @@
 .lp #how[data-way="buy"] .modes::before { background: var(--green-700); }
 .lp .modes[data-mode="publish"]::before { transform: translateX(100%); }
 .lp .modes button[aria-pressed="true"] { color: #fff; }
-/* The app's own pieces, drawn small inside the phone */
+/* The app's own pieces, drawn small inside the phone: never under 11px, the floor for text people read. */
 .lp .r-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font: 600 11px/16px var(--font-sans); white-space: nowrap; justify-self: start; align-self: flex-start; }
 .lp .r-tag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .lp .r-tag.chain { background: var(--green-50); color: var(--green-700); }
 .lp .r-tag.off { background: var(--cool-grey); color: var(--slate); }
 .lp .r-tag.sim { border: 1px dashed var(--mist); color: var(--slate); }
 .lp .r-tag.sim::before { background: none; border: 1.5px solid currentColor; width: 4px; height: 4px; }
-.lp .app-bar .r-tag { font-size: 10px; }
+.lp .app-bar .r-tag { font-size: 11px; }
 .lp .r-card { background: #fff; border: 1px solid var(--cool-grey); border-radius: 16px; padding: 12px; display: grid; gap: 8px; }
 .lp .r-soft { background: rgba(255,255,255,.6); }
 .lp .r-action { box-shadow: 0 6px 18px rgba(11,23,51,.06); }
 .lp .r-steps { list-style: none; margin: 0 0 2px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
-.lp .r-steps li { padding-top: 6px; border-top: 3px solid var(--cool-grey); font: 600 10px/14px var(--font-sans); color: var(--mist); }
+.lp .r-steps li { padding-top: 6px; border-top: 3px solid var(--cool-grey); font: 600 11px/14px var(--font-sans); color: var(--slate); }
 .lp .r-steps li.d { border-color: var(--slate); color: var(--slate); }
 .lp .r-steps[data-turn="you"] li.c { border-color: var(--ember-500); color: var(--ember-700); }
 .lp .r-steps[data-turn="other"] li.c { border-color: var(--blue-500); color: var(--blue-700); }
-.lp .r-turn { font: 500 10px/14px var(--font-mono); letter-spacing: .12em; text-transform: uppercase; }
+.lp .r-turn { font: 500 11px/14px var(--font-mono); letter-spacing: .12em; text-transform: uppercase; }
 .lp .r-turn.you { color: var(--ember-700); }
 .lp .r-turn.other { color: var(--blue-700); }
 .lp .r-h { font: 700 17px/22px var(--font-display); color: var(--night-900); }
@@ -408,14 +416,14 @@
 .lp .r-action .muted { margin: 0; font-size: 12px; line-height: 17px; }
 .lp .r-tl { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .lp .r-tl li { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; font-size: 12px; color: var(--night-800); }
-.lp .r-tl i { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 10px; color: #fff; background: var(--blue-500); }
+.lp .r-tl i { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 11px; color: #fff; background: var(--blue-700); }
 .lp .r-tabs, .lp .r-seg { align-self: flex-start; display: inline-grid; grid-auto-flow: column; justify-self: start; gap: 2px; padding: 3px; border-radius: 10px; background: #fff; border: 1px solid var(--cool-grey); font: 600 12px/16px var(--font-sans); color: var(--slate); }
 .lp .r-tabs span, .lp .r-seg span { padding: 5px 12px; border-radius: 8px; }
 .lp .r-tabs .on, .lp .r-seg .on { background: var(--night-900); color: var(--pearl); }
 .lp .r-list { display: grid; gap: 6px; }
 .lp .r-offer { display: grid; grid-template-columns: 30px 1fr auto; grid-template-areas: "av who pr" "av meta meta"; column-gap: 8px; row-gap: 2px; align-items: center; text-align: left; border: 1px solid var(--cool-grey); background: #fff; border-radius: 12px; padding: 8px 10px; cursor: pointer; }
 .lp .r-offer[aria-pressed="true"] { border-color: var(--ember-500); box-shadow: 0 0 0 3px var(--ember-50); }
-.lp .r-offer .av { grid-area: av; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; border: 1px dashed var(--mist); font: 600 10px/1 var(--font-sans); color: var(--slate); }
+.lp .r-offer .av { grid-area: av; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; border: 1px dashed var(--mist); font: 600 11px/1 var(--font-sans); color: var(--slate); }
 .lp .r-offer .who { grid-area: who; display: grid; }
 .lp .r-offer .who b { font-size: 13px; line-height: 17px; }
 .lp .r-offer .who small { font-size: 11px; color: var(--slate); }
@@ -554,7 +562,8 @@
   .lp .eco { grid-template-columns: 1fr; gap: var(--s6); }
   .lp .eco-stick { position: relative; top: 0; height: auto; min-height: 0; order: -1; }
   .lp .eco-steps { gap: var(--s6); padding: 0; }
-  .lp .eco-step { opacity: 1; }
+  .lp .eco-step:not(.on) h3 { color: inherit; }
+  .lp .eco-step:not(.on) .pill { filter: none; }
   .lp .trade-grid, .lp #how[data-way="buy"] .trade-grid { grid-template-columns: 1fr; grid-template-areas: "phone" "steps"; }
   .lp .sim-ribbon { --sz: 560px; }
   .lp .ways { gap: var(--s3); }
@@ -573,7 +582,7 @@
   .lp .problem-grid { gap: var(--s8); }
   .lp .current { opacity: .45; }
   .lp .node { width: 96px; gap: 4px; }
-  .lp .node b { font-size: 10px; letter-spacing: .1em; margin-top: 2px; }
+  .lp .node b { font-size: 11px; letter-spacing: .08em; margin-top: 2px; }
   .lp .node small { display: none; }
   .lp .gcap { width: 52px; height: 42px; border-radius: 14px; }
   .lp .gcap svg { width: 20px; height: 20px; }
@@ -591,7 +600,7 @@
   .lp .sim-ribbon { --sz: 480px; }
   .lp .way { flex-direction: column; align-items: flex-start; gap: var(--s3); padding: var(--s4); }
   .lp .way .go { display: none; }
-  .lp .way h3 { font-size: 19px; }
+  .lp .way .way-title { font-size: 19px; }
   .lp .modes { display: grid; width: 100%; }
   .lp .modes button { padding: 10px 8px; font-size: 13px; }
   .lp .stepper button { grid-template-columns: 40px 1fr; }
