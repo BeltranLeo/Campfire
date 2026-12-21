@@ -153,7 +153,7 @@ const es: typeof en = {
   buy: (coin) => `Comprar ${coin}`,
   buyNote: (coin) => `Los vendedores te envían ${coin} y tú les pagas`,
   whichMoney: '¿En qué moneda?',
-  fiatName: (code) => (code === 'ARS' ? 'Pesos argentinos' : code === 'USD' ? 'Dólares estadounidenses' : code),
+  fiatName: (code) => (code === 'ARS' ? 'Pesos argentinos' : code === 'USD' ? 'Dólares (EE. UU.)' : code),
   continue: 'Continuar',
   back: 'Atrás',
   price: 'Precio',
