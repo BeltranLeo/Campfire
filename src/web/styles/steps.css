@@ -183,9 +183,10 @@
 .st-fold[open] > summary { margin-bottom: var(--space-2); }
 
 /* ---------- Create offer ---------- */
-/* Above or below the market and by how much, on one row. */
-.co-margin { display: flex; gap: var(--space-2); align-items: stretch; }
-.co-margin > .cf-inputgroup { flex: 1; min-width: 0; }
+/* Above or below the market and by how much: on one row where the number still shows, the field under the toggle
+   where it would not (a phone). */
+.co-margin { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: stretch; }
+.co-margin > .cf-inputgroup { flex: 1; min-width: 8rem; }
 /* The rest of the offer in the review: label over value, one short block each. */
 .co-review { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: 0; font-size: 14px; line-height: 20px; }
 .co-review dt { color: var(--text-muted); }

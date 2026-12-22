@@ -160,8 +160,8 @@ const es: typeof en = {
   marketPrice: 'Precio de mercado',
   fixedPrice: 'Precio fijo',
   marginLabel: (buying) => (buying ? 'Lo máximo que pago, comparado con el precio de mercado' : 'Tu precio, comparado con el precio de mercado'),
-  aboveMarket: 'Por encima del mercado',
-  belowMarket: 'Por debajo del mercado',
+  aboveMarket: 'Por encima',
+  belowMarket: 'Por debajo',
   marginHint: (buying, price, coin, vs, market) =>
     `${buying ? 'Pagas' : 'Los compradores pagan'} ${price} por ${coin} hoy, ${vs} el precio de mercado de ${market}.`,
   vsMarket: (bps) => (bps === 0 ? 'igual que' : `un ${Math.abs(bps) / 100}% ${bps > 0 ? 'por encima de' : 'por debajo de'}`),
