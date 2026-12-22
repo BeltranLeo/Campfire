@@ -599,7 +599,7 @@ describe('Sending from the publication wallet', () => {
   it('needs the admin token', async () => {
     const ctx = await setup();
     for (const headers of [undefined, { authorization: 'Bearer wrong' }]) {
-      const res = await ctx.req('POST', '/api/admin/wallet/send', { to: destination, amountSats: '10000' }, headers);
+      const res = await ctx.req('POST', '/api/admin/wallet/send', { to: destination, asset: 'BCH', amount: '10000' }, headers);
       expect(res.status).toBe(403);
     }
     expect(total(await ctx.provider.getUtxos(own))).toBe(500_000n);
@@ -607,9 +607,9 @@ describe('Sending from the publication wallet', () => {
 
   it('pays the exact amount and keeps the change', async () => {
     const ctx = await setup();
-    const res = await ctx.req('POST', '/api/admin/wallet/send', { to: destination.replace('bitcoincash:', ''), amountSats: '120000' }, admin);
+    const res = await ctx.req('POST', '/api/admin/wallet/send', { to: destination.replace('bitcoincash:', ''), asset: 'BCH', amount: '120000' }, admin);
     expect(res.status).toBe(200);
-    expect(res.data).toMatchObject({ to: destination, amountSats: '120000' });
+    expect(res.data).toMatchObject({ to: destination, asset: 'BCH', amount: '120000' });
     const fee = BigInt(res.data.feeSats);
     expect(fee).toBeGreaterThan(200n);
     expect(fee).toBeLessThan(260n);
@@ -621,7 +621,7 @@ describe('Sending from the publication wallet', () => {
     const ctx = await setup();
     ctx.provider.addUtxo(own, randomUtxo({ satoshis: 20_000n }));
     // The first coin covers the amount but not the fee.
-    const res = await ctx.req('POST', '/api/admin/wallet/send', { to: destination, amountSats: '500000' }, admin);
+    const res = await ctx.req('POST', '/api/admin/wallet/send', { to: destination, asset: 'BCH', amount: '500000' }, admin);
     expect(res.status).toBe(200);
     expect(total(await ctx.provider.getUtxos(own))).toBe(20_000n - BigInt(res.data.feeSats));
   });
@@ -633,9 +633,9 @@ describe('Sending from the publication wallet', () => {
     const accounts = await ctx.req('GET', '/api/admin/accounts', undefined, admin);
     expect(accounts.data.sponsor).toMatchObject({ bchSats: '531000', spendableSats: '530000', pusdUnits: '250' });
 
-    const res = await ctx.req('POST', '/api/admin/wallet/send', { to: destination, amountSats: 'all' }, admin);
+    const res = await ctx.req('POST', '/api/admin/wallet/send', { to: destination, asset: 'BCH', amount: 'all' }, admin);
     expect(res.status).toBe(200);
-    expect(BigInt(res.data.amountSats) + BigInt(res.data.feeSats)).toBe(530_000n);
+    expect(BigInt(res.data.amount) + BigInt(res.data.feeSats)).toBe(530_000n);
     const left = await ctx.provider.getUtxos(own);
     expect(left).toHaveLength(1);
     expect(left[0]!.token?.amount).toBe(250n);
@@ -645,8 +645,8 @@ describe('Sending from the publication wallet', () => {
     const ctx = await setup();
     const encoded = encodeCashAddress({ prefix: 'bitcoincash', type: 'p2sh', payload: new Uint8Array(32).fill(7) });
     if (typeof encoded === 'string') throw new Error(encoded);
-    const res = await ctx.req('POST', '/api/admin/wallet/send', { to: encoded.address, amountSats: '10000' }, admin);
-    expect(res.data).toMatchObject({ to: encoded.address, amountSats: '10000' });
+    const res = await ctx.req('POST', '/api/admin/wallet/send', { to: encoded.address, asset: 'BCH', amount: '10000' }, admin);
+    expect(res.data).toMatchObject({ to: encoded.address, asset: 'BCH', amount: '10000' });
   });
 
   it('refuses bad addresses and amounts without touching the coins', async () => {
@@ -662,8 +662,8 @@ describe('Sending from the publication wallet', () => {
       [destination, '499900', /not hold enough/],
       [destination, '600000', /not hold enough/],
     ];
-    for (const [to, amountSats, error] of cases) {
-      const res = await ctx.req('POST', '/api/admin/wallet/send', { to, amountSats }, admin);
+    for (const [to, amount, error] of cases) {
+      const res = await ctx.req('POST', '/api/admin/wallet/send', { to, asset: 'BCH', amount }, admin);
       expect(res.status).toBe(400);
       expect(res.data.error).toMatch(error);
     }
@@ -672,7 +672,7 @@ describe('Sending from the publication wallet', () => {
 
   it('sends two simultaneous payments from different coins, one after the other', async () => {
     const ctx = await setup();
-    const pay = () => ctx.req('POST', '/api/admin/wallet/send', { to: destination, amountSats: '100000' }, admin);
+    const pay = () => ctx.req('POST', '/api/admin/wallet/send', { to: destination, asset: 'BCH', amount: '100000' }, admin);
     const results = await Promise.all([pay(), pay()]);
     expect(results.map((r) => r.status)).toEqual([200, 200]);
     expect(total(await ctx.provider.getUtxos(destination))).toBe(200_000n);
@@ -689,15 +689,79 @@ describe('Sending from the publication wallet', () => {
       };
       return txid;
     };
-    const res = await ctx.req('POST', '/api/admin/wallet/send', { to: destination, amountSats: '100000' }, admin);
+    const res = await ctx.req('POST', '/api/admin/wallet/send', { to: destination, asset: 'BCH', amount: '100000' }, admin);
     expect(res.status).toBe(200);
     ctx.provider.getUtxos = getUtxos;
     expect(total(await getUtxos(destination))).toBe(100_000n);
   });
 
+  describe('of tokens', () => {
+    const tokenDestination = sponsorWallet.receiveAddress(5, true);
+    const other = 'cd'.repeat(32);
+    const pusd = (amount: bigint, satoshis = 657n) => randomUtxo({ satoshis, token: { category: PUSD_CATEGORY, amount } });
+    const units = (utxos: { token?: { category: string; amount: bigint } }[], category = PUSD_CATEGORY) =>
+      utxos.reduce((sum, u) => sum + (u.token?.category === category ? u.token.amount : 0n), 0n);
+    const send = (ctx: Awaited<ReturnType<typeof setup>>, body: Record<string, unknown>) =>
+      ctx.req('POST', '/api/admin/wallet/send', { to: tokenDestination, asset: PUSD_CATEGORY, ...body }, admin);
+
+    it('sends all of one token and leaves the other tokens and NFTs', async () => {
+      const ctx = await setup();
+      ctx.provider.addUtxo(own, pusd(300n));
+      ctx.provider.addUtxo(own, pusd(64n));
+      ctx.provider.addUtxo(own, randomUtxo({ satoshis: 1_000n, token: { category: other, amount: 9n } }));
+      ctx.provider.addUtxo(own, randomUtxo({ satoshis: 1_000n, token: { category: PUSD_CATEGORY, amount: 5n, nft: { capability: 'none', commitment: '01' } } }));
+      const res = await send(ctx, { amount: 'all' });
+      expect(res.data).toMatchObject({ to: tokenDestination, asset: PUSD_CATEGORY, amount: '364' });
+      const received = await ctx.provider.getUtxos(tokenDestination);
+      expect(units(received)).toBe(364n);
+      expect(total(received)).toBe(1_000n);
+      const left = await ctx.provider.getUtxos(own);
+      expect(units(left)).toBe(5n);
+      expect(units(left, other)).toBe(9n);
+      expect(total(left)).toBe(500_000n + 2n * 657n + 2_000n - 1_000n - BigInt(res.data.feeSats));
+      expect(BigInt(res.data.feeSats)).toBeLessThan(700n);
+    });
+
+    it('sends part of a token and keeps the rest', async () => {
+      const ctx = await setup();
+      ctx.provider.addUtxo(own, pusd(364n));
+      const res = await send(ctx, { amount: '100' });
+      expect(res.status).toBe(200);
+      expect(units(await ctx.provider.getUtxos(tokenDestination))).toBe(100n);
+      expect(units(await ctx.provider.getUtxos(own))).toBe(264n);
+    });
+
+    it('refuses an address without token support, amounts it does not hold and unknown assets', async () => {
+      const ctx = await setup();
+      ctx.provider.addUtxo(own, pusd(364n));
+      const cases: [Record<string, unknown>, RegExp][] = [
+        [{ to: destination, amount: '100' }, /does not accept tokens/],
+        [{ amount: '365' }, /not hold enough of this token/],
+        [{ asset: other, amount: 'all' }, /not hold enough of this token/],
+        [{ asset: 'PUSD', amount: '1' }, /asset must be/],
+        [{ asset: undefined, amount: '1' }, /asset must be/],
+        [{ amount: '0' }, /whole number/],
+      ];
+      for (const [body, error] of cases) {
+        const res = await send(ctx, body);
+        expect(res.status).toBe(400);
+        expect(res.data.error).toMatch(error);
+      }
+      expect(units(await ctx.provider.getUtxos(own))).toBe(364n);
+    });
+
+    it('says it needs BCH when it cannot pay the fee', async () => {
+      const ctx = await setup({ sponsorSats: 600n });
+      ctx.provider.addUtxo(own, pusd(364n));
+      const res = await send(ctx, { amount: 'all' });
+      expect(res.status).toBe(400);
+      expect(res.data.error).toMatch(/more BCH/);
+    });
+  });
+
   it('is unavailable without a configured wallet', async () => {
     const off = await setup({ withSponsor: false });
-    expect((await off.req('POST', '/api/admin/wallet/send', { to: destination, amountSats: '10000' }, admin)).status).toBe(503);
+    expect((await off.req('POST', '/api/admin/wallet/send', { to: destination, asset: 'BCH', amount: '10000' }, admin)).status).toBe(503);
   });
 });
 

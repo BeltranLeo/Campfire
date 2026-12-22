@@ -176,14 +176,14 @@ export function createApiHandler(deps: {
         return jsonResponse(await readServiceAccounts({ service, oracle, sponsor }));
       }
 
-      // POST /api/admin/wallet/send (admin): sends BCH from the publication wallet to any mainnet address.
+      // POST /api/admin/wallet/send (admin): sends BCH or a fungible token from the publication wallet to any mainnet address.
       if (method === 'POST' && path === '/api/admin/wallet/send') {
         requireAdmin(req);
         if (!sponsor) {
           throw new HttpError(503, 'The publication wallet is not configured on this deployment');
         }
-        const body = await readJson<{ to: string; amountSats: string }>(req);
-        return jsonResponse(await sponsor.send({ to: body.to, amountSats: body.amountSats }));
+        const body = await readJson<{ to: string; asset: string; amount: string }>(req);
+        return jsonResponse(await sponsor.send({ to: body.to, asset: body.asset, amount: body.amount }));
       }
 
       // POST /api/identities/challenge: a sign-in challenge for the wallet to sign with defi/0 (protocol section 1).

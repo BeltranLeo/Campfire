@@ -177,6 +177,13 @@ export function normalizeMainnetAddress(input: string): string {
   return address;
 }
 
+// Whether the address says its wallet handles CashTokens (`z...`, or `r...` for a contract). Tokens sent to a wallet
+// that does not can be burned by its next payment.
+export function acceptsTokens(address: string): boolean {
+  const decoded = decodeCashAddress(address);
+  return typeof decoded !== 'string' && decoded.type.endsWith('WithTokens');
+}
+
 // Builds the 25-byte P2PKH locking bytecode `OP_DUP OP_HASH160 <20-byte pkh> OP_EQUALVERIFY OP_CHECKSIG`.
 export function pkhToLockingBytecode(pkh: Uint8Array | string): Uint8Array {
   const payload = toBytes(pkh, 'payoutPkh');

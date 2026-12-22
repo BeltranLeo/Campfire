@@ -98,7 +98,9 @@ export interface SponsorBalance extends AccountBalance {
 export interface SentPayment {
   txid: string;
   to: string;
-  amountSats: string;
+  /** 'BCH' or a token category; the amount is in its base units. */
+  asset: string;
+  amount: string;
   feeSats: string;
 }
 

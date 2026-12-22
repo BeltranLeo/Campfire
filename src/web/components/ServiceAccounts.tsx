@@ -64,7 +64,9 @@ export function ServiceAccounts({ token }: { token: string }) {
           bchUsd={bchUsd}
           pusd={pusd}
         >
-          {!isError(sponsor) && <WalletSendForm token={token} spendableSats={sponsor.spendableSats} bchUsd={bchUsd} onSent={accounts.reload} />}
+          {!isError(sponsor) && (
+            <WalletSendForm token={token} wallet={sponsor} bchUsd={bchUsd} onSent={accounts.reload} />
+          )}
         </Account>
       )}
       <Account
