@@ -154,7 +154,7 @@ function ChatThread({
   const t = useMessages().chat;
   // The feed holds what was received, so each poll asks only for the messages it has not seen.
   const feed = useMemo(() => createChatFeed(trade.id), [trade.id]);
-  const poll = usePoll(() => feed.load(), trade.id, open ? POLL_MS : undefined);
+  const poll = usePoll(() => feed.load(), trade.id, open ? POLL_MS : undefined, { live: true });
 
   // One reader per trade, role and key, so each message is decrypted and verified once, not on every poll. Keyed
   // on the fields it reads: the page hands down a new trade object on every poll.

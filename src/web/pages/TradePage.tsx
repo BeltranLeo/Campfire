@@ -103,6 +103,7 @@ function TradeLoader({ id }: { id: string }) {
       }),
     `${id}:${identity ?? ''}`,
     final ? undefined : POLL_MS,
+    { live: true },
   );
 
   if (!trade || !walletSettled) {

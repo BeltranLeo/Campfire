@@ -48,6 +48,7 @@ function ArbiterLoader({ id }: { id: string }) {
       }),
     `${id}:${token ?? ''}`,
     final ? undefined : POLL_MS,
+    { live: true },
   );
 
   if (!trade) {
@@ -420,6 +421,7 @@ function ChatFeed(props: {
     },
     `${id}:${token ?? ''}`,
     POLL_MS,
+    { live: true },
   );
   useEffect(() => {
     if (feed.error) onError(feed.error instanceof ApiError ? feed.error.message : t.chatError);

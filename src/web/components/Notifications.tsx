@@ -2,11 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { Link, useLocation, useNavigate } from 'react-router';
 import { alertsOn, notifySystem, onAlertsChange, ping } from '../alerts';
 import { apiGet, type ChatMessage, type Trade } from '../api';
+import { pagePresence, shouldPollNotifications } from '../presence';
 import { assetInfo } from '../assets';
 import { chatState, createChatFeed, lastRead, onChatRead, type ChatFeed } from '../chat';
 import { useConfig } from '../config';
 import { formatAmount, formatFiatAmount } from '../format';
-import { rowTitle } from '../mytrades';
+import { isActive, rowTitle } from '../mytrades';
 import {
   chatSnapshot,
   countsOf,
@@ -29,10 +30,8 @@ import { disablePush, enablePush, pushActive } from '../push';
 // tab closed, push notifications take over where the browser allows them (push.ts, public/sw.js).
 
 const POLL_MS = 10_000;
-/** A hidden tab still updates the title, just less often. */
-const HIDDEN_POLL_MS = 60_000;
-/** With alerts on and no push, a hidden tab is the one that should ping, so it reads more often. */
-const HIDDEN_ALERT_POLL_MS = 15_000;
+/** With alerts on and no push, a hidden tab is the one that should ping (for a while); it reads a little less often. */
+const HIDDEN_POLL_MS = 15_000;
 /** The events that ask this person to do something: these ping and raise a system notification. */
 const ALERT_KINDS = new Set<NotificationEvent['kind']>(['request', 'turn', 'disputed']);
 const TOAST_MS = 6_000;
@@ -82,11 +81,18 @@ export function NotificationsProvider({ identity, children }: { identity: string
     let running = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
+    const presence = pagePresence();
+    // Nobody looking and nothing that only this poll can tell: skip the read (presence.ts). With push active, the
+    // push service rings instead, and the counters catch up on return.
+    const wanted = () => {
+      const live = Object.values(snapshotRef.current?.trades ?? {}).some(isActive);
+      return shouldPollNotifications(presence.get(), live, alertsOn() && !pushActive());
+    };
+
     const schedule = () => {
       clearTimeout(timer);
-      // With push active, the push service rings a hidden tab, so it only keeps the title up to date.
-      const hiddenMs = alertsOn() && !pushActive() ? HIDDEN_ALERT_POLL_MS : HIDDEN_POLL_MS;
-      if (!stopped) timer = setTimeout(tick, document.hidden ? hiddenMs : POLL_MS);
+      if (stopped) return;
+      timer = setTimeout(() => (wanted() ? void tick() : schedule()), document.hidden ? HIDDEN_POLL_MS : POLL_MS);
     };
 
     async function tick() {
@@ -144,11 +150,8 @@ export function NotificationsProvider({ identity, children }: { identity: string
       }
     }
 
-    // Back on the tab: read now rather than wait for the slow hidden timer.
-    const onVisibility = () => {
-      if (!document.hidden) void tick();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
+    // Back on the tab, or at the keyboard: read now rather than wait for the timer.
+    const stopWaiting = presence.onReturn(() => void tick());
     const stopAlerts = onAlertsChange(() => {
       if (!running) schedule();
     });
@@ -156,7 +159,7 @@ export function NotificationsProvider({ identity, children }: { identity: string
     return () => {
       stopped = true;
       clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
+      stopWaiting();
       stopAlerts();
     };
   }, [identity]);

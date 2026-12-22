@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { pagePresence, shouldPoll } from '../presence';
 
 export interface PollState<T> {
   data: T | undefined;
@@ -11,8 +12,11 @@ export interface PollState<T> {
 /**
  * Runs `load` now and then every `intervalMs` (once if omitted). A refresh that fails keeps the last
  * good data and reports the error; `key` restarts the cycle when what to load changes.
+ *
+ * The refreshes pause while nobody is looking (presence.ts) and one runs on return. `live` marks a trade in
+ * progress, which keeps refreshing in a visible tab even if nobody touches it.
  */
-export function usePoll<T>(load: () => Promise<T>, key: string, intervalMs?: number): PollState<T> {
+export function usePoll<T>(load: () => Promise<T>, key: string, intervalMs?: number, { live = false } = {}): PollState<T> {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
@@ -20,6 +24,8 @@ export function usePoll<T>(load: () => Promise<T>, key: string, intervalMs?: num
   // The latest `load`, so a new closure on every render does not restart the timer.
   const loadRef = useRef(load);
   loadRef.current = load;
+  const liveRef = useRef(live);
+  liveRef.current = live;
 
   useEffect(() => {
     let current = true;
@@ -40,10 +46,19 @@ export function usePoll<T>(load: () => Promise<T>, key: string, intervalMs?: num
     };
     setLoading(true);
     run();
-    const timer = intervalMs ? setInterval(run, intervalMs) : undefined;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let stopWaiting: (() => void) | undefined;
+    if (intervalMs) {
+      const presence = pagePresence();
+      timer = setInterval(() => {
+        if (shouldPoll(presence.get(), liveRef.current)) run();
+      }, intervalMs);
+      stopWaiting = presence.onReturn(run);
+    }
     return () => {
       current = false;
       clearInterval(timer);
+      stopWaiting?.();
     };
   }, [key, intervalMs, attempt]);
 
