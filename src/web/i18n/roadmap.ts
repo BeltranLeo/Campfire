@@ -60,10 +60,6 @@ const en = {
           body: 'Offers are priced in Argentine pesos, US dollars or euros today. More local currencies, with a market price from the oracle or a fixed price set by the seller.',
         },
         {
-          title: 'Notifications when Campfire is closed',
-          body: 'Today you are told about a new request or message only while the page is open. A buyer should also hear when a seller takes their offer, and have longer to accept it.',
-        },
-        {
           title: 'Campfire in more languages',
           body: 'Today Campfire can be read in English and Spanish. Next: more languages, and numbers written the way each country writes them.',
         },
@@ -146,10 +142,6 @@ const es: typeof en = {
         {
           title: 'Más monedas',
           body: 'Hoy las ofertas tienen precio en pesos argentinos, dólares estadounidenses o euros. Vendrán más monedas locales, con un precio de mercado del oráculo o un precio fijo del vendedor.',
-        },
-        {
-          title: 'Avisos con Campfire cerrado',
-          body: 'Hoy te enteras de una solicitud o un mensaje nuevo solo mientras la página está abierta. Un comprador también debería enterarse cuando un vendedor toma su oferta, y tener más tiempo para aceptarla.',
         },
         {
           title: 'Campfire en más idiomas',

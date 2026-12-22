@@ -50,3 +50,6 @@
 
 @keyframes nt-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .nt-toast { animation: none; } }
+
+/* The reminder on Home to turn notifications on: an attention notice that shows a bell instead of the clock. */
+.cf-notice.nt-reminder { --tone-icon: url("../icons/bell.svg"); padding: var(--space-4); }

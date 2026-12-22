@@ -1,9 +1,9 @@
-import { Suspense, useState } from 'react';
+import { Suspense } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { PROTOCOL_SPEC_URL, REPO_URL } from '../links';
 import { setLang, useLang, useMessages } from '../lang';
 import type { Lang, Messages } from '../messages';
-import { alertsOn, askToNotify, canAskToNotify, setAlertsOn } from '../alerts';
+import { askToNotify, setAlertsOn, useAlerts } from '../alerts';
 import { pushSupport } from '../push';
 import { useWalletCoinsSync } from '../walletCoins';
 import { useWallet } from '../wallet';
@@ -128,9 +128,9 @@ function Footer() {
 // Sound and system notifications when a trade waits for this person (alerts.ts). Turning them on is a click, so it
 // can ask for the browser's permission and play the sound once as a sample.
 function AlertsSwitch() {
-  const [on, setOn] = useState(alertsOn);
+  const { on, permission } = useAlerts();
   // Sound is on by default; the browser's permission for system notifications is asked on the first click.
-  const [askable, setAskable] = useState(canAskToNotify);
+  const askable = permission === 'default';
   const t = useMessages().footer;
   const label = !on ? t.alertsOff : askable ? t.alertsAsk : t.alertsOn;
   return (
@@ -141,12 +141,8 @@ function AlertsSwitch() {
         aria-label={label}
         title={label}
         onClick={() => {
-          if (on && askable) {
-            void askToNotify().finally(() => setAskable(canAskToNotify()));
-            return;
-          }
-          setOn(!on);
-          void setAlertsOn(!on).finally(() => setAskable(canAskToNotify()));
+          if (on && askable) void askToNotify();
+          else void setAlertsOn(!on);
         }}
       >
         <Icon name={on ? 'bell' : 'bellSlash'} />

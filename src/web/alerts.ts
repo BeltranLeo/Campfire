@@ -4,13 +4,20 @@
 // notifications take over where the browser allows them (push.ts); they follow the same switch.
 //
 // On by default for the sound. System notifications need the browser's permission, which is asked for only when the
-// person clicks the bell in the footer, because browsers ignore or penalise a prompt nobody asked for.
+// person clicks the bell in the footer or the reminder on Home (components/NotifyReminder.tsx), because browsers
+// ignore or penalise a prompt nobody asked for.
 
+import { useSyncExternalStore } from 'react';
+import type { AlertPermission } from './notifyReminder';
 import symbol from './logos/symbol-64.png';
 
 const KEY = 'alerts';
 
+// The choice for this page view, only when the browser refuses storage.
+let unsaved: boolean | null = null;
+
 export function alertsOn(): boolean {
+  if (unsaved !== null) return unsaved;
   try {
     return localStorage.getItem(KEY) !== 'off';
   } catch {
@@ -33,6 +40,7 @@ export async function setAlertsOn(on: boolean): Promise<void> {
     else localStorage.setItem(KEY, 'off');
   } catch {
     // Storage can be blocked (private mode); the choice still applies to this page view.
+    unsaved = on;
   }
   if (on) await askToNotify();
   // After the permission prompt, so push can subscribe as soon as it is granted.
@@ -40,7 +48,7 @@ export async function setAlertsOn(on: boolean): Promise<void> {
 }
 
 /** The browser has not been asked yet whether this page may show system notifications. */
-export const canAskToNotify = () => typeof Notification !== 'undefined' && Notification.permission === 'default';
+const canAskToNotify = () => typeof Notification !== 'undefined' && Notification.permission === 'default';
 
 /** Plays the sound as a sample and, the first time, asks for the notification permission. Call it from a click. */
 export async function askToNotify(): Promise<void> {
@@ -50,6 +58,35 @@ export async function askToNotify(): Promise<void> {
     await Notification.requestPermission().catch(() => 'denied');
     if (alertsOn()) listeners.forEach((l) => l(true));
   }
+}
+
+const alertPermission = (): AlertPermission => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission);
+
+// The permission can also change in the browser's own settings. Telling the listeners then lets push subscribe
+// without a reload. Browsers that cannot report it are read again when the person comes back to the page.
+if (typeof navigator !== 'undefined' && navigator.permissions) {
+  navigator.permissions.query({ name: 'notifications' }).then(
+    (status) => {
+      status.onchange = () => listeners.forEach((l) => l(alertsOn()));
+    },
+    () => undefined,
+  );
+}
+
+function subscribeAlerts(changed: () => void): () => void {
+  const stop = onAlertsChange(changed);
+  window.addEventListener('focus', changed);
+  return () => {
+    stop();
+    window.removeEventListener('focus', changed);
+  };
+}
+
+/** The switch and the browser's permission, the same for the footer's bell and the reminder on Home. */
+export function useAlerts(): { on: boolean; permission: AlertPermission } {
+  const on = useSyncExternalStore(subscribeAlerts, alertsOn, () => true);
+  const permission = useSyncExternalStore(subscribeAlerts, alertPermission, () => 'unsupported' as const);
+  return { on, permission };
 }
 
 export const canNotify = () => typeof Notification !== 'undefined' && Notification.permission === 'granted';

@@ -6,6 +6,7 @@ import type { TradeState } from '../api';
 import { Button } from '../components/Button';
 import { Details } from '../components/Details';
 import { Icon, type IconName } from '../components/Icon';
+import { ReminderCard } from '../components/NotifyReminder';
 import { HashLink, ProvenanceTag } from '../components/Provenance';
 import { EmptyState, Notice, Skeleton } from '../components/States';
 import { StatusPill, type TradeRole } from '../components/StatusPill';
@@ -50,6 +51,12 @@ export function DevComponents() {
           <HashLink value={SAMPLE_ADDRESS} kind="address" />
           <HashLink value={SAMPLE_ID} kind="plain" />
         </div>
+      </Section>
+
+      <Section title="Notifications reminder">
+        <ReminderCard kind="ask" push onEnable={() => {}} onLater={() => {}} />
+        <ReminderCard kind="blocked" push onEnable={() => {}} onLater={() => {}} />
+        <ReminderCard kind="install" push={false} onEnable={() => {}} onLater={() => {}} />
       </Section>
 
       <Section title="Buttons">

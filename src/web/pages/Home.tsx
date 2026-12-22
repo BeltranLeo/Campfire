@@ -6,6 +6,7 @@ import { assetInfo } from '../assets';
 import { Button } from '../components/Button';
 import { CopyButton } from '../components/CopyButton';
 import { Icon } from '../components/Icon';
+import { NotifyReminder } from '../components/NotifyReminder';
 import { HashLink } from '../components/Provenance';
 import { EmptyState, Notice, Skeleton } from '../components/States';
 import { StatusPill } from '../components/StatusPill';
@@ -57,6 +58,8 @@ function HomeBody({ identity, receiveXpub }: { identity: string; receiveXpub: st
       </div>
 
       <WalletCard receiveXpub={receiveXpub} trades={trades.data ? all : null} />
+
+      <NotifyReminder />
 
       {trades.data && all.length === 0 && (
         <Notice>
