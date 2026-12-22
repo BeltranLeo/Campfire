@@ -160,6 +160,23 @@ export function cashAddressToPkh(
   return decoded.payload;
 }
 
+// Reads a mainnet CashAddress a person typed or pasted, with or without the `bitcoincash:` prefix, and returns it
+// with the prefix. Any address type is accepted; the checksum catches typos.
+export function normalizeMainnetAddress(input: string): string {
+  const trimmed = input.trim();
+  // An address is all lower case or all upper case (QR codes), never mixed.
+  const lower = trimmed === trimmed.toUpperCase() ? trimmed.toLowerCase() : trimmed;
+  const address = lower.includes(':') ? lower : `bitcoincash:${lower}`;
+  const decoded = decodeCashAddress(address);
+  if (typeof decoded === 'string') {
+    throw new Error('This is not a valid Bitcoin Cash address');
+  }
+  if (decoded.prefix !== 'bitcoincash') {
+    throw new Error('This address is not a Bitcoin Cash mainnet address');
+  }
+  return address;
+}
+
 // Builds the 25-byte P2PKH locking bytecode `OP_DUP OP_HASH160 <20-byte pkh> OP_EQUALVERIFY OP_CHECKSIG`.
 export function pkhToLockingBytecode(pkh: Uint8Array | string): Uint8Array {
   const payload = toBytes(pkh, 'payoutPkh');

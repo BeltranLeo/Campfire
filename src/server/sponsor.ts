@@ -14,15 +14,17 @@ import {
   sha256,
   type HdPrivateNodeValid,
 } from '@bitauth/libauth';
-import { SignatureAlgorithm, SignatureTemplate, SighashType, type NetworkProvider, type Utxo } from 'cashscript';
+import { SignatureAlgorithm, SignatureTemplate, SighashType, TransactionBuilder, type NetworkProvider, type Utxo } from 'cashscript';
 import {
   buildPublishNftOfferTransaction,
   buildPublishOfferTransaction,
   derivePayoutPkhFromXpub,
   findMinterUtxos,
+  normalizeMainnetAddress,
   pkhToCashAddress,
   pkhToLockingBytecode,
   toBytes,
+  toUnlockableWalletUtxo,
   assertOfferJsonSize,
   validateOfferDocument,
   type OfferDocument,
@@ -38,6 +40,17 @@ const MAIN_INDEX = 0;
 
 // Every signature uses SIGHASH_ALL | SIGHASH_UTXOS (0x61 with FORKID), like the wallets.
 const SIGHASH = SighashType.SIGHASH_ALL | SighashType.SIGHASH_UTXOS;
+
+// The smallest payment the wallet sends: the dust limit of a P2PKH output.
+export const MIN_SEND_SATS = 546n;
+const FEE_RATE = 1;
+
+export interface SentPayment {
+  txid: string;
+  to: string;
+  amountSats: string;
+  feeSats: string;
+}
 
 export interface SponsorWalletKeys {
   receivePkhHex(index: number): string;
@@ -135,8 +148,75 @@ export class SponsorWallet {
   }
 
   // What the wallet holds, for the administration panel.
-  async balance(): Promise<{ sats: bigint; pusdUnits: bigint }> {
+  async balance(): Promise<ReturnType<typeof sumCoins>> {
     return sumCoins(await this.mainUtxos());
+  }
+
+  // Sends BCH out of the wallet, for the administrator. `amountSats` is a whole number of sats, or 'all' to empty it.
+  // Only coins without tokens are spent: spending a coin that carries PUSD here would burn the PUSD.
+  async send(params: { to: string; amountSats: string }): Promise<SentPayment> {
+    if (typeof params.to !== 'string') throw new Error('to must be a Bitcoin Cash address');
+    const to = normalizeMainnetAddress(params.to);
+    if (to === this.mainAddress || to === this.mainTokenAddress) {
+      throw new Error("This is the wallet's own address");
+    }
+    const all = params.amountSats === 'all';
+    if (!all && (typeof params.amountSats !== 'string' || !/^[1-9]\d{0,15}$/.test(params.amountSats))) {
+      throw new Error("amountSats must be a whole number of sats as a string, or 'all'");
+    }
+    const wanted = all ? null : BigInt(params.amountSats);
+    if (wanted !== null && wanted < MIN_SEND_SATS) {
+      throw new Error('The amount is too small to send: the minimum is 0.00000546 BCH');
+    }
+
+    return this.exclusive(async () => {
+      const coins = (await this.spendableUtxos())
+        .filter((u) => !u.token)
+        .sort((a, b) => (a.satoshis < b.satoshis ? 1 : a.satoshis > b.satoshis ? -1 : 0));
+      const tx = this.buildPayment(coins, to, wanted);
+      let txid: string;
+      try {
+        txid = await this.options.provider.sendRawTransaction(tx.hex);
+      } catch (err) {
+        // A dropped connection looks the same as a refusal, so the administrator is told to look before repeating it.
+        throw new Error(
+          `The network did not confirm that it accepted the payment: ${err instanceof Error ? err.message : String(err)}. Check the balance before trying again.`,
+        );
+      }
+      // The money has left: a failed lookup from here on must not read as a failed payment.
+      await this.waitUntilIndexed(tx.hex).catch((err) => console.warn(`Payment ${txid} was sent, but the wallet could not be read again`, err));
+      return { txid, to, amountSats: tx.amount.toString(), feeSats: tx.fee.toString() };
+    });
+  }
+
+  // Takes the largest coins first until they cover the amount and the network fee. A null amount spends every coin.
+  private buildPayment(coins: WalletSpendableUtxo[], to: string, wanted: bigint | null): { hex: string; amount: bigint; fee: bigint } {
+    const total = (list: WalletSpendableUtxo[]) => list.reduce((sum, u) => sum + u.satoshis, 0n);
+    const make = (inputs: WalletSpendableUtxo[], amount: bigint) =>
+      new TransactionBuilder({ provider: this.options.provider })
+        .addInputs(inputs.map(toUnlockableWalletUtxo))
+        .addOutput({ to, amount });
+    // Without a change output: the least the payment can cost. The amount does not change the size; 1,000 sats is
+    // above the dust limit of every address type.
+    const leastFee = (inputs: WalletSpendableUtxo[]) => BigInt(Math.ceil(Number(make(inputs, 1_000n).getTransactionSize()) * FEE_RATE));
+
+    if (wanted === null) {
+      const amount = coins.length > 0 ? total(coins) - leastFee(coins) : 0n;
+      if (amount < MIN_SEND_SATS) throw new Error('The wallet does not hold enough BCH to send');
+      return { hex: make(coins, amount).build(), amount, fee: total(coins) - amount };
+    }
+    let count = 0;
+    let sum = 0n;
+    while (count < coins.length) {
+      sum += coins[count++]!.satoshis;
+      if (sum < wanted) continue;
+      const inputs = coins.slice(0, count);
+      if (sum < wanted + leastFee(inputs)) continue;
+      const builder = make(inputs, wanted).addBchChangeOutputIfNeeded({ to: this.mainAddress, feeRate: FEE_RATE });
+      const paid = builder.outputs.reduce((s, o) => s + o.amount, 0n);
+      return { hex: builder.build(), amount: wanted, fee: sum - paid };
+    }
+    throw new Error('The wallet does not hold enough BCH for this amount and the network fee');
   }
 
   // An Electrum server lists a just-broadcast transaction only a moment later. Until then it still

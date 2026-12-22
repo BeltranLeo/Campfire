@@ -6,6 +6,7 @@ import {
   deriveHdPrivateNodeChild,
   deriveHdPrivateNodeFromSeed,
   deriveHdPublicNode,
+  encodeCashAddress,
   encodeHdPublicKey,
   sha256,
   utf8ToBin,
@@ -13,6 +14,7 @@ import {
 import {
   BCH_ASSET,
   BCH_DECIMALS,
+  PUSD_CATEGORY,
   buildFundEscrowTransaction,
   buildReleaseRequest,
   createEscrowContract,
@@ -585,6 +587,117 @@ describe('Offers the service pays for, checked before the wallet is touched', ()
     } finally {
       sponsorWallet.receivePrivateKey = original;
     }
+  });
+});
+
+describe('Sending from the publication wallet', () => {
+  const admin = { authorization: `Bearer ${ADMIN_TOKEN}` };
+  const own = sponsorWallet.receiveAddress(0);
+  const destination = sponsorWallet.receiveAddress(5);
+  const total = (utxos: { satoshis: bigint }[]) => utxos.reduce((sum, u) => sum + u.satoshis, 0n);
+
+  it('needs the admin token', async () => {
+    const ctx = await setup();
+    for (const headers of [undefined, { authorization: 'Bearer wrong' }]) {
+      const res = await ctx.req('POST', '/api/admin/wallet/send', { to: destination, amountSats: '10000' }, headers);
+      expect(res.status).toBe(403);
+    }
+    expect(total(await ctx.provider.getUtxos(own))).toBe(500_000n);
+  });
+
+  it('pays the exact amount and keeps the change', async () => {
+    const ctx = await setup();
+    const res = await ctx.req('POST', '/api/admin/wallet/send', { to: destination.replace('bitcoincash:', ''), amountSats: '120000' }, admin);
+    expect(res.status).toBe(200);
+    expect(res.data).toMatchObject({ to: destination, amountSats: '120000' });
+    const fee = BigInt(res.data.feeSats);
+    expect(fee).toBeGreaterThan(200n);
+    expect(fee).toBeLessThan(260n);
+    expect(total(await ctx.provider.getUtxos(destination))).toBe(120_000n);
+    expect(total(await ctx.provider.getUtxos(own))).toBe(380_000n - fee);
+  });
+
+  it('adds coins until they cover the amount and the fee', async () => {
+    const ctx = await setup();
+    ctx.provider.addUtxo(own, randomUtxo({ satoshis: 20_000n }));
+    // The first coin covers the amount but not the fee.
+    const res = await ctx.req('POST', '/api/admin/wallet/send', { to: destination, amountSats: '500000' }, admin);
+    expect(res.status).toBe(200);
+    expect(total(await ctx.provider.getUtxos(own))).toBe(20_000n - BigInt(res.data.feeSats));
+  });
+
+  it('empties the wallet but never spends a coin that carries tokens', async () => {
+    const ctx = await setup();
+    ctx.provider.addUtxo(own, randomUtxo({ satoshis: 30_000n }));
+    ctx.provider.addUtxo(own, randomUtxo({ satoshis: 1_000n, token: { category: PUSD_CATEGORY, amount: 250n } }));
+    const accounts = await ctx.req('GET', '/api/admin/accounts', undefined, admin);
+    expect(accounts.data.sponsor).toMatchObject({ bchSats: '531000', spendableSats: '530000', pusdUnits: '250' });
+
+    const res = await ctx.req('POST', '/api/admin/wallet/send', { to: destination, amountSats: 'all' }, admin);
+    expect(res.status).toBe(200);
+    expect(BigInt(res.data.amountSats) + BigInt(res.data.feeSats)).toBe(530_000n);
+    const left = await ctx.provider.getUtxos(own);
+    expect(left).toHaveLength(1);
+    expect(left[0]!.token?.amount).toBe(250n);
+  });
+
+  it('pays a contract address, whose dust limit is higher', async () => {
+    const ctx = await setup();
+    const encoded = encodeCashAddress({ prefix: 'bitcoincash', type: 'p2sh', payload: new Uint8Array(32).fill(7) });
+    if (typeof encoded === 'string') throw new Error(encoded);
+    const res = await ctx.req('POST', '/api/admin/wallet/send', { to: encoded.address, amountSats: '10000' }, admin);
+    expect(res.data).toMatchObject({ to: encoded.address, amountSats: '10000' });
+  });
+
+  it('refuses bad addresses and amounts without touching the coins', async () => {
+    const ctx = await setup();
+    const cases: [unknown, unknown, RegExp][] = [
+      [destination.slice(0, -1) + (destination.endsWith('q') ? 'p' : 'q'), '10000', /not a valid/],
+      [pkhToCashAddress(sponsorWallet.receivePkhHex(5), { prefix: 'bchtest' }), '10000', /mainnet/],
+      [own, '10000', /own address/],
+      [undefined, '10000', /must be/],
+      [destination, '545', /too small/],
+      [destination, '-5', /whole number/],
+      [destination, 10_000, /whole number/],
+      [destination, '499900', /not hold enough/],
+      [destination, '600000', /not hold enough/],
+    ];
+    for (const [to, amountSats, error] of cases) {
+      const res = await ctx.req('POST', '/api/admin/wallet/send', { to, amountSats }, admin);
+      expect(res.status).toBe(400);
+      expect(res.data.error).toMatch(error);
+    }
+    expect(total(await ctx.provider.getUtxos(own))).toBe(500_000n);
+  });
+
+  it('sends two simultaneous payments from different coins, one after the other', async () => {
+    const ctx = await setup();
+    const pay = () => ctx.req('POST', '/api/admin/wallet/send', { to: destination, amountSats: '100000' }, admin);
+    const results = await Promise.all([pay(), pay()]);
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    expect(total(await ctx.provider.getUtxos(destination))).toBe(200_000n);
+  });
+
+  it('reports a payment as sent even if the wallet cannot be read afterwards', async () => {
+    const ctx = await setup();
+    const getUtxos = ctx.provider.getUtxos.bind(ctx.provider);
+    const sendRaw = ctx.provider.sendRawTransaction.bind(ctx.provider);
+    ctx.provider.sendRawTransaction = async (hex) => {
+      const txid = await sendRaw(hex);
+      ctx.provider.getUtxos = async () => {
+        throw new Error('Electrum is down');
+      };
+      return txid;
+    };
+    const res = await ctx.req('POST', '/api/admin/wallet/send', { to: destination, amountSats: '100000' }, admin);
+    expect(res.status).toBe(200);
+    ctx.provider.getUtxos = getUtxos;
+    expect(total(await getUtxos(destination))).toBe(100_000n);
+  });
+
+  it('is unavailable without a configured wallet', async () => {
+    const off = await setup({ withSponsor: false });
+    expect((await off.req('POST', '/api/admin/wallet/send', { to: destination, amountSats: '10000' }, admin)).status).toBe(503);
   });
 });
 

@@ -1,18 +1,27 @@
 import type { ReactNode } from 'react';
 import { apiGet, type AccountBalance, type AccountError, type ServiceAccounts as Accounts } from '../api';
 import { useConfig } from '../config';
-import { formatAmount, formatBch } from '../format';
+import { fiatForUnits } from '../fiatAmount';
+import { formatAmount, formatBch, formatFiatAmount } from '../format';
 import { usePoll } from '../hooks/usePoll';
 import { Button } from './Button';
 import { CopyButton } from './CopyButton';
 import { HashLink } from './Provenance';
 import { Notice, Skeleton } from './States';
+import { WalletSendForm } from './WalletSendForm';
 
 // Invented copy: the design has no administration screen. The balances live in the arbiter console next to the
 // fee rates because the admin token that opens it is the only administration credential the service has.
 // Loaded once and on demand, not polled: each load is a lookup on mainnet.
 
 const isError = (a: AccountBalance | AccountError): a is AccountError => 'error' in a;
+
+/** "12.34 USD" for an amount of BCH; null when there is no price. */
+export function bchInUsd(sats: string | bigint, bchUsd: string | null): string | null {
+  if (!bchUsd) return null;
+  const usd = BigInt(sats) === 0n ? '0.00' : fiatForUnits({ units: BigInt(sats), unitPrice: bchUsd, assetDecimals: 8 });
+  return usd && formatFiatAmount(usd, 'USD');
+}
 
 /** Addresses and balances of the wallet that pays for buy offers and of the addresses the oracle and arbiter fees are paid to. */
 export function ServiceAccounts({ token }: { token: string }) {
@@ -50,21 +59,26 @@ export function ServiceAccounts({ token }: { token: string }) {
       ) : (
         <Account
           title="Publication wallet"
-          note="Pays for publishing buy offers: about 1,500 sats each, the marker included. Send BCH to its address."
+          note="Pays for publishing buy offers: about 0.000015 BCH each, the marker included. Send BCH to its address to top it up."
           account={sponsor}
+          bchUsd={bchUsd}
           pusd={pusd}
-        />
+        >
+          {!isError(sponsor) && <WalletSendForm token={token} spendableSats={sponsor.spendableSats} bchUsd={bchUsd} onSent={accounts.reload} />}
+        </Account>
       )}
       <Account
         title="Oracle"
         note="Receives the oracle fee of market-price trades that use Campfire's oracle. It needs no funds: the oracle only signs prices."
         account={oracle}
+        bchUsd={bchUsd}
         pusd={pusd}
       />
       <Account
         title="Arbiter"
         note="Receives the arbiter fee of trades that name Campfire's arbiter. It needs no funds: the arbiter signs decisions, never transactions."
         account={arbiter}
+        bchUsd={bchUsd}
         pusd={pusd}
       />
     </div>
@@ -75,10 +89,12 @@ function Account(props: {
   title: string;
   note: string;
   account: AccountBalance | AccountError;
+  bchUsd: string | null;
   pusd: (units: string) => string;
   children?: ReactNode;
 }) {
   const { account } = props;
+  const usd = isError(account) ? null : bchInUsd(account.bchSats, props.bchUsd);
   return (
     <div className="cf-stack" data-gap="2">
       <h3 className="cf-heading">{props.title}</h3>
@@ -102,6 +118,7 @@ function Account(props: {
             <dt>BCH</dt>
             <dd>
               <span className="cf-mono">{formatBch(account.bchSats)}</span>
+              {usd && <span className="cf-small cf-muted"> ≈ {usd}</span>}
             </dd>
             <dt>PUSD</dt>
             <dd>

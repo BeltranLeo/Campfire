@@ -89,6 +89,19 @@ export interface AccountBalance {
   pusdUnits: string;
 }
 
+/** The publication wallet: what it can send leaves out the BCH on coins that carry tokens. */
+export interface SponsorBalance extends AccountBalance {
+  spendableSats: string;
+}
+
+/** POST /api/admin/wallet/send: a payment the publication wallet made. */
+export interface SentPayment {
+  txid: string;
+  to: string;
+  amountSats: string;
+  feeSats: string;
+}
+
 /** An account whose lookup failed; the others are still shown. */
 export interface AccountError {
   address: string;
@@ -98,7 +111,7 @@ export interface AccountError {
 export interface ServiceAccounts {
   bchUsd: string | null;
   /** The wallet that pays for publishing buy offers; null when it is not configured. */
-  sponsor: AccountBalance | AccountError | null;
+  sponsor: SponsorBalance | AccountError | null;
   oracle: AccountBalance | AccountError;
   arbiter: AccountBalance | AccountError;
 }

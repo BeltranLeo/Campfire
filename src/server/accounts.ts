@@ -1,5 +1,5 @@
 // The service's own accounts, for the administration panel: the wallet that pays for buy offers and the addresses
-// where the arbiter and oracle fees are paid (protocol section 5.1). Read-only: nothing here spends.
+// where the arbiter and oracle fees are paid (protocol section 5.1). Read-only: nothing here spends (SponsorWallet.send does).
 
 import type { Utxo } from 'cashscript';
 import { PUSD_CATEGORY, feePkh, pkhToCashAddress } from '../protocol/index.js';
@@ -15,6 +15,11 @@ export interface AccountBalance {
   pusdUnits: string;
 }
 
+/** The publication wallet also says how much of its BCH it can send: coins that carry tokens are never spent. */
+export interface SponsorBalance extends AccountBalance {
+  spendableSats: string;
+}
+
 /** One account could not be read (for example an Electrum lookup failed); the others are still shown. */
 export interface AccountError {
   address: string;
@@ -25,22 +30,24 @@ export interface ServiceAccounts {
   /** BCH price in USD from the oracle's feed; null when the feed did not answer. */
   bchUsd: string | null;
   /** The wallet that pays for publishing buy offers; null when it is not configured. */
-  sponsor: AccountBalance | AccountError | null;
+  sponsor: SponsorBalance | AccountError | null;
   oracle: AccountBalance | AccountError;
   arbiter: AccountBalance | AccountError;
 }
 
-/** Sats on every coin, and PUSD on the fungible PUSD coins. */
-export function sumCoins(utxos: readonly Utxo[]): { sats: bigint; pusdUnits: bigint } {
+/** Sats on every coin, sats on the coins without tokens, and PUSD on the fungible PUSD coins. */
+export function sumCoins(utxos: readonly Utxo[]): { sats: bigint; spendableSats: bigint; pusdUnits: bigint } {
   let sats = 0n;
+  let spendableSats = 0n;
   let pusdUnits = 0n;
   for (const u of utxos) {
     sats += u.satoshis;
+    if (!u.token) spendableSats += u.satoshis;
     if (u.token && !u.token.nft && u.token.category.toLowerCase() === PUSD_CATEGORY) {
       pusdUnits += u.token.amount;
     }
   }
-  return { sats, pusdUnits };
+  return { sats, spendableSats, pusdUnits };
 }
 
 /** The P2PKH address a fee to this public key is paid to (the fee output's pkh is hash160 of the key). */
@@ -67,7 +74,7 @@ export async function readServiceAccounts(deps: {
     }
   };
 
-  const sponsorAccount = async (): Promise<AccountBalance | AccountError | null> => {
+  const sponsorAccount = async (): Promise<SponsorBalance | AccountError | null> => {
     if (!sponsor) return null;
     try {
       const b = await sponsor.balance();
@@ -75,6 +82,7 @@ export async function readServiceAccounts(deps: {
         address: sponsor.mainAddress,
         tokenAddress: sponsor.mainTokenAddress,
         bchSats: b.sats.toString(),
+        spendableSats: b.spendableSats.toString(),
         pusdUnits: b.pusdUnits.toString(),
       };
     } catch (err) {
