@@ -8,7 +8,7 @@ import {
   findStartedTrade,
   generateSessionKeyPair,
   loadPendingSession,
-  nextIndices,
+  nextDefiIndex,
   parseAmount,
   savePendingSession,
 } from '../src/web/take.js';
@@ -52,14 +52,14 @@ describe('taking an offer (web)', () => {
     expect(request.amount).toBe('15000');
   });
 
-  it('allocates the next indices across both roles', () => {
-    expect(nextIndices([], 'me')).toEqual({ defi: 0, receive: 0 });
+  it('allocates the next signing key across both roles', () => {
+    expect(nextDefiIndex([], 'me')).toBe(0);
     const trades = [
       trade({ buyerIdentity: 'me', buyerDefiIndex: 0, buyerReceiveIndex: 4 }),
       trade({ sellerIdentity: 'me', sellerDefiIndex: 2, sellerReceiveIndex: 1 }),
       trade({ buyerDefiIndex: 9, buyerReceiveIndex: 9 }),
     ];
-    expect(nextIndices(trades, 'me')).toEqual({ defi: 3, receive: 5 });
+    expect(nextDefiIndex(trades, 'me')).toBe(3);
   });
 
   it('parses amounts into base units', () => {

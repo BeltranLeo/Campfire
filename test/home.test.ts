@@ -9,11 +9,11 @@ describe('the receive address shown on Home', () => {
   const node = deriveHdPath(deriveHdPrivateNodeFromSeed(seed), "m/44'/145'/0'/0");
   if (typeof node === 'string') throw new Error(node);
   const xpub = encodeHdPublicKey({ network: 'mainnet', node: deriveHdPublicNode(node) }).hdPublicKey;
-  const scan = (lastUsed: number): WalletScan => ({ coins: [], paths: [{ name: 'receive', scanned: 30, lastUsed }], noChangePath: false });
+  const scan = (lastUsed: number, firstUnused: number): WalletScan => ({ coins: [], paths: [{ name: 'receive', scanned: 30, lastUsed, firstUnused }], noChangePath: false });
 
-  it('is the address after the last one the wallet used', () => {
-    expect(freshReceiveAddress(scan(-1), xpub)).toBe(pkhToCashAddress(derivePayoutPkhFromXpub(xpub, 0)));
-    expect(freshReceiveAddress(scan(4), xpub)).toBe(pkhToCashAddress(derivePayoutPkhFromXpub(xpub, 5)));
+  it('is the first unused one the scan found, not the one after the last used', () => {
+    expect(freshReceiveAddress(scan(-1, 1), xpub)).toBe(pkhToCashAddress(derivePayoutPkhFromXpub(xpub, 1)));
+    expect(freshReceiveAddress(scan(40, 5), xpub)).toBe(pkhToCashAddress(derivePayoutPkhFromXpub(xpub, 5)));
   });
 
   it('is not shown before the network has been read', () => {

@@ -19,23 +19,15 @@ export interface TakeRequest {
 }
 
 /**
- * The next unused key indices for this identity in Campfire. Each trade signs with a new `defi` key and,
- * as buyer, is paid to a new `receive` address; both roles share the two paths.
+ * The next unused `defi` key index for this identity in Campfire: each trade signs with a new key, in either role.
  */
-export function nextIndices(trades: TradeSummary[], identity: string): { defi: number; receive: number } {
+export function nextDefiIndex(trades: TradeSummary[], identity: string): number {
   let defi = -1;
-  let receive = -1;
   for (const t of trades) {
-    if (t.buyerIdentity === identity) {
-      defi = Math.max(defi, t.buyerDefiIndex ?? -1);
-      receive = Math.max(receive, t.buyerReceiveIndex ?? -1);
-    }
-    if (t.sellerIdentity === identity) {
-      defi = Math.max(defi, t.sellerDefiIndex ?? -1);
-      receive = Math.max(receive, t.sellerReceiveIndex ?? -1);
-    }
+    if (t.buyerIdentity === identity) defi = Math.max(defi, t.buyerDefiIndex ?? -1);
+    if (t.sellerIdentity === identity) defi = Math.max(defi, t.sellerDefiIndex ?? -1);
   }
-  return { defi: defi + 1, receive: receive + 1 };
+  return defi + 1;
 }
 
 export function payoutAddress(receiveXpub: string, index: number, tokenAware: boolean): string {

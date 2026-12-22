@@ -236,7 +236,9 @@ describe('the wallet coins and the publication transaction', () => {
       },
     });
     expect(scan.paths[0].lastUsed).toBe(1012);
-    expect(second.asked.length).toBe(32);
+    // 32 past the last used one, and one to confirm that the first hole is still empty.
+    expect(second.asked.length).toBe(33);
+    expect(scan.paths[0].firstUnused).toBe(1);
     expect(spendableBch(scan.coins)).toBe(5_000n);
     expect(progress.at(-1)).toBe('coins:1013/1013');
     // The running total starts at nothing, never shrinks, and ends at the balance.
@@ -245,10 +247,20 @@ describe('the wallet coins and the publication transaction', () => {
     expect(found.at(-1)).toBe(5_000n);
   }, 30_000);
 
+  it('finds the first unused address: past the identity one, past coins and past emptied addresses', async () => {
+    const base = new MockNetworkProvider();
+    base.network = Network.MAINNET;
+    base.addUtxo(address(keys.receive, 1), { txid: 'cd'.repeat(32), vout: 0, satoshis: 5_000n });
+    // 2 was used and emptied, 3 never was, and a far one was.
+    const used = new Set([1, 2, 15].map((i) => address(keys.receive, i)));
+    const scan = await scanWalletCoins(withHistory(base, used).provider, { receive: keys.receive });
+    expect(scan.paths[0]).toMatchObject({ lastUsed: 15, firstUnused: 3 });
+  });
+
   it('reads an unused path in one window and stops', async () => {
     const { provider, asked } = withHistory(new MockNetworkProvider(), new Set());
     const scan = await scanWalletCoins(provider, { receive: keys.receive });
-    expect(scan.paths[0]).toEqual({ name: 'receive', scanned: 20, lastUsed: -1 });
+    expect(scan.paths[0]).toEqual({ name: 'receive', scanned: 20, lastUsed: -1, firstUnused: 1 });
     expect(asked).toHaveLength(20);
   });
 

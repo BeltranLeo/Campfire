@@ -180,16 +180,14 @@ describe('a fresh address from the scan', () => {
   const scan: WalletScan = {
     coins: [],
     paths: [
-      { name: 'receive', scanned: 433, lastUsed: 412 },
-      { name: 'change', scanned: 20, lastUsed: -1 },
+      { name: 'receive', scanned: 433, lastUsed: 412, firstUnused: 3 },
+      { name: 'change', scanned: 20, lastUsed: -1, firstUnused: 0 },
     ],
     noChangePath: false,
   };
-  it('skips a few past the first unused address, and never goes below where Campfire already is', () => {
-    expect(unusedIndex(scan, 'receive')).toBe(418);
-    expect(unusedIndex(scan, 'change')).toBe(5);
-    // A buyer's next payout follows Campfire's own last one when that is further.
-    expect(unusedIndex(scan, 'receive', 500)).toBe(505);
+  it('takes the first unused address, even below the last used one', () => {
+    expect(unusedIndex(scan, 'receive')).toBe(3);
+    expect(unusedIndex(scan, 'change')).toBe(0);
     expect(unusedIndex({ ...scan, paths: scan.paths.slice(0, 1) }, 'change')).toBeNull();
   });
 });

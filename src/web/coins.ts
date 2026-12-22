@@ -3,6 +3,7 @@
 
 import { binToHex, hash160 } from '@bitauth/libauth';
 import type { NetworkProvider, Utxo } from 'cashscript';
+import { IDENTITY_RECEIVE_INDEX } from '../protocol/marker.js';
 import { MARKER_SATOSHIS } from '../protocol/offers.js';
 import type { Offer } from './api';
 import { text } from './messages';
@@ -26,6 +27,8 @@ export const GAP_LIMIT = 20;
 const MAX_INDEX = 20_000;
 /** Lookups sent at the same time on the one kept connection. Each is small; the limit keeps a burst polite. */
 const BATCH = 100;
+/** Histories asked at a time while looking for the first unused address. It is usually among the first few. */
+const HOLE_BATCH = 10;
 
 export interface CoinKeys {
   receive: string;
@@ -34,8 +37,12 @@ export interface CoinKeys {
 
 export interface WalletScan {
   coins: WalletSpendableUtxo[];
-  /** How many addresses were looked at on each path, and the highest index in use (-1 if none). */
-  paths: { name: 'receive' | 'change'; scanned: number; lastUsed: number }[];
+  /**
+   * How many addresses were looked at on each path, the highest index in use (-1 if none) and the lowest one never
+   * used, which is below `lastUsed` when the path has a hole. On the receive path it is never 0, the public identity
+   * address of offer markers (protocol section 3.4): money received there would be linked to the offers.
+   */
+  paths: { name: 'receive' | 'change'; scanned: number; lastUsed: number; firstUnused: number }[];
   /** The wallet did not share its change path, so coins sent to its change addresses cannot be seen. */
   noChangePath: boolean;
 }
@@ -218,7 +225,23 @@ async function scanPath(
   }
   const coins: WalletSpendableUtxo[] = [];
   for (let i = 0; i <= last; i++) for (const utxo of coinsAt.get(i) ?? []) coins.push({ ...utxo, ...at(i) } as WalletSpendableUtxo);
-  return { coins, scanned: last + 1 + GAP_LIMIT, lastUsed: last };
+
+  // The first address never used, so that money goes where a wallet shows it. An address holding a coin is used;
+  // the history is asked only about empty ones. Used stays used, so the unbroken used run is remembered too.
+  const runKey = `${xpub}#used-run`;
+  const lowest = name === 'receive' ? IDENTITY_RECEIVE_INDEX + 1 : 0;
+  let firstUnused = Math.max(lowest, Math.min((memory?.lastUsed(runKey) ?? -1) + 1, last + 1));
+  // One lookup confirms what the last scan found; only a hole that was filled since makes it ask in batches.
+  for (let batch = 1; firstUnused <= last; firstUnused++) {
+    if (coinsAt.get(firstUnused)?.length) continue;
+    if (!used.has(firstUnused)) {
+      await fill(firstUnused, Math.min(firstUnused + batch, last + 1));
+      batch = HOLE_BATCH;
+    }
+    if (!used.get(firstUnused)) break;
+  }
+  memory?.remember(runKey, firstUnused - 1);
+  return { coins, scanned: last + 1 + GAP_LIMIT, lastUsed: last, firstUnused };
 }
 
 /**
@@ -249,7 +272,7 @@ export async function scanWalletCoins(provider: NetworkProvider, keys: CoinKeys,
   );
   return {
     coins: results.flatMap((r) => r.coins),
-    paths: results.map(({ name, scanned, lastUsed }) => ({ name, scanned, lastUsed })),
+    paths: results.map(({ name, scanned, lastUsed, firstUnused }) => ({ name, scanned, lastUsed, firstUnused })),
     noChangePath: keys.change === undefined,
   };
 }
@@ -260,12 +283,12 @@ export async function loadWalletCoins(provider: NetworkProvider, keys: CoinKeys,
 }
 
 /**
- * The first receive address the scan found unused (the one after the last used), for showing where to send coins.
+ * The first receive address the scan found unused, for showing where to send coins.
  * One address per use: showing a used one would invite reusing it. Null until a scan has read the receive path.
  */
 export function freshReceiveAddress(scan: WalletScan | null, receiveXpub: string): string | null {
   const path = scan?.paths.find((p) => p.name === 'receive');
-  return path ? entry('receive', receiveXpub, path.lastUsed + 1).address : null;
+  return path ? entry('receive', receiveXpub, path.firstUnused).address : null;
 }
 
 /**
