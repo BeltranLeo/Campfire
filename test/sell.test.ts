@@ -377,6 +377,7 @@ describe('payment method chips', () => {
   it('drops suggestions of the other currency but keeps typed names', () => {
     expect(keepMethodsFor('Zelle, Alias transfer, Payoneer', 'ARS')).toBe('Alias transfer, Payoneer');
     expect(keepMethodsFor('Bank transfer (CBU), Wise', 'USD')).toBe('Wise');
+    expect(keepMethodsFor('Zelle, Wise, Payoneer', 'EUR')).toBe('Wise, Payoneer');
   });
 
   it('stores a typed spelling of a suggestion as the suggestion, in that currency only', () => {
@@ -385,6 +386,7 @@ describe('payment method chips', () => {
     // "Bank transfer" means a different method in each currency.
     expect(addMethods('', 'bank transfer', 'ARS')).toBe('Bank transfer (CBU)');
     expect(addMethods('', 'bank transfer', 'USD')).toBe('Bank transfer (ACH)');
+    expect(addMethods('', 'bank transfer', 'EUR')).toBe('Bank transfer (SEPA)');
     // Already chosen under its canonical name: not added twice.
     expect(addMethods('Zelle', 'ZELLE', 'USD')).toBe('Zelle');
   });

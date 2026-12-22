@@ -106,6 +106,8 @@ These are the arbiter's practice:
 | Bank transfer (CBU), Argentina | Operation number; the transaction ID if the receipt shows one | Same as above. |
 | Zelle | Confirmation number | Usually final once sent. |
 | Bank transfer (ACH), United States | Trace or reference number | It can take days to settle and can be returned afterwards. |
+| Bank transfer (SEPA), euro area | End-to-end reference or transaction ID | Show the transfer as completed, not as scheduled. A standard transfer can take one business day; an instant one takes seconds. |
+| Bizum, MB WAY, Satispay | Operation number or transaction ID | Show the payment as completed. |
 | Wise | Transfer number | Show the transfer as completed, not as scheduled. |
 | Revolut | Transaction reference | Show the transfer as completed. |
 | Cash App, Venmo, PayPal | Transaction ID | **Reversible.** The payer can claw the payment back after the coins are released. Campfire warns sellers who accept them; the risk is the seller's. |

@@ -145,7 +145,7 @@ export function CreateOffer() {
     `${form.side}:${identity ?? ''}`,
   );
 
-  // The oracle signs both coins against both currencies: BCH/ARS, BCH/USD, PUSD/ARS and PUSD/USD.
+  // The oracle signs both coins against every currency in SELL_FIATS: BCH/ARS, PUSD/EUR and so on.
   const pair = `${coin}/${form.fiat}`;
   const quote = usePoll(
     () => apiGet<{ quote: PriceQuote }>(`/api/oracle/quote?pair=${encodeURIComponent(pair)}`).then((r) => r.quote),

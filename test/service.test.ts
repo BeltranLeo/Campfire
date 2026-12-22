@@ -208,6 +208,15 @@ describe('LivePriceFeed (CoinGecko + Yadio with caching and fallback)', () => {
     expect(await feed.getPrice('PUSD/ARS')).toBe('1150.00');
   });
 
+  it('prices BCH and PUSD in euros from CoinGecko alone, PUSD with four decimals', async () => {
+    const answer = (rates: object): typeof fetch => async (input) =>
+      String(input).includes('coingecko') ? new Response(JSON.stringify({ 'bitcoin-cash': rates })) : new Response('down', { status: 503 });
+    const feed = new LivePriceFeed({ fetchFn: answer({ usd: 181.46, ars: 295_587, eur: 169.76 }) });
+    expect(await feed.getPrice('BCH/EUR')).toBe('169.76');
+    expect(await feed.getPrice('PUSD/EUR')).toBe('0.9355');
+    await expect(new LivePriceFeed({ fetchFn: answer({ usd: 181.46 }) }).getPrice('PUSD/EUR')).rejects.toThrow(/EUR/);
+  });
+
   it('gives up on a price source that does not answer', async () => {
     // A source that never answers: the request ends only when its signal aborts.
     const hanging: typeof fetch = (_input, init) =>

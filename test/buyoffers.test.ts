@@ -489,7 +489,7 @@ describe('Limits on offers the service pays for', () => {
     expect(foreignOracle.data.error).toMatch(/Campfire price oracle/);
     const wrongPair = await ctx.publish(a, ctx.buyOffer({ price: { type: 'floating', pair: 'BCH/USD', marginBps: 0 } }));
     expect(wrongPair.data.error).toMatch(/pair BCH\/ARS/);
-    const unsigned = await ctx.publish(a, ctx.buyOffer({ fiat: 'EUR', price: { type: 'floating', pair: 'BCH/EUR', marginBps: 0 } }));
+    const unsigned = await ctx.publish(a, ctx.buyOffer({ fiat: 'GBP', price: { type: 'floating', pair: 'BCH/GBP', marginBps: 0 } }));
     expect(unsigned.status).toBe(400);
     expect((await ctx.req('GET', '/api/offers/sponsored')).data.usedToday).toBe(0);
   });

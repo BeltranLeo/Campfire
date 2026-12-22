@@ -102,9 +102,10 @@ export const EMPTY_PAYMENT_FIELDS: PaymentFields = { account: '', holder: '', no
 /** The service and the form both cap the details at 500 characters. */
 export const MAX_DETAILS_LENGTH = 500;
 
-/** "Alias, CBU or CVU" for pesos, where those are what people share; a general name for other money. */
+/** "Alias, CBU or CVU" for pesos, "IBAN, phone or username" for euros (SEPA, Bizum, Revolut); a general name for other money. */
 export function accountLabel(fiat: string): string {
-  return fiat === 'ARS' ? 'Alias, CBU or CVU' : 'Account number or alias';
+  if (fiat === 'ARS') return 'Alias, CBU or CVU';
+  return fiat === 'EUR' ? 'IBAN, phone or username' : 'Account number or alias';
 }
 
 /** The text to encrypt, or '' while the required fields are empty (so a saved earlier version can still be used). */

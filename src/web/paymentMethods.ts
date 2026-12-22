@@ -44,6 +44,19 @@ const METHODS: Record<string, readonly PaymentMethod[]> = {
     { name: 'Apple Cash', aliases: ['apple pay'] },
     { name: 'Chime' },
   ],
+  EUR: [
+    {
+      name: 'Bank transfer (SEPA)',
+      aliases: ['bank transfer', 'sepa', 'sepa transfer', 'sepa instant', 'iban', 'transferencia', 'transferencia bancaria', 'transferencia sepa'],
+      apps: ['N26', 'bunq'],
+    },
+    { name: 'Revolut' },
+    { name: 'Wise', aliases: ['transferwise'] },
+    { name: 'Bizum' },
+    { name: 'PayPal', reversible: true },
+    { name: 'MB WAY' },
+    { name: 'Satispay' },
+  ],
 };
 
 /** The currencies that have suggestions. */

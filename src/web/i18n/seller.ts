@@ -86,7 +86,7 @@ const en = {
     `${bySeller ? 'You opened a dispute' : 'The buyer opened a dispute'}${on ? ` on ${on}` : ''}. The arbiter can now read the chat and will decide for the buyer or the seller. If you receive the payment meanwhile, you can still release.`,
   // The payment details form
   savedKept: 'Your earlier details are kept. Fill these in only to replace them.',
-  accountLabel: (fiat: string): string => (fiat === 'ARS' ? 'Alias, CBU or CVU' : 'Account number or alias'),
+  accountLabel: (fiat: string): string => (fiat === 'ARS' ? 'Alias, CBU or CVU' : fiat === 'EUR' ? 'IBAN, phone or username' : 'Account number or alias'),
   holder: 'Account holder',
   noteLabel: 'Note for the buyer (optional)',
   notePlaceholder: 'Bank name, reference to write',
@@ -95,6 +95,7 @@ const en = {
   detailLabels: {
     'Alias, CBU or CVU': 'Alias, CBU or CVU',
     'Account number or alias': 'Account number or alias',
+    'IBAN, phone or username': 'IBAN, phone or username',
     'Account holder': 'Account holder',
     Note: 'Note',
   } as Record<string, string>,
@@ -249,7 +250,7 @@ const es: typeof en = {
   disputeBy: (bySeller, on) =>
     `${bySeller ? 'Abriste una disputa' : 'El comprador abrió una disputa'}${on ? ` el ${on}` : ''}. El árbitro ahora puede leer el chat y decidirá a favor del comprador o del vendedor. Si mientras tanto recibes el pago, todavía puedes liberar.`,
   savedKept: 'Tus datos anteriores se conservan. Completa estos campos solo si quieres reemplazarlos.',
-  accountLabel: (fiat) => (fiat === 'ARS' ? 'Alias, CBU o CVU' : 'Número de cuenta o alias'),
+  accountLabel: (fiat) => (fiat === 'ARS' ? 'Alias, CBU o CVU' : fiat === 'EUR' ? 'IBAN, teléfono o usuario' : 'Número de cuenta o alias'),
   holder: 'Titular de la cuenta',
   noteLabel: 'Nota para el comprador (opcional)',
   notePlaceholder: 'Nombre del banco, referencia que debe escribir',
@@ -257,6 +258,7 @@ const es: typeof en = {
   detailLabels: {
     'Alias, CBU or CVU': 'Alias, CBU o CVU',
     'Account number or alias': 'Número de cuenta o alias',
+    'IBAN, phone or username': 'IBAN, teléfono o usuario',
     'Account holder': 'Titular de la cuenta',
     Note: 'Nota',
   },

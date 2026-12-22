@@ -40,7 +40,7 @@ describe('the interface language', () => {
 
   it('has a label for every field name the seller seals, which stay in English', async () => {
     const { accountLabel, composePaymentDetails } = await import('../src/web/seller.js');
-    for (const fiat of ['ARS', 'USD']) {
+    for (const fiat of ['ARS', 'USD', 'EUR']) {
       const sealed = JSON.parse(composePaymentDetails({ account: 'a', holder: 'h', note: 'n' }, fiat)) as Record<string, string>;
       expect(Object.keys(sealed)).toEqual([accountLabel(fiat), 'Account holder', 'Note']);
       for (const key of Object.keys(sealed)) expect(MESSAGES.es.seller.detailLabels[key]).toBeTruthy();

@@ -50,6 +50,7 @@ export type FormErrors = Partial<Record<FormField, string>>;
 export const SELL_FIATS = [
   { code: 'ARS', label: 'Pesos', name: 'Argentine pesos' },
   { code: 'USD', label: 'Dollars', name: 'US dollars' },
+  { code: 'EUR', label: 'Euros', name: 'Euros' },
 ] as const;
 
 export type OfferCoin = 'BCH' | 'PUSD';

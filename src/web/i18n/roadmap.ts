@@ -57,7 +57,7 @@ const en = {
       items: [
         {
           title: 'More currencies',
-          body: 'Offers are priced in Argentine pesos or US dollars today. More local currencies, with a market price from the oracle or a fixed price set by the seller.',
+          body: 'Offers are priced in Argentine pesos, US dollars or euros today. More local currencies, with a market price from the oracle or a fixed price set by the seller.',
         },
         {
           title: 'Notifications when Campfire is closed',
@@ -145,7 +145,7 @@ const es: typeof en = {
       items: [
         {
           title: 'Más monedas',
-          body: 'Hoy las ofertas tienen precio en pesos argentinos o dólares estadounidenses. Vendrán más monedas locales, con un precio de mercado del oráculo o un precio fijo del vendedor.',
+          body: 'Hoy las ofertas tienen precio en pesos argentinos, dólares estadounidenses o euros. Vendrán más monedas locales, con un precio de mercado del oráculo o un precio fijo del vendedor.',
         },
         {
           title: 'Avisos con Campfire cerrado',

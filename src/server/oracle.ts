@@ -1,4 +1,4 @@
-// Price oracle service: fetches BCH and ARS rates (CoinGecko + Yadio with 60s cache) and signs quotes.
+// Price oracle service: fetches BCH, ARS and EUR rates (CoinGecko + Yadio with 60s cache) and signs quotes.
 
 import { binToHex, secp256k1 } from '@bitauth/libauth';
 import { signPriceQuote, toBytes, type PriceQuote } from '../protocol/index.js';
@@ -12,7 +12,7 @@ interface CacheEntry {
   expiresAtMs: number;
 }
 
-// Live price feed using CoinGecko (BCH/USD, BCH/ARS) and Yadio (crypto USD/ARS) with a 60-second cache.
+// Live price feed using CoinGecko (BCH/USD, BCH/EUR, BCH/ARS) and Yadio (crypto USD/ARS) with a 60-second cache.
 export class LivePriceFeed implements PriceFeedProvider {
   private cache = new Map<string, CacheEntry>();
   private readonly ttlMs: number;
@@ -41,6 +41,7 @@ export class LivePriceFeed implements PriceFeedProvider {
     }
 
     let numericPrice: number;
+    let decimals = 2;
     if (base === 'PUSD' && quote === 'USD') {
       numericPrice = 1;
     } else if (base === 'PUSD' && quote === 'ARS') {
@@ -57,6 +58,17 @@ export class LivePriceFeed implements PriceFeedProvider {
         if (!cg.ars) throw new Error('Unable to fetch BCH/ARS rate');
         numericPrice = cg.ars;
       }
+    } else if (quote === 'EUR' && (base === 'BCH' || base === 'PUSD')) {
+      const cg = await this.fetchCoinGeckoBch();
+      if (!cg.eur) throw new Error('Unable to fetch BCH/EUR rate');
+      if (base === 'BCH') {
+        numericPrice = cg.eur;
+      } else {
+        // Euros per dollar, from the two BCH prices of one response. The price is below 1, where rounding to
+        // cents would move it by up to half a percent, so it keeps four decimals.
+        numericPrice = cg.eur / cg.usd;
+        decimals = 4;
+      }
     } else {
       throw new Error(`Unsupported oracle pair "${pair}"`);
     }
@@ -65,14 +77,14 @@ export class LivePriceFeed implements PriceFeedProvider {
       throw new Error(`Invalid rate obtained for "${pair}"`);
     }
 
-    const formatted = numericPrice.toFixed(2);
+    const formatted = numericPrice.toFixed(decimals);
     this.cache.set(pair, { price: formatted, expiresAtMs: now + this.ttlMs });
     return formatted;
   }
 
-  private async fetchCoinGeckoBch(): Promise<{ usd: number; ars?: number }> {
+  private async fetchCoinGeckoBch(): Promise<{ usd: number; ars?: number; eur?: number }> {
     const url =
-      'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin-cash&vs_currencies=usd,ars';
+      'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin-cash&vs_currencies=usd,ars,eur';
     const res = await this.fetchFn(url, {
       headers: { accept: 'application/json' },
       signal: AbortSignal.timeout(this.timeoutMs),
@@ -80,12 +92,12 @@ export class LivePriceFeed implements PriceFeedProvider {
     if (!res.ok) {
       throw new Error(`CoinGecko request failed with status ${res.status}`);
     }
-    const data = (await res.json()) as { 'bitcoin-cash'?: { usd?: number; ars?: number } };
+    const data = (await res.json()) as { 'bitcoin-cash'?: { usd?: number; ars?: number; eur?: number } };
     const usd = data['bitcoin-cash']?.usd;
     if (typeof usd !== 'number' || usd <= 0) {
       throw new Error('CoinGecko response missing bitcoin-cash.usd');
     }
-    return { usd, ars: data['bitcoin-cash']?.ars };
+    return { usd, ars: data['bitcoin-cash']?.ars, eur: data['bitcoin-cash']?.eur };
   }
 
   private async fetchUsdArs(): Promise<number> {
