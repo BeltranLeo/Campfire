@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChatMessage, Trade, TradeState } from '../src/web/api.js';
 import {
   countsOf,
+  deadlinePassed,
   diff,
   documentTitle,
   eventHref,
@@ -229,5 +230,24 @@ describe('the open trade', () => {
     expect(openTradeId('/trade/abc123/arbiter')).toBe('abc123');
     expect(openTradeId('/trades')).toBeNull();
     expect(openTradeId('/')).toBeNull();
+  });
+});
+
+describe('the read when a window ends', () => {
+  const at = (seconds: number) => seconds * 1000;
+  const funded = trade('Funded', { paymentDeadline: 2000 });
+
+  it('is due once, a few seconds after the deadline of the current step', () => {
+    expect(deadlinePassed([funded], at(1500), at(2000))).toBe(false);
+    expect(deadlinePassed([funded], at(1500), at(2005))).toBe(true);
+    // The read that followed it settles the matter.
+    expect(deadlinePassed([funded], at(2005), at(2100))).toBe(false);
+  });
+
+  it('follows only the clock that is running', () => {
+    expect(deadlinePassed([trade('Requested', { requestExpiresAt: 2000 })], at(1500), at(2010))).toBe(true);
+    expect(deadlinePassed([trade('Accepted', { fundingDeadline: 2000 })], at(1500), at(2010))).toBe(true);
+    expect(deadlinePassed([trade('Paid', { paymentDeadline: 2000 })], at(1500), at(2010))).toBe(false);
+    expect(deadlinePassed([trade('Released', { paymentDeadline: 2000 })], at(1500), at(2010))).toBe(false);
   });
 });

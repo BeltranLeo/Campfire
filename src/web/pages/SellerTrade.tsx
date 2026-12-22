@@ -4,7 +4,8 @@ import { pkhToCashAddress } from '../../protocol/keys.js';
 import { aliasFor } from '../alias';
 import { verifyPriceQuote, type PriceQuote } from '../../protocol/trades.js';
 import type { TradeFee } from '../../protocol/fees.js';
-import { apiGet, apiPost, type Offer, type Reputation, type Trade } from '../api';
+import { apiGet, apiPost, type Offer, type Trade } from '../api';
+import { readReputation } from '../sharedReads';
 import { StatusLine, StepCard, StepDeadline, turnLabel, type StepFrame } from '../components/steps/StepCard';
 import { ProblemButton } from '../components/steps/Support';
 import { useSubStep } from '../hooks/useSubStep';
@@ -993,7 +994,7 @@ export function SellerDetailsNotes({ trade, amount, fiat }: { trade: Trade; amou
 
 /** Who asks, in one line. The count is Campfire's own, so it says so. */
 function BuyerLine({ trade, compact = false }: { trade: Trade; compact?: boolean }) {
-  const reputation = usePoll(() => apiGet<Reputation>(`/api/identities/${trade.buyerIdentity}/reputation`), trade.buyerIdentity);
+  const reputation = usePoll(() => readReputation(trade.buyerIdentity), trade.buyerIdentity);
   const rep = reputation.data;
   const messages = useMessages();
   const t = messages.seller;

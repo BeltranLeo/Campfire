@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, apiGet, type PublicTrade, type PublicTradePage, type Trade } from '../api';
+import { readMyTrades } from '../sharedReads';
 import { assetInfo } from '../assets';
 import { Button } from '../components/Button';
 import { CopyButton } from '../components/CopyButton';
@@ -27,7 +28,7 @@ export function Transparency() {
   const trades = usePoll<(PublicTrade | Trade)[]>(
     () =>
       mine && identity
-        ? apiGet<{ trades: Trade[] }>(`/api/trades?identity=${identity}`).then((r) => r.trades)
+        ? readMyTrades(identity)
         : apiGet<PublicTradePage>('/api/trades?limit=20').then((r) => r.trades),
     mine && identity ? `mine:${identity}` : 'all',
   );

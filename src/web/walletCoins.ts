@@ -4,10 +4,11 @@
 
 import { binToHex, sha256, utf8ToBin } from '@bitauth/libauth';
 import { useEffect, useSyncExternalStore } from 'react';
-import { apiGet, type Offer } from './api';
 import { scanWalletCoins, withoutOfferMarkers, type CoinKeys, type ScanMemory, type ScanOptions, type ScanProgress, type WalletScan } from './coins';
 import { keptElectrum } from './electrum';
 import { text } from './messages';
+import { pageAttended, pageHidden, pagePresence } from './presence';
+import { readAllOffers } from './sharedReads';
 import { useWallet } from './wallet';
 
 /**
@@ -60,7 +61,13 @@ export interface WalletCoinsState {
   progress: ScanProgress | null;
 }
 
-type Scanner = (keys: CoinKeys, options: Pick<ScanOptions, 'onProgress'>) => Promise<WalletScan>;
+/** `fresh`: the scan is for spending, so nothing in it may come from an earlier read. */
+type Scanner = (keys: CoinKeys, options: Pick<ScanOptions, 'onProgress'> & { fresh?: boolean }) => Promise<WalletScan>;
+/**
+ * The balance is read from the chain, and only the offers from the service: for showing it, the offers of a few
+ * minutes ago will do. Asked for on every refresh, they kept the database awake for as long as a tab was open.
+ */
+const OFFERS_AGE_MS = 10 * 60_000;
 const memory = browserScanMemory(localStore());
 
 export class WalletCoinsStore {
@@ -73,13 +80,10 @@ export class WalletCoinsStore {
 
   constructor(
     // Open offers' markers are left out, so no action ever spends one by accident (see withoutOfferMarkers).
-    private readonly scan: Scanner = async (keys, options) => {
+    private readonly scan: Scanner = async (keys, { fresh = false, ...options }) => {
       const [scan, offers] = await Promise.all([
         scanWalletCoins(await keptElectrum(), keys, { ...options, memory }),
-        apiGet<{ offers: Offer[] }>('/api/offers').then(
-          (r) => r.offers,
-          () => null,
-        ),
+        readAllOffers(fresh ? 0 : pageAttended() ? OFFERS_AGE_MS : Infinity).catch(() => null),
       ]);
       return withoutOfferMarkers(scan, offers);
     },
@@ -109,12 +113,15 @@ export class WalletCoinsStore {
     this.set({ scan: null, failed: false, progress: null });
     if (keys) {
       void this.refresh();
-      this.timer = setInterval(() => void this.refresh(), this.intervalMs);
+      this.timer = setInterval(() => {
+        // Nobody sees the balance of a hidden tab; it is read again on return (useWalletCoinsSync).
+        if (!pageHidden()) void this.refresh();
+      }, this.intervalMs);
     }
   }
 
   /** Reads the coins now. A read already under way is joined, not repeated. */
-  refresh = (): Promise<void> => {
+  refresh = (fresh = false): Promise<void> => {
     const keys = this.keys;
     const id = this.keyId;
     if (!keys) return Promise.resolve();
@@ -124,7 +131,7 @@ export class WalletCoinsStore {
     const onProgress = (progress: ScanProgress) => {
       if (this.keyId === id && this.reads === ticket) this.set({ ...this.state, progress });
     };
-    const run: Promise<void> = this.scan(keys, { onProgress }).then(
+    const run: Promise<void> = this.scan(keys, { onProgress, fresh }).then(
       (scan) => {
         if (this.keyId === id) this.set({ scan, failed: false, progress: null });
       },
@@ -160,10 +167,10 @@ export class WalletCoinsStore {
 
   async fresh(keys: CoinKeys): Promise<WalletScan> {
     const id = `${keys.receive}|${keys.change ?? ''}`;
-    if (id !== this.keyId) return this.scan(keys, {});
+    if (id !== this.keyId) return this.scan(keys, { fresh: true });
     if (this.inflight) await this.inflight;
     this.lastError = null;
-    await this.refresh();
+    await this.refresh(true);
     if (this.state.failed || !this.state.scan) throw this.lastError ?? new Error('The wallet coins could not be read');
     return this.state.scan;
   }
@@ -179,6 +186,7 @@ export function useWalletCoinsSync() {
   const change = xpubs?.change;
   useEffect(() => {
     walletCoins.setKeys(receive ? { receive, change } : null);
+    if (receive) return pagePresence().onReturn(() => void walletCoins.refresh());
   }, [receive, change]);
 }
 
@@ -192,7 +200,9 @@ export function useWalletCoins(refreshMs?: number) {
   useEffect(() => {
     if (!refreshMs) return;
     void walletCoins.refresh();
-    const timer = setInterval(() => void walletCoins.refresh(), refreshMs);
+    const timer = setInterval(() => {
+      if (!pageHidden()) void walletCoins.refresh();
+    }, refreshMs);
     return () => clearInterval(timer);
   }, [refreshMs]);
   return {

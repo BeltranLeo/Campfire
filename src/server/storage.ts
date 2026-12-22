@@ -173,8 +173,10 @@ export interface StorageAdapter {
   listTrades(filter?: { identity?: string; offerTxid?: string }): Promise<StoredTrade[]>;
 
   addChatMessage(msg: StoredChatMessage): Promise<void>;
-  /** In order of time; with `sinceSeconds`, only messages created at or after it. */
-  listChatMessages(tradeRecordId: string, sinceSeconds?: number): Promise<StoredChatMessage[]>;
+  /** In order of time; with `sinceSeconds`, only messages created at or after it; never those in `exceptIds`. */
+  listChatMessages(tradeRecordId: string, sinceSeconds?: number, exceptIds?: string[]): Promise<StoredChatMessage[]>;
+  /** Whether a message with this signature is in the trade's chat. */
+  hasChatSignature(tradeRecordId: string, signature: string): Promise<boolean>;
 
   /** Adds or replaces a browser's subscription; one endpoint belongs to one identity at a time. */
   savePushSubscription(sub: PushSubscriptionRecord): Promise<void>;
@@ -326,12 +328,16 @@ export class MemoryStorage implements StorageAdapter {
     this.flush();
   }
 
-  async listChatMessages(tradeRecordId: string, sinceSeconds = 0): Promise<StoredChatMessage[]> {
+  async listChatMessages(tradeRecordId: string, sinceSeconds = 0, exceptIds: string[] = []): Promise<StoredChatMessage[]> {
     const list = this.chat.get(tradeRecordId) ?? [];
     return list
-      .filter((m) => m.createdAt >= sinceSeconds)
+      .filter((m) => m.createdAt >= sinceSeconds && !exceptIds.includes(m.id))
       .map((m) => structuredClone(m))
       .sort((a, b) => a.createdAt - b.createdAt);
+  }
+
+  async hasChatSignature(tradeRecordId: string, signature: string): Promise<boolean> {
+    return (this.chat.get(tradeRecordId) ?? []).some((m) => m.signature === signature);
   }
 
   async savePushSubscription(sub: PushSubscriptionRecord): Promise<void> {
@@ -608,13 +614,25 @@ export class PostgresStorage implements StorageAdapter {
     );
   }
 
-  async listChatMessages(tradeRecordId: string, sinceSeconds = 0): Promise<StoredChatMessage[]> {
+  async listChatMessages(tradeRecordId: string, sinceSeconds = 0, exceptIds: string[] = []): Promise<StoredChatMessage[]> {
     await this.ensureSchema();
     const { rows } = await this.query(
-      `SELECT data FROM campfire_chat WHERE trade_record_id = $1 AND created_at >= $2 ORDER BY created_at ASC`,
-      [tradeRecordId, sinceSeconds],
+      `SELECT data FROM campfire_chat
+       WHERE trade_record_id = $1 AND created_at >= $2 AND id <> ALL($3::text[])
+       ORDER BY created_at ASC`,
+      [tradeRecordId, sinceSeconds, exceptIds],
     );
     return rows.map((r) => r.data as StoredChatMessage);
+  }
+
+  // The database looks through the messages, so their contents (receipts included) do not travel.
+  async hasChatSignature(tradeRecordId: string, signature: string): Promise<boolean> {
+    await this.ensureSchema();
+    const { rows } = await this.query(
+      `SELECT 1 AS found FROM campfire_chat WHERE trade_record_id = $1 AND data->>'signature' = $2 LIMIT 1`,
+      [tradeRecordId, signature],
+    );
+    return rows.length > 0;
   }
 
   async savePushSubscription(sub: PushSubscriptionRecord): Promise<void> {

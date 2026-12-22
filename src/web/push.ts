@@ -43,8 +43,23 @@ const writeSent = (value: string | null) => {
 };
 
 let active = false;
-/** This browser is subscribed, so the in-page system notifications step aside and a hidden tab polls less. */
+/** This browser is subscribed, so the in-page system notifications step aside and an unattended page does not poll. */
 export const pushActive = () => active;
+
+const signalListeners = new Set<() => void>();
+/**
+ * Calls `listener` when a push arrives while this page is open: the other party did something, so there is news to
+ * read. This is what lets an unattended page stop polling and still update.
+ */
+export function onPushSignal(listener: () => void): () => void {
+  signalListeners.add(listener);
+  return () => signalListeners.delete(listener);
+}
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if ((event.data as { type?: unknown } | null)?.type === 'campfire-push') signalListeners.forEach((l) => l());
+  });
+}
 
 /** VAPID keys travel as base64url; PushManager wants the raw bytes. */
 function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {

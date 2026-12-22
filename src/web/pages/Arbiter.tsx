@@ -7,7 +7,7 @@ import { ApiError, apiGet, apiPost, type ArbiterChat, type Offer, type Trade } f
 import { setArbiterToken, useArbiterToken } from '../arbiterToken';
 import { assetInfo } from '../assets';
 import { ArbiterTokenForm } from '../components/ArbiterTokenForm';
-import { sinceFor, mergeById } from '../chat';
+import { heldSince, mergeById, sinceFor, sinceQuery } from '../chat';
 import { Button } from '../components/Button';
 import { ChatPlaintext } from '../components/ChatImage';
 import { HashLink, ProvenanceTag } from '../components/Provenance';
@@ -411,7 +411,7 @@ function ChatFeed(props: {
   const feed = usePoll(
     () => {
       const since = sinceFor(held.current);
-      return apiGet<ArbiterChat>(`/api/trades/${id}/chat?arbiter=true${since ? `&since=${since}` : ''}`, token).then((c) => {
+      return apiGet<ArbiterChat>(`/api/trades/${id}/chat?arbiter=true${since ? `&${sinceQuery(since, heldSince(held.current, since))}` : ''}`, token).then((c) => {
         // Without the key there is nothing decrypted to keep, and a later handover must bring the whole chat.
         held.current = c.decrypted ? mergeById(held.current, c.decrypted) : [];
         onData(c.decrypted ? { ...c, decrypted: held.current } : c);

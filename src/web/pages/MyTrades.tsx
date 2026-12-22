@@ -1,5 +1,6 @@
 import { Link, Navigate, useSearchParams } from 'react-router';
-import { ApiError, apiGet, type Trade } from '../api';
+import { ApiError, type Trade } from '../api';
+import { readMyTrades } from '../sharedReads';
 import { assetInfo } from '../assets';
 import { Button } from '../components/Button';
 import { TradesTabs } from '../components/TradesTabs';
@@ -33,7 +34,7 @@ export function MyTrades() {
   const identity = wallet.status === 'connected' ? wallet.identity : null;
 
   const trades = usePoll(
-    () => (identity ? apiGet<{ trades: Trade[] }>(`/api/trades?identity=${identity}`).then((r) => r.trades) : Promise.resolve(null)),
+    () => (identity ? readMyTrades(identity) : Promise.resolve(null)),
     identity ?? 'none',
     REFRESH_MS,
   );

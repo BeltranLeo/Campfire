@@ -4,6 +4,7 @@ import { verifyPriceQuote } from '../../protocol/trades.js';
 import { expectedEscrowFunding } from '../../protocol/escrow.js';
 import { aliasFor } from '../alias';
 import { ApiError, apiGet, apiPost, type FeeRatesInfo, type Offer, type PriceQuote, type Reputation, type TradeSummary } from '../api';
+import { readReputation } from '../sharedReads';
 import { assetInfo, type AssetInfo } from '../assets';
 import { Button } from '../components/Button';
 import { CoinIcon } from '../components/CoinIcon';
@@ -113,7 +114,7 @@ function TakeOffer({ offer }: { offer: Offer }) {
   const m = useMessages();
   const t = m.take;
 
-  const reputation = usePoll(() => apiGet<Reputation>(`/api/identities/${offer.sellerIdentity}/reputation`), offer.sellerIdentity);
+  const reputation = usePoll(() => readReputation(offer.sellerIdentity), offer.sellerIdentity);
   const withYou = useCompletedWith(offer.sellerIdentity);
 
   // --- Indicative quote, verified against the offer's oracle key ---
@@ -426,7 +427,7 @@ function TakeBuyOffer({ offer }: { offer: Offer }) {
   const asset = assetInfo(doc.asset, doc.assetDecimals, config);
   const wallet = useWallet();
   const navigate = useNavigate();
-  const reputation = usePoll(() => apiGet<Reputation>(`/api/identities/${offer.sellerIdentity}/reputation`), offer.sellerIdentity);
+  const reputation = usePoll(() => readReputation(offer.sellerIdentity), offer.sellerIdentity);
   const withYou = useCompletedWith(offer.sellerIdentity);
   const m = useMessages();
   const t = m.take;

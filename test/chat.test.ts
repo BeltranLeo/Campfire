@@ -10,6 +10,7 @@ import {
   chatState,
   createChatFeed,
   createChatReader,
+  heldSince,
   lastRead,
   markChatRead,
   markMessagesRead,
@@ -263,6 +264,22 @@ describe('Trade chat in the browser (protocol section 6)', () => {
       const third = await feed.load();
       expect(third.map((m) => m.id)).toEqual(['a', 'b', 'c']);
       expect(asked).toEqual([undefined, 105, 105]);
+    });
+
+    it('names the messages it holds from those seconds, so the newest is not sent again', async () => {
+      const service = [msg('a', 100), msg('b', 110)];
+      const sent: string[][] = [];
+      const feed = createChatFeed('rec1', async (_id, since = 0, have = []) => {
+        const answer = service.filter((m) => m.createdAt >= since && !have.includes(m.id));
+        sent.push(answer.map((m) => m.id));
+        return answer;
+      });
+      await feed.load();
+      await feed.load();
+      service.push(msg('c', 110));
+      expect((await feed.load()).map((m) => m.id)).toEqual(['a', 'b', 'c']);
+      expect(sent).toEqual([['a', 'b'], [], ['c']]);
+      expect(heldSince(service, undefined)).toEqual([]);
     });
 
     it('keeps what it holds when a poll fails', async () => {

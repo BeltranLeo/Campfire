@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import QRCode from 'qrcode';
 import { ApiError, apiGet, type Offer, type PriceQuote, type Trade } from '../api';
+import { readMyTrades, readOpenOffers } from '../sharedReads';
 import { assetInfo } from '../assets';
 import { Button } from '../components/Button';
 import { CopyButton } from '../components/CopyButton';
@@ -31,6 +32,7 @@ import { useMessages } from '../lang';
 // Anything that fails to load says so in its own place and leaves the rest working.
 
 const REFRESH_MS = 10_000;
+const OFFERS_REFRESH_MS = 60_000;
 const BCH_USD = 'BCH/USD';
 const FOR_YOU = 3;
 const RECENT = 3;
@@ -42,7 +44,7 @@ export function Home() {
 }
 
 function HomeBody({ identity, receiveXpub }: { identity: string; receiveXpub: string | null }) {
-  const trades = usePoll(() => apiGet<{ trades: Trade[] }>(`/api/trades?identity=${identity}`).then((r) => r.trades), identity, REFRESH_MS);
+  const trades = usePoll(() => readMyTrades(identity), identity, REFRESH_MS);
   const all = trades.data ?? [];
   const now = Math.floor(useNow(1000) / 1000);
   const sideOf = (t: Trade) => (roleOf(t, identity) === 'seller' ? 'seller' : 'buyer');
@@ -269,7 +271,7 @@ function Attention({ items, sideOf }: { items: ReturnType<typeof sortActive>; si
 
 function ForYou() {
   const config = useConfig();
-  const offers = usePoll(() => apiGet<{ offers: Offer[] }>('/api/offers?onlyOpen=true').then((r) => r.offers), 'offers', REFRESH_MS * 3);
+  const offers = usePoll(readOpenOffers, 'offers', OFFERS_REFRESH_MS);
   const ranked = (offers.data ?? []).slice(0, FOR_YOU);
 
   const pairs = [...new Set(ranked.flatMap((o) => (o.document.price.type === 'floating' ? [o.document.price.pair] : [])))];

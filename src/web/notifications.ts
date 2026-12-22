@@ -61,6 +61,30 @@ export function makeSnapshot(
   return snapshot;
 }
 
+/**
+ * When the trade moves on by itself if nobody acts: the request lapses, the deposit window ends, or the payment
+ * window ends and the seller gets the coins back. Unix seconds; undefined when no clock is running.
+ */
+export function deadlineOf(trade: Trade): number | undefined {
+  if (trade.status === 'Requested') return trade.requestExpiresAt ?? trade.quoteExpiresAt;
+  if (trade.status === 'Accepted') return trade.fundingDeadline;
+  if (trade.status === 'Funded') return trade.paymentDeadline;
+  return undefined;
+}
+
+/** The service applies a deadline on the first read after it, so a read is due a few seconds past each one. */
+const DEADLINE_MARGIN_MS = 5_000;
+
+/** Whether a deadline passed since the last good read (both in milliseconds). */
+export function deadlinePassed(trades: Trade[], lastReadAt: number, now: number): boolean {
+  return trades.some((t) => {
+    const deadline = deadlineOf(t);
+    if (deadline === undefined) return false;
+    const due = deadline * 1000 + DEADLINE_MARGIN_MS;
+    return lastReadAt < due && due <= now;
+  });
+}
+
 export interface Counts {
   /** Trades waiting for this person. */
   trades: number;

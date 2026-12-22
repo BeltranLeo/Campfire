@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   MockNetworkProvider,
   Network,
@@ -590,6 +590,14 @@ describe('CampfireService & HTTP API end-to-end lifecycle', () => {
       ctx.jsonReq('GET', `/api/trades/${acceptedTrade.tradeId}/chat?since=${since}`, undefined, sessionOf(buyerId));
     expect((await chatSince(String(sentAt))).data.messages).toHaveLength(1);
     expect((await chatSince(String(sentAt + 1))).data.messages).toHaveLength(0);
+    const listed = vi.spyOn(ctx.storage, 'listOffers');
+    await ctx.jsonReq('GET', '/api/offers?onlyOpen=true');
+    // The marker check and the listing share one read of the offers.
+    expect(listed).toHaveBeenCalledTimes(1);
+    listed.mockRestore();
+    // It names what it holds, and that one does not travel again.
+    expect((await chatSince(`${sentAt}&have=${chatRes.data.message.id}`)).data.messages).toHaveLength(0);
+    expect((await chatSince(`${sentAt}&have=nope`)).status).toBe(400);
     expect((await chatSince('abc')).status).toBe(400);
     expect((await chatSince('-5')).status).toBe(400);
 

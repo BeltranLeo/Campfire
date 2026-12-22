@@ -245,7 +245,7 @@ export class CampfireService {
   private readonly nowSeconds: () => number;
   // When each open offer's marker was last found unspent, so listings do not ask the network every time.
   private readonly markerCheckedAt = new Map<string, number>();
-  private markerSweep: Promise<void> | null = null;
+  private markerSweep: Promise<StoredOffer[] | null> | null = null;
   private readonly spenderLookedUp = new Set<string>();
 
   constructor(
@@ -732,8 +732,11 @@ export class CampfireService {
     return spent;
   }
 
-  /** Records as closed the offers whose marker is gone, among those not looked at for a while. */
-  private async closeOffersWithSpentMarkers(): Promise<void> {
+  /**
+   * Records as closed the offers whose marker is gone, among those not looked at for a while. Returns every offer
+   * as it left them, so the listing that asked for the check need not read them again.
+   */
+  private async closeOffersWithSpentMarkers(): Promise<StoredOffer[]> {
     const now = this.nowSeconds();
     const offers = await this.options.storage.listOffers();
     // Offers closed before their closing txid was recorded get it filled in, each tried once per process.
@@ -743,7 +746,10 @@ export class CampfireService {
     for (const offer of unlinked) {
       this.spenderLookedUp.add(offer.offerTxid);
       const closeTxid = await this.findMarkerSpender(offer);
-      if (closeTxid) await this.options.storage.saveOffer({ ...offer, closeTxid });
+      if (closeTxid) {
+        offer.closeTxid = closeTxid;
+        await this.options.storage.saveOffer(offer);
+      }
     }
     const due = offers.filter(
       (o) =>
@@ -752,9 +758,9 @@ export class CampfireService {
         now - o.createdAt >= MARKER_GRACE_SEC &&
         now - (this.markerCheckedAt.get(o.offerTxid) ?? 0) >= MARKER_RECHECK_SEC,
     );
-    if (due.length === 0) return;
+    if (due.length === 0) return offers;
     const spent = await this.spentMarkers(due);
-    if (!spent) return;
+    if (!spent) return offers;
     for (const offer of due) {
       if (!spent.has(offer.offerTxid)) {
         this.markerCheckedAt.set(offer.offerTxid, now);
@@ -766,25 +772,33 @@ export class CampfireService {
       offer.updatedAt = now;
       await this.options.storage.saveOffer(offer);
     }
+    return offers;
   }
 
-  /** Runs the marker check, joined if one is under way, and waits for it at most the listing's budget. */
-  private async refreshOfferMarkers(): Promise<void> {
+  /**
+   * Runs the marker check, joined if one is under way, and waits for it at most the listing's budget. Returns the
+   * offers it read, or null when they have to be read again: the check was slow or failed, or it had started before
+   * this call and may have missed an offer published since.
+   */
+  private async refreshOfferMarkers(): Promise<StoredOffer[] | null> {
+    const joined = this.markerSweep !== null;
     if (!this.markerSweep) {
       this.markerSweep = this.closeOffersWithSpentMarkers()
-        .catch(() => undefined)
+        .catch(() => null)
         .finally(() => {
           this.markerSweep = null;
         });
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([this.markerSweep, new Promise<void>((r) => (timer = setTimeout(r, MARKER_CHECK_BUDGET_MS)))]);
+    const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), MARKER_CHECK_BUDGET_MS)));
+    const offers = await Promise.race([this.markerSweep, late]);
     clearTimeout(timer);
+    return joined ? null : offers;
   }
 
   async listOffers(options?: { onlyOpen?: boolean }): Promise<OfferView[]> {
-    await this.refreshOfferMarkers();
-    const views = await this.toOfferViews(await this.options.storage.listOffers());
+    const offers = (await this.refreshOfferMarkers()) ?? (await this.options.storage.listOffers());
+    const views = await this.toOfferViews(offers);
     if (options?.onlyOpen) {
       return views.filter((v) => v.status === 'Published');
     }
@@ -1921,8 +1935,7 @@ export class CampfireService {
     }
     const signature = params.signature!.toLowerCase();
     // A signed message cannot be posted twice: anyone who reads it could otherwise repeat it later.
-    const existing = await this.options.storage.listChatMessages(trade.id);
-    if (existing.some((m) => m.signature === signature)) {
+    if (await this.options.storage.hasChatSignature(trade.id, signature)) {
       throw new Error('This message was already posted');
     }
     const msg: StoredChatMessage = {
@@ -1939,19 +1952,17 @@ export class CampfireService {
     return msg;
   }
 
-  // `sinceSeconds`: only messages created at or after it, so a client that polls asks for what is new.
-  async listChatMessages(idOrTradeId: string, sinceSeconds?: number): Promise<StoredChatMessage[]> {
-    const trade = await this.options.storage.getTrade(idOrTradeId);
-    if (!trade) {
-      throw new Error('Trade not found');
-    }
-    return this.options.storage.listChatMessages(trade.id, sinceSeconds);
+  // `sinceSeconds`: only messages created at or after it, so a client that polls asks for what is new; `exceptIds`
+  // leaves out those it already holds. Takes the trade the caller has just read.
+  async listChatMessages(trade: Pick<StoredTrade, 'id'>, sinceSeconds?: number, exceptIds?: string[]): Promise<StoredChatMessage[]> {
+    return this.options.storage.listChatMessages(trade.id, sinceSeconds, exceptIds);
   }
 
   // In a dispute where a party handed over its trade key, the arbiter can decrypt the chat log.
   async decryptDisputedChatForArbiter(
     idOrTradeId: string,
     sinceSeconds?: number,
+    exceptIds?: string[],
   ): Promise<DecryptedChatMessage[]> {
     const trade = await this.options.storage.getTrade(idOrTradeId);
     if (!trade) {
@@ -1962,7 +1973,7 @@ export class CampfireService {
     if (keys.length === 0) {
       throw new Error('No shared trade key has been handed to the arbiter for this trade');
     }
-    const messages = await this.options.storage.listChatMessages(trade.id, sinceSeconds);
+    const messages = await this.options.storage.listChatMessages(trade.id, sinceSeconds, exceptIds);
     const decrypted: DecryptedChatMessage[] = [];
     for (const m of messages) {
       // One message that does not decrypt (a party can post a signed message encrypted with another key) must not

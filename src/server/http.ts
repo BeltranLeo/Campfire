@@ -427,6 +427,11 @@ export function createApiHandler(deps: {
           if (since !== undefined && !(Number.isInteger(since) && since >= 0)) {
             throw new HttpError(400, 'since must be a whole number of seconds');
           }
+          // `&have=<ids>`: messages the client holds already, so a receipt is not read and sent again on every poll.
+          const have = (url.searchParams.get('have') ?? '').split(',').filter(Boolean);
+          if (have.length > 50 || !have.every((h) => /^[0-9a-f]{24}$/.test(h))) {
+            throw new HttpError(400, 'have must be up to 50 message ids, separated by commas');
+          }
           refuseWrongToken(req);
           const asArbiter = url.searchParams.get('arbiter') === 'true';
           const trade = await service.getTrade(id);
@@ -442,11 +447,11 @@ export function createApiHandler(deps: {
               signedIn ? 'The chat is only available to the two parties' : 'Your sign-in is missing or expired. Connect your wallet again.',
             );
           }
-          const messages = await service.listChatMessages(id, since);
+          const messages = await service.listChatMessages(trade, since, have);
           let decrypted: unknown;
           if (asArbiter) {
             try {
-              decrypted = await service.decryptDisputedChatForArbiter(id, since);
+              decrypted = await service.decryptDisputedChatForArbiter(id, since, have);
             } catch {
               decrypted = undefined;
             }

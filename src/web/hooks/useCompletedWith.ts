@@ -1,4 +1,4 @@
-import { apiGet, type Trade } from '../api';
+import { readMyTrades } from '../sharedReads';
 import { completedWith } from '../mytrades';
 import { useWallet } from '../wallet';
 import { usePoll } from './usePoll';
@@ -13,7 +13,7 @@ export function useCompletedWith(other: string | null | undefined): number | nul
   const me = wallet.status === 'connected' ? wallet.identity : null;
   const ask = me !== null && !!other && other !== me;
   const list = usePoll(
-    () => (ask ? apiGet<{ trades: Trade[] }>(`/api/trades?identity=${me}`).then((r) => r.trades) : Promise.resolve(null)),
+    () => (ask ? readMyTrades(me) : Promise.resolve(null)),
     ask ? `${me}:${other}` : '',
   );
   if (!ask || !list.data) return null;

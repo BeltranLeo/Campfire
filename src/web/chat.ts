@@ -156,13 +156,17 @@ export function createChatReader(trade: ChatTrade, role: ChatRole, sessionPrivat
   };
 }
 
-export const fetchChat = (tradeRecordId: string, since?: number) =>
-  apiGet<{ messages: ChatMessage[] }>(`/api/trades/${tradeRecordId}/chat${since ? `?since=${since}` : ''}`).then((r) => r.messages);
+export const fetchChat = (tradeRecordId: string, since?: number, have: string[] = []) =>
+  apiGet<{ messages: ChatMessage[] }>(`/api/trades/${tradeRecordId}/chat${since ? `?${sinceQuery(since, have)}` : ''}`).then((r) => r.messages);
+
+/** The query that asks for what is new: from `since` on, except the messages already held (`have`). */
+export const sinceQuery = (since: number, have: string[]) => `since=${since}${have.length > 0 ? `&have=${have.join(',')}` : ''}`;
 
 // Polling asks only for what is new (a receipt weighs hundreds of KB, and the chat is read every few seconds).
 // Messages are sorted by the service's clock in whole seconds, so two sent in the same second have no fixed order
 // and a count or an id would lose one. The cursor is therefore a time: ask from the newest `createdAt` held, a few
-// seconds back to cover clock differences between servers, and drop what is already held by `id`.
+// seconds back to cover clock differences between servers, and name the messages held from those seconds, so that
+// the newest one, perhaps a receipt, is not sent again on every read. Repeats are still dropped by `id`.
 const SINCE_SLACK_SECONDS = 5;
 
 /** What to pass as `since` after holding `known`; nothing (everything) when there is none yet. */
@@ -170,6 +174,15 @@ export function sinceFor(known: Pick<ChatMessage, 'createdAt'>[]): number | unde
   if (known.length === 0) return undefined;
   const newest = known.reduce((max, m) => Math.max(max, m.createdAt), 0);
   return Math.max(0, newest - SINCE_SLACK_SECONDS) || undefined;
+}
+
+/** The service takes at most this many ids in `have` (src/server/http.ts). */
+const MAX_HAVE = 50;
+
+/** The ids already held among what `since` would bring again. */
+export function heldSince(known: Pick<ChatMessage, 'id' | 'createdAt'>[], since: number | undefined): string[] {
+  if (since === undefined) return [];
+  return known.filter((m) => m.createdAt >= since).map((m) => m.id).slice(-MAX_HAVE);
 }
 
 /**
@@ -189,7 +202,8 @@ export function createChatFeed(tradeRecordId: string, fetch: typeof fetchChat = 
   let known: ChatMessage[] = [];
   return {
     async load(): Promise<ChatMessage[]> {
-      known = mergeById(known, await fetch(tradeRecordId, sinceFor(known)));
+      const since = sinceFor(known);
+      known = mergeById(known, await fetch(tradeRecordId, since, heldSince(known, since)));
       return known;
     },
     /** What was loaded so far, for a screen that keeps it when a poll fails. */

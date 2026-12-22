@@ -1,34 +1,57 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AWAY_MS, IDLE_MS, createPresence, shouldPoll, shouldPollNotifications } from '../src/web/presence.js';
+import { AWAY_MS, IDLE_MS, createPresence, notificationPollMs, shouldPoll, type Waiting } from '../src/web/presence.js';
 
 const here = { hidden: false, idle: false, away: false };
 const idle = { hidden: false, idle: true, away: false };
 const hidden = { hidden: true, idle: false, away: false };
 const away = { hidden: true, idle: true, away: true };
 
-describe('when to poll', () => {
-  it('never polls a screen in a hidden tab, not even for a trade in progress', () => {
-    expect(shouldPoll(hidden, false)).toBe(false);
-    expect(shouldPoll(hidden, true)).toBe(false);
+describe('when a screen polls', () => {
+  it('never in a hidden tab, not even for a trade in progress', () => {
+    expect(shouldPoll(hidden, false, false)).toBe(false);
+    expect(shouldPoll(hidden, true, false)).toBe(false);
   });
 
-  it('keeps an unattended screen polling only for a trade in progress', () => {
-    expect(shouldPoll(here, false)).toBe(true);
-    expect(shouldPoll(idle, false)).toBe(false);
-    expect(shouldPoll(idle, true)).toBe(true);
+  it('unattended only for a trade in progress, without push, and not for ever', () => {
+    expect(shouldPoll(here, false, true)).toBe(true);
+    expect(shouldPoll(idle, false, false)).toBe(false);
+    expect(shouldPoll(idle, true, false)).toBe(true);
+    expect(shouldPoll(idle, true, true)).toBe(false);
+    expect(shouldPoll({ ...away, hidden: false }, true, false)).toBe(false);
+  });
+});
+
+describe('when the notifications poll', () => {
+  const nothing: Waiting = { live: false, offer: false, chat: false, alerts: true, push: false };
+  const DB_SLEEPS_MS = 5 * 60_000;
+
+  it('leaves an unattended page to the push notifications', () => {
+    const w = { ...nothing, live: true, offer: true, push: true };
+    for (const state of [hidden, idle, away]) expect(notificationPollMs(state, w)).toBeNull();
+    expect(notificationPollMs(here, w)).toBe(60_000);
   });
 
-  it('keeps ringing hidden or unattended when the poll is the only way to hear', () => {
-    expect(shouldPollNotifications(hidden, false, true)).toBe(true);
-    expect(shouldPollNotifications(idle, false, true)).toBe(true);
-    expect(shouldPollNotifications(hidden, true, false)).toBe(false);
+  it('keeps ringing hidden or unattended without push, while a request or a turn can arrive', () => {
+    for (const w of [{ ...nothing, live: true }, { ...nothing, offer: true }]) {
+      expect(notificationPollMs(here, w)).toBe(10_000);
+      expect(notificationPollMs(hidden, w)).toBe(15_000);
+      expect(notificationPollMs(idle, w)).toBe(15_000);
+      expect(notificationPollMs(away, w)).toBeNull();
+    }
+    expect(notificationPollMs(hidden, { ...nothing, live: true, alerts: false })).toBeNull();
   });
 
-  it('stops ringing once the page is left alone for long', () => {
-    expect(shouldPollNotifications(away, false, true)).toBe(false);
-    expect(shouldPollNotifications(away, true, true)).toBe(false);
-    // A trade in progress on screen is still followed.
-    expect(shouldPollNotifications({ ...away, hidden: false }, true, true)).toBe(true);
+  it('lets the database sleep when there is nothing to wait for', () => {
+    for (const push of [true, false]) {
+      expect(notificationPollMs(here, { ...nothing, push })).toBeGreaterThan(DB_SLEEPS_MS);
+      expect(notificationPollMs(hidden, { ...nothing, push })).toBeNull();
+      expect(notificationPollMs(idle, { ...nothing, push })).toBeNull();
+    }
+  });
+
+  it('still follows a trade in a visible tab left alone for long, slowly', () => {
+    const every = notificationPollMs({ ...away, hidden: false }, { ...nothing, live: true });
+    expect(every).toBeGreaterThan(DB_SLEEPS_MS);
   });
 });
 
@@ -72,5 +95,16 @@ describe('presence', () => {
     doc.dispatchEvent(new Event('visibilitychange'));
     expect(returned).toHaveBeenCalledTimes(1);
     expect(presence.get()).toEqual({ hidden: false, idle: false, away: false });
+  });
+
+  it('counts as attended again when woken, and has a visible page read', () => {
+    const { doc, presence, returned, wait } = setup();
+    wait(IDLE_MS);
+    presence.wake();
+    expect(presence.get().idle).toBe(false);
+    expect(returned).toHaveBeenCalledTimes(1);
+    doc.hidden = true;
+    presence.wake();
+    expect(returned).toHaveBeenCalledTimes(1);
   });
 });

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { aliasFor } from '../alias';
 import { ApiError, apiGet, type FeeRatesInfo, type Offer, type PriceQuote } from '../api';
+import { readOpenOffers } from '../sharedReads';
 import { assetInfo, type AssetInfo } from '../assets';
 import { Button } from '../components/Button';
 import { OfferHeader, OfferRow, OfferRowSkeleton, type OfferColumns } from '../components/OfferRow';
@@ -35,7 +36,7 @@ import { useWallet } from '../wallet';
 const QUOTE_INTERVAL_MS = 30_000;
 
 /** How often the list is read again while the page is open. */
-const OFFERS_REFRESH_MS = 30_000;
+const OFFERS_REFRESH_MS = 60_000;
 
 export function Offers() {
   const [params, setParams] = useSearchParams();
@@ -48,7 +49,7 @@ export function Offers() {
   const t = m.offers;
 
   // Read again every 30 s, as on Home, so new offers show up and taken or closed ones leave without a reload.
-  const offers = usePoll(() => apiGet<{ offers: Offer[] }>('/api/offers?onlyOpen=true').then((r) => r.offers), 'offers', OFFERS_REFRESH_MS);
+  const offers = usePoll(readOpenOffers, 'offers', OFFERS_REFRESH_MS);
   const all = offers.data ?? [];
   // With a wallet, a tab leads to the offers it published; its badge counts the open ones, already in this list.
   const wallet = useWallet();

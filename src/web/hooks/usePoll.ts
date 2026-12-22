@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pagePresence, shouldPoll } from '../presence';
+import { pushActive } from '../push';
 
 export interface PollState<T> {
   data: T | undefined;
@@ -14,7 +15,7 @@ export interface PollState<T> {
  * good data and reports the error; `key` restarts the cycle when what to load changes.
  *
  * The refreshes pause while nobody is looking (presence.ts) and one runs on return. `live` marks a trade in
- * progress, which keeps refreshing in a visible tab even if nobody touches it.
+ * progress, which keeps refreshing for a while in a visible tab nobody touches, unless a push will wake it.
  */
 export function usePoll<T>(load: () => Promise<T>, key: string, intervalMs?: number, { live = false } = {}): PollState<T> {
   const [data, setData] = useState<T>();
@@ -51,7 +52,7 @@ export function usePoll<T>(load: () => Promise<T>, key: string, intervalMs?: num
     if (intervalMs) {
       const presence = pagePresence();
       timer = setInterval(() => {
-        if (shouldPoll(presence.get(), liveRef.current)) run();
+        if (shouldPoll(presence.get(), liveRef.current, pushActive())) run();
       }, intervalMs);
       stopWaiting = presence.onReturn(run);
     }

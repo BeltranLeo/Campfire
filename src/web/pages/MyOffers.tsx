@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ApiError, apiGet, apiPost, type Offer, type Trade } from '../api';
+import { ApiError, apiPost, type Offer, type Trade } from '../api';
+import { readAllOffers, readMyTrades } from '../sharedReads';
 import { assetInfo } from '../assets';
 import { Button } from '../components/Button';
 import { useAdvanced } from '../advanced';
@@ -22,6 +23,8 @@ import { useMessages } from '../lang';
 // them are trades, so they stay in My trades. The list refreshes every few seconds.
 
 const REFRESH_MS = 10_000;
+/** The offers themselves change far less often than the trades on them. */
+const OFFERS_REFRESH_MS = 30_000;
 /** After a close, the indexer behind the service may take a moment to show the marker as spent. */
 const CLOSE_RETRIES = 3;
 const CLOSE_RETRY_MS = 2000;
@@ -34,13 +37,13 @@ export function MyOffers() {
 
   // Every offer, closed ones included, so the list keeps the history of each one.
   const offers = usePoll(
-    () => (identity ? apiGet<{ offers: Offer[] }>('/api/offers').then((r) => r.offers) : Promise.resolve(null)),
+    () => (identity ? readAllOffers(OFFERS_REFRESH_MS / 2) : Promise.resolve(null)),
     identity ?? 'none',
-    REFRESH_MS,
+    OFFERS_REFRESH_MS,
   );
   // Only for the number of trades on each offer.
   const trades = usePoll(
-    () => (identity ? apiGet<{ trades: Trade[] }>(`/api/trades?identity=${identity}`).then((r) => r.trades) : Promise.resolve(null)),
+    () => (identity ? readMyTrades(identity) : Promise.resolve(null)),
     identity ?? 'none',
     REFRESH_MS,
   );

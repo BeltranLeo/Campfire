@@ -29,6 +29,14 @@ const TIMEOUT_MS = { GET: 20_000, POST: 60_000, DELETE: 20_000 };
 /** The session token requests carry right now. */
 export const currentSessionToken = (): string | null => sessionToken;
 
+const writeListeners = new Set<(path: string) => void>();
+/** Calls `listener` after each request that may change something on the service, whether it worked or not. */
+export function onApiWrite(listener: (path: string) => void): () => void {
+  writeListeners.add(listener);
+  return () => writeListeners.delete(listener);
+}
+const wrote = (path: string) => writeListeners.forEach((l) => l(path));
+
 async function request<T>(
   method: 'GET' | 'POST' | 'DELETE',
   path: string,
@@ -67,10 +75,10 @@ async function request<T>(
 }
 
 export const apiGet = <T>(path: string, token?: string) => request<T>('GET', path, undefined, token);
-export const apiPost = <T>(path: string, body: unknown, token?: string) => request<T>('POST', path, body, token);
+export const apiPost = <T>(path: string, body: unknown, token?: string) => request<T>('POST', path, body, token).finally(() => wrote(path));
 // `session` lets a request made while signing out carry the token that is about to be forgotten.
 export const apiDelete = <T>(path: string, body: unknown, session?: string | null) =>
-  request<T>('DELETE', path, body, undefined, session === undefined ? sessionToken : session);
+  request<T>('DELETE', path, body, undefined, session === undefined ? sessionToken : session).finally(() => wrote(path));
 
 /** The fee rates new trades use, as GET /api/fees returns them. */
 export interface FeeRatesInfo {

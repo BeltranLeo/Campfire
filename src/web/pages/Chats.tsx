@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { aliasFor } from '../alias';
-import { ApiError, apiGet, isFinalState, type Trade } from '../api';
+import { ApiError, isFinalState, type Trade } from '../api';
+import { readMyTrades } from '../sharedReads';
 import { assetInfo } from '../assets';
 import { chatState, createChatFeed, createChatReader, lastRead, onChatRead, type ChatFeed, type ChatRole } from '../chat';
 import { IMAGE_PREVIEW, chatRow, formatChatTime, listsChat, mapLimit, sortChatRows, type ChatEntry, type ChatRow } from '../chats';
@@ -77,7 +78,7 @@ function useChatEntries(identity: string | null) {
   return usePoll(
     async () => {
       if (!identity) return null;
-      const { trades } = await apiGet<{ trades: Trade[] }>(`/api/trades?identity=${identity}`);
+      const trades = await readMyTrades(identity);
       const listed = trades.flatMap((trade) => {
         const role = roleOf(trade, identity);
         if (role === 'visitor') return [];

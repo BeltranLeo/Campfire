@@ -2,6 +2,7 @@
 // and the seller's or buyer's track record. Shared by Offers and Home.
 
 import { apiGet, type Offer, type PriceQuote, type Reputation } from './api';
+import { readReputation } from './sharedReads';
 import { applyMargin, formatDayMonth } from './format';
 import { text } from './messages';
 
@@ -34,7 +35,7 @@ export async function loadQuotes(pairs: string[]): Promise<{ byPair: Map<string,
 }
 
 export async function loadReputations(identities: string[]): Promise<Map<string, Reputation>> {
-  const results = await Promise.allSettled(identities.map((id) => apiGet<Reputation>(`/api/identities/${id}/reputation`)));
+  const results = await Promise.allSettled(identities.map((id) => readReputation(id)));
   const map = new Map<string, Reputation>();
   results.forEach((result, i) => {
     if (result.status === 'fulfilled') map.set(identities[i], result.value);

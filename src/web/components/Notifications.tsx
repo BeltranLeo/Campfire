@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { alertsOn, notifySystem, onAlertsChange, ping } from '../alerts';
-import { apiGet, type ChatMessage, type Trade } from '../api';
-import { pagePresence, shouldPollNotifications } from '../presence';
+import { onApiWrite, type ChatMessage, type Trade } from '../api';
+import { notificationPollMs, pagePresence } from '../presence';
+import { forgetSharedReads, readAllOffers, readMyTrades } from '../sharedReads';
 import { assetInfo } from '../assets';
 import { chatState, createChatFeed, lastRead, onChatRead, type ChatFeed } from '../chat';
 import { useConfig } from '../config';
@@ -11,6 +12,7 @@ import { isActive, rowTitle } from '../mytrades';
 import {
   chatSnapshot,
   countsOf,
+  deadlinePassed,
   diff,
   documentTitle,
   makeSnapshot,
@@ -23,15 +25,20 @@ import {
 import { readSessionKey } from '../take';
 import { roleOf } from '../trade';
 import { useLang, useMessages } from '../lang';
-import { disablePush, enablePush, pushActive } from '../push';
+import { disablePush, enablePush, onPushSignal, pushActive } from '../push';
 
 // In-app notifications while the page is open and a wallet is connected: the counters on Trades and Chats, the
-// count in the tab title, and a short toast when something happens. This page polls the service for them. With the
-// tab closed, push notifications take over where the browser allows them (push.ts, public/sw.js).
+// count in the tab title, and a short toast when something happens. Where the browser allows push notifications
+// (push.ts, public/sw.js), the other party's action is what brings the news: the service pushes, the service worker
+// tells this page, and it reads once. Elsewhere this page polls, while there is something to wait for. How often is
+// in presence.ts: every read keeps the database awake, and billed.
 
-const POLL_MS = 10_000;
-/** With alerts on and no push, a hidden tab is the one that should ping (for a while); it reads a little less often. */
-const HIDDEN_POLL_MS = 15_000;
+/** How often to check, in this page alone, whether a read is due. */
+const CHECK_MS = 5_000;
+/** A read that failed after a deadline is tried again at most this often. */
+const RETRY_MS = 10_000;
+/** How long the list of offers may be held to tell whether this person has one open. */
+const OWN_OFFERS_AGE_MS = 10 * 60_000;
 /** The events that ask this person to do something: these ping and raise a system notification. */
 const ALERT_KINDS = new Set<NotificationEvent['kind']>(['request', 'turn', 'disputed']);
 const TOAST_MS = 6_000;
@@ -79,33 +86,58 @@ export function NotificationsProvider({ identity, children }: { identity: string
 
     let stopped = false;
     let running = false;
+    // A push that arrives during a read may tell of something that read missed, so another one follows.
+    let again = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // In milliseconds: when the last read started, and when the last good one did.
+    let triedAt = 0;
+    let readAt = 0;
+    let ownOffer = false;
+    let openChats = false;
 
     const presence = pagePresence();
-    // Nobody looking and nothing that only this poll can tell: skip the read (presence.ts). With push active, the
-    // push service rings instead, and the counters catch up on return.
-    const wanted = () => {
-      const live = Object.values(snapshotRef.current?.trades ?? {}).some(isActive);
-      return shouldPollNotifications(presence.get(), live, alertsOn() && !pushActive());
+    const due = () => {
+      const now = Date.now();
+      const trades = Object.values(snapshotRef.current?.trades ?? {});
+      const every = notificationPollMs(presence.get(), {
+        live: trades.some(isActive),
+        offer: ownOffer,
+        chat: openChats,
+        alerts: alertsOn(),
+        push: pushActive(),
+      });
+      if (every !== null && now - triedAt >= every) return true;
+      // One read when a window ends, looked at or not: that read is what makes the service return the coins.
+      return now - triedAt >= RETRY_MS && deadlinePassed(trades, readAt, now);
     };
 
     const schedule = () => {
       clearTimeout(timer);
       if (stopped) return;
-      timer = setTimeout(() => (wanted() ? void tick() : schedule()), document.hidden ? HIDDEN_POLL_MS : POLL_MS);
+      timer = setTimeout(() => (due() ? void tick() : schedule()), CHECK_MS);
     };
 
     async function tick() {
       if (running || stopped) return;
       running = true;
+      again = false;
+      triedAt = Date.now();
       try {
-        const { trades } = await apiGet<{ trades: Trade[] }>(`/api/trades?identity=${identity}`);
+        const trades = await readMyTrades(identity!);
+        // Without push, an open offer is a reason to keep listening. If unknown, listen.
+        ownOffer =
+          !pushActive() &&
+          (await readAllOffers(OWN_OFFERS_AGE_MS).then(
+            (offers) => offers.some((o) => o.sellerIdentity === identity && o.status === 'Published'),
+            () => true,
+          ));
         if (stopped) return;
         // Only chats this browser can read: they are the ones the person can open and mark read here.
         const open = trades.filter((t) => {
           const role = roleOf(t, identity);
           return role !== 'visitor' && chatState(t, role, readSessionKey(t.id)) === 'open';
         });
+        openChats = open.length > 0;
         const messages = new Map<string, ChatMessage[]>();
         await forEachLimited(open, CHAT_CONCURRENCY, async (t) => {
           try {
@@ -123,6 +155,7 @@ export function NotificationsProvider({ identity, children }: { identity: string
         const events = diff(snapshotRef.current, next, identity!, (id) => lastRead(id));
         messagesRef.current = messages;
         snapshotRef.current = next;
+        readAt = triedAt;
         setSnapshot(next);
         // The open trade's page already shows its changes and its chat, unless the tab is in the background.
         const shown = events.filter((e) => e.trade.id !== openTradeRef.current);
@@ -146,21 +179,32 @@ export function NotificationsProvider({ identity, children }: { identity: string
         // The counters keep the last good read; the next poll tries again.
       } finally {
         running = false;
-        schedule();
+        if (again && !stopped) void tick();
+        else schedule();
       }
     }
 
     // Back on the tab, or at the keyboard: read now rather than wait for the timer.
     const stopWaiting = presence.onReturn(() => void tick());
-    const stopAlerts = onAlertsChange(() => {
-      if (!running) schedule();
+    // The other party acted. The database is awake for them already, so reading now, and for as long as the page
+    // then counts as attended, costs little more.
+    const stopPush = onPushSignal(() => {
+      forgetSharedReads();
+      again = running;
+      if (document.hidden) void tick();
+      else presence.wake();
+    });
+    // This person did: there may be a new trade or offer to follow.
+    const stopWrites = onApiWrite((path) => {
+      if (/^\/api\/(trades|offers)/.test(path)) triedAt = 0;
     });
     void tick();
     return () => {
       stopped = true;
       clearTimeout(timer);
       stopWaiting();
-      stopAlerts();
+      stopPush();
+      stopWrites();
     };
   }, [identity]);
 

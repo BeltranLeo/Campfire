@@ -4,7 +4,8 @@ import { expectedEscrowFunding } from '../../protocol/escrow.js';
 import { decryptPaymentDetails, verifyPaymentDetailsSignature } from '../../protocol/crypto.js';
 import { pkhToCashAddress } from '../../protocol/keys.js';
 import { verifyPriceQuote } from '../../protocol/trades.js';
-import { ApiError, apiGet, apiPost, type Offer, type Reputation, type Trade } from '../api';
+import { ApiError, apiGet, apiPost, type Offer, type Trade } from '../api';
+import { readReputation } from '../sharedReads';
 import { aliasFor } from '../alias';
 import { assetInfo, type AssetInfo } from '../assets';
 import { Button } from '../components/Button';
@@ -103,7 +104,8 @@ function TradeLoader({ id }: { id: string }) {
       }),
     `${id}:${identity ?? ''}`,
     final ? undefined : POLL_MS,
-    { live: true },
+    // A visitor only watches: their page rests when they do.
+    { live: trade !== undefined && roleOf(trade, identity) !== 'visitor' },
   );
 
   if (!trade || !walletSettled) {
@@ -282,7 +284,7 @@ function TradeView({
 function PartyLine({ trade, view }: { trade: Trade; view: 'buyer' | 'seller' }) {
   const party = view === 'seller' ? 'buyer' : 'seller';
   const partyIdentity = party === 'buyer' ? trade.buyerIdentity : trade.sellerIdentity;
-  const reputation = usePoll(() => apiGet<Reputation>(`/api/identities/${partyIdentity}/reputation`), partyIdentity);
+  const reputation = usePoll(() => readReputation(partyIdentity), partyIdentity);
   const withYou = useCompletedWith(partyIdentity);
   const rep = reputation.data;
   const t = useMessages().tradePage;
@@ -1146,7 +1148,7 @@ function OnChainDetails(props: {
   const partyIdentity = party === 'buyer' ? trade.buyerIdentity : trade.sellerIdentity;
   // The public view names nobody, so there is no one to look up.
   const reputation = usePoll(
-    () => (partyIdentity ? apiGet<Reputation>(`/api/identities/${partyIdentity}/reputation`) : Promise.resolve(null)),
+    () => (partyIdentity ? readReputation(partyIdentity) : Promise.resolve(null)),
     partyIdentity ?? '',
   );
   const expected = expectedEscrowFunding({ asset: trade.asset, amount: trade.amount });
