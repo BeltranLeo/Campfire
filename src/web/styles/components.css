@@ -125,6 +125,8 @@
 .cf-dl { display: grid; grid-template-columns: minmax(96px, max-content) 1fr; gap: var(--space-2) var(--space-4); align-items: baseline; margin: 0; }
 .cf-dl dt { font-size: 13px; line-height: 24px; color: var(--text-muted); }
 .cf-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+/* A hint under a value sits on its own muted line, as it does under a field. */
+.cf-dl dd > .cf-hint { display: block; margin-top: var(--space-1); font-size: 13px; line-height: 18px; color: var(--text-muted); }
 
 /* ---------- Notice: icon, title in the family colour, then what to do ---------- */
 /* Without a tone a notice is information, and information is blue. */
