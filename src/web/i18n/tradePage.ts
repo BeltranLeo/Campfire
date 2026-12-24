@@ -118,6 +118,8 @@ const en = {
   checkFailed: 'This browser could not check the deposit on-chain right now. It will retry. Do not pay until it is checked.',
   mismatch: 'The escrow does not match the trade terms',
   mismatchBody: 'Do not pay. This browser rebuilt the contract from the terms and got a different result. Open a dispute or contact the arbiter.',
+  foreignArbiter: 'The arbiter of this trade is not Campfire',
+  foreignArbiterBody: 'Do not pay. Campfire could not decide a dispute in this trade, and whoever holds the arbiter key could send the coins back to the seller after you pay.',
   depositMissing: 'The deposit is not visible on-chain yet',
   depositMissingBody: 'Do not pay until it appears. This browser looks for it at the escrow address every 15 seconds.',
   // Payment details
@@ -342,6 +344,8 @@ const es: typeof en = {
   checkFailed: 'Este navegador no pudo revisar el depósito en la cadena en este momento. Lo volverá a intentar. No pagues hasta que lo revise.',
   mismatch: 'La garantía no coincide con las condiciones de la operación',
   mismatchBody: 'No pagues. Este navegador reconstruyó el contrato a partir de las condiciones y obtuvo otro resultado. Abre una disputa o contacta al árbitro.',
+  foreignArbiter: 'El árbitro de esta operación no es Campfire',
+  foreignArbiterBody: 'No pagues. Campfire no podría resolver una disputa en esta operación, y quien tenga la clave del árbitro podría devolverle las monedas al vendedor después de que pagues.',
   depositMissing: 'El depósito todavía no se ve en la cadena',
   depositMissingBody: 'No pagues hasta que aparezca. Este navegador lo busca en la dirección de la garantía cada 15 segundos.',
   cannotDecrypt: 'Los datos de pago no se pudieron descifrar con la clave de este navegador para la operación.',

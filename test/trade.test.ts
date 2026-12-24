@@ -11,6 +11,7 @@ import {
   TradeActionError,
   actionProgress,
   buildBuyerCancel,
+  checkEscrow,
   checkForArbiter,
   disputeKeyHex,
   lockedCoins,
@@ -236,6 +237,14 @@ describe('cancelling as the buyer', () => {
     };
     return { provider, trade, coin };
   }
+
+  it('says when the arbiter in the terms is not Campfire, however sound the escrow is', async () => {
+    const { provider, trade } = setup();
+    expect(await checkEscrow(trade, provider, buyerReceive, terms.arbiterPk)).toMatchObject({ termsMatch: true, addressMatch: true, campfireArbiter: true });
+    // The terms count, not the copy of the key the service puts on the record.
+    const posing = { ...trade, arbiterPk: terms.sellerPk };
+    expect(await checkEscrow(posing, provider, buyerReceive, terms.sellerPk)).toMatchObject({ termsMatch: true, addressMatch: true, campfireArbiter: false });
+  });
 
   it('builds the transaction the wallet signs with the buyer key at the stored index', async () => {
     const { provider, trade } = setup();

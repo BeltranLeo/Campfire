@@ -432,6 +432,8 @@ export interface EscrowCheck {
   addressMatch: boolean;
   /** The buyer's payout in the terms belongs to this wallet (only when the viewer is the buyer). */
   payoutIsMine?: boolean;
+  /** The arbiter in the terms is Campfire's (only when the caller says which key that is). */
+  campfireArbiter?: boolean;
   /** A coin at the escrow address holds exactly the amount and token from the terms. */
   funding: 'match' | 'missing' | 'unchecked';
 }
@@ -440,6 +442,7 @@ export async function checkEscrow(
   trade: Trade,
   provider: NetworkProvider,
   buyerReceiveXpub: string | null,
+  campfireArbiterPk?: string,
 ): Promise<EscrowCheck | null> {
   if (!trade.termsJson || !trade.tradeId || !trade.escrowAddress) return null;
   const terms = JSON.parse(trade.termsJson) as TradeTerms;
@@ -460,5 +463,7 @@ export async function checkEscrow(
     const coin = utxos.find((u) => u.txid === trade.fundingTxid && (trade.fundingVout === undefined || u.vout === trade.fundingVout));
     funding = coin && matchesEscrowFunding(coin, terms) ? 'match' : 'missing';
   }
-  return { termsMatch, addressMatch, payoutIsMine, funding };
+  // The contract obeys whoever holds this key, so with another one the seller could be deciding their own dispute.
+  const campfireArbiter = campfireArbiterPk === undefined ? undefined : terms.arbiterPk.toLowerCase() === campfireArbiterPk.toLowerCase();
+  return { termsMatch, addressMatch, payoutIsMine, funding, ...(campfireArbiter === undefined ? {} : { campfireArbiter }) };
 }

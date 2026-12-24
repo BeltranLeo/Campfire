@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { binToHex, encodeTransaction, hashTransaction, hexToBin, sha256, utf8ToBin } from '@bitauth/libauth';
+import { binToHex, encodeTransaction, hashTransaction, hexToBin, secp256k1, sha256, utf8ToBin } from '@bitauth/libauth';
 import type { NetworkProvider, Utxo } from 'cashscript';
 import {
   CampfireService,
@@ -15,6 +15,8 @@ import {
 
 const ADDRESS = 'bitcoincash:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a';
 const T0 = 1_794_900_000;
+const arbiterSk = sha256.hash(utf8ToBin('markers-arbiter'));
+const arbiter = binToHex(secp256k1.derivePublicKeyCompressed(arbiterSk) as Uint8Array);
 
 function offer(txid: string, extra: Partial<StoredOffer> = {}): StoredOffer {
   return {
@@ -22,7 +24,7 @@ function offer(txid: string, extra: Partial<StoredOffer> = {}): StoredOffer {
     sellerIdentity: 'seller',
     contentHash: txid,
     offerJson: '{}',
-    document: { side: 'sell', expiresAt: T0 + 86_400 } as StoredOffer['document'],
+    document: { side: 'sell', expiresAt: T0 + 86_400, arbiter } as StoredOffer['document'],
     onChain: {} as StoredOffer['onChain'],
     markerVout: 1,
     markerAddress: ADDRESS,
@@ -78,7 +80,7 @@ async function setup(offers: StoredOffer[], options: { history?: boolean } = {})
   const storage = new MemoryStorage();
   for (const o of offers) await storage.saveOffer(o);
   const oracle = new OracleService({ privateKey: sha256.hash(utf8ToBin('markers-oracle')), feed: new StaticPriceFeed({}), nowSeconds: () => now });
-  const service = new CampfireService({ storage, provider, oracle, arbiterPrivateKey: sha256.hash(utf8ToBin('markers-arbiter')), nowSeconds: () => now });
+  const service = new CampfireService({ storage, provider, oracle, arbiterPrivateKey: arbiterSk, nowSeconds: () => now });
   const status = async (txid: string) => (await service.listOffers()).find((o) => o.offerTxid === txid)?.status;
   const closeTxid = async (txid: string) => (await service.listOffers()).find((o) => o.offerTxid === txid)?.closeTxid;
   /** Records a transaction on the chain that spends the offer's marker, and returns its txid. */
@@ -123,7 +125,7 @@ describe('offers whose marker was spent', () => {
   });
 
   it('cannot be taken, even before a listing has noticed', async () => {
-    const ctx = await setup([offer('aa'.repeat(32), { document: { side: 'sell', min: '1', max: '10', expiresAt: T0 + 86_400 } as StoredOffer['document'] })]);
+    const ctx = await setup([offer('aa'.repeat(32), { document: { side: 'sell', min: '1', max: '10', expiresAt: T0 + 86_400, arbiter } as StoredOffer['document'] })]);
     ctx.unspent.clear();
     const take = (ctx.service as unknown as { offerToTake(txid: string, side: 'sell' | 'buy', amount: string): Promise<unknown> }).offerToTake(
       'aa'.repeat(32),

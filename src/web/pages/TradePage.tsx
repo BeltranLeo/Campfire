@@ -20,7 +20,7 @@ import { EmptyState, Notice, RetryNotice, Skeleton } from '../components/States'
 import { StatusPill } from '../components/StatusPill';
 import { TradeChat } from '../components/TradeChat';
 import { Countdown, Timeline, confirmationsText } from '../components/Timeline';
-import { useConfig } from '../config';
+import { loadConfig, useConfig } from '../config';
 import { electrum } from '../electrum';
 import {
   applyMargin,
@@ -150,7 +150,8 @@ function TradeView({
     let retry: ReturnType<typeof setTimeout> | undefined;
     // A failed lookup, or a deposit not visible yet, is looked up again every 15 s.
     const again = () => (retry = setTimeout(() => setAttempt((n) => n + 1), 15_000));
-    checkEscrow(trade, electrum(), receiveXpub).then(
+    const checking = loadConfig().then((config) => checkEscrow(trade, electrum(), receiveXpub, config.arbiterPk));
+    checking.then(
       (result) => {
         if (!current) return;
         setCheck(result);
@@ -348,6 +349,7 @@ function fundedStatus(
   if (!check.termsMatch || !check.addressMatch || check.payoutIsMine === false) {
     return { tone: 'danger', line: t.mismatch, alert: <EscrowCheckNotice check={check} /> };
   }
+  if (check.campfireArbiter === false) return { tone: 'danger', line: t.foreignArbiter, alert: <EscrowCheckNotice check={check} /> };
   if (check.funding === 'missing') return { tone: 'attention', line: t.depositMissing, alert: <EscrowCheckNotice check={check} /> };
   if (!confirmed && ds.phase === 'watching') return { tone: 'attention', line: t.checkingLock, alert: null };
   if (!confirmed && (ds.phase === 'uncovered' || ds.phase === 'error')) {
@@ -391,6 +393,7 @@ function BuyerAction(props: {
     props.check.termsMatch &&
     props.check.addressMatch &&
     props.check.payoutIsMine !== false &&
+    props.check.campfireArbiter !== false &&
     props.check.funding === 'match';
   const cannotPay = props.ds.phase === 'proof' || !escrowChecked;
   const lockedOk = props.check && props.check !== 'error' && props.check.funding === 'match';
@@ -853,6 +856,13 @@ function EscrowCheckNotice({ check }: { check: EscrowCheck | null | 'error' }) {
     return (
       <Notice tone="danger" title={t.mismatch}>
         {t.mismatchBody}
+      </Notice>
+    );
+  }
+  if (check.campfireArbiter === false) {
+    return (
+      <Notice tone="danger" title={t.foreignArbiter}>
+        {t.foreignArbiterBody}
       </Notice>
     );
   }

@@ -437,8 +437,9 @@ export class CampfireService {
   // returned to the publisher themself after an action they just took).
   private toOfferView(offer: StoredOffer, publisherSeenAt?: number): OfferView {
     const now = this.nowSeconds();
+    // An offer listed before the arbiter was checked, with another one, is shown as closed: nobody can take it.
     const status: OfferStatus =
-      offer.status === 'Closed' || isRetiredDemoOffer(offer)
+      offer.status === 'Closed' || isRetiredDemoOffer(offer) || !this.namesCampfireArbiter(offer.document)
         ? 'Closed'
         : offer.document.expiresAt !== undefined && now >= offer.document.expiresAt
           ? 'Expired'
@@ -446,6 +447,12 @@ export class CampfireService {
             ? 'Dormant'
             : 'Published';
     return { ...offer, status };
+  }
+
+  // Whoever holds the arbiter key can give the escrow to either party. Until there are independent arbiters, an offer
+  // with another key could be the publisher's own, who would then take the coins back after being paid.
+  private namesCampfireArbiter(document: Pick<OfferDocument, 'arbiter'>): boolean {
+    return document.arbiter.toLowerCase() === this.arbiterPublicKeyHex;
   }
 
   /** Views of these offers, with each publisher's last visit looked up in one query. */
@@ -500,6 +507,9 @@ export class CampfireService {
       throw new Error('Buy offers are published through the sponsored route, which Campfire pays for');
     }
     assertNoRetiredMethod(verified.document);
+    if (!this.namesCampfireArbiter(verified.document)) {
+      throw new Error('Offers must name the Campfire arbiter');
+    }
 
     // Check that the marker output pays the seller's receive/<markerReceiveIndex> address.
     const markerLockHex = binToHex(markerOut.lockingBytecode);
@@ -600,7 +610,7 @@ export class CampfireService {
     // The service pays only for offers it can serve: its own arbiter (which also issues the verdict when a payment
     // window ends) and, for a market price, its own oracle and a pair it signs. Any other choice would leave a
     // paid offer that cannot be taken or whose disputes cannot be settled.
-    if (document.arbiter.toLowerCase() !== this.arbiterPublicKeyHex) {
+    if (!this.namesCampfireArbiter(document)) {
       throw new Error('Offers that Campfire pays for use the Campfire arbiter');
     }
     if (document.price.type === 'floating') {

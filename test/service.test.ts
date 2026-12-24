@@ -1663,3 +1663,51 @@ describe('two requests that change one trade at the same time', () => {
     await expect(pg.saveTrade(structuredClone(second))).rejects.toThrow(TradeChangedError);
   });
 });
+
+describe('offers that name another arbiter', () => {
+  const otherArbiter = seller.defiPkHex(9); // the seller's own key
+
+  it('are refused before anything is broadcast', async () => {
+    const ctx = setupTestContext();
+    const sellerId = (await registerSignedIn(ctx.jsonReq, seller)).data.identity;
+    const coin = ctx.provider.addUtxo(seller.receiveAddr(0), randomUtxo({ satoshis: 50_000n }));
+    const tx = buildPublishOfferTransaction({
+      provider: ctx.provider,
+      document: {
+        v: 1, side: 'sell', asset: BCH_ASSET, assetDecimals: BCH_DECIMALS, fiat: 'ARS', price: { type: 'fixed', value: '500000.00' },
+        min: '100000', max: '1000000', paymentMethods: ['bank-transfer'], paymentWindowSec: 3600, arbiter: otherArbiter,
+      },
+      utxos: tagWalletUtxos([coin], deriveWalletAddressMap({ receiveXpub: seller.receiveXpub, count: 5 })).map((u) => ({
+        ...u,
+        signer: new SignatureTemplate(seller.receivePriv(u.keyIndex)),
+      })),
+      markerAddress: seller.receiveAddr(1),
+      changeAddress: seller.receiveAddr(0),
+    });
+    const res = await ctx.jsonReq('POST', '/api/offers', { sellerIdentity: sellerId, offerJson: tx.offerJson, offerTxHex: tx.hex, markerReceiveIndex: 1 });
+    expect(res.status).toBe(400);
+    expect(res.data.error).toMatch(/must name the Campfire arbiter/);
+    expect(await ctx.provider.getUtxos(seller.receiveAddr(1))).toHaveLength(0);
+  });
+
+  it('are shown as closed and cannot be taken when they were listed before the rule', async () => {
+    const ctx = setupTestContext();
+    const { take, buyerId } = await requestedFloatingTrade(ctx);
+    const listed = (await ctx.storage.getOffer(take.offerTxid))!;
+    await ctx.storage.saveOffer({ ...listed, document: { ...listed.document, arbiter: otherArbiter } });
+    const open = await ctx.jsonReq<{ offers: StoredOffer[] }>('GET', '/api/offers?onlyOpen=true');
+    expect(open.data.offers).toEqual([]);
+    const taken = await ctx.jsonReq('POST', '/api/trades', {
+      offerTxid: take.offerTxid,
+      buyerIdentity: buyerId,
+      amount: '1000000',
+      buyerPk: buyer.defiPkHex(1),
+      buyerDefiIndex: 1,
+      buyerPayoutPkh: buyer.receivePkhHex(1),
+      buyerReceiveIndex: 1,
+      buyerSessionPk: generateSessionKeyPair().publicKey,
+    });
+    expect(taken.status).toBe(400);
+    expect(taken.data.error).toMatch(/not open/);
+  });
+});

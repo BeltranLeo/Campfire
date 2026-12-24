@@ -18,6 +18,8 @@ Everything described here targets Bitcoin Cash **mainnet**. The escrow contract 
 
 For now the service also acts as the default arbiter and the default price oracle. These are separate roles identified by separate public keys, so a future offer can name any other arbiter or oracle.
 
+Until independent arbiters exist, the service lists only offers that name the Campfire arbiter. The arbiter key can give the escrow to either party, so a publisher who named a key of their own could take the coins back after being paid. An offer listed earlier with another arbiter is shown as closed, and the buyer's browser compares the arbiter in the terms with Campfire's before it lets the buyer mark a payment as sent.
+
 ### Keys
 
 - **Wallet keys.** WizardConnect shares three extended public keys (`receive`, `change`, `defi`). The dapp derives public keys locally and the wallet keeps every private key. Each trade uses a fresh signing key from the `defi` path and a fresh payout address from the `receive` path.
