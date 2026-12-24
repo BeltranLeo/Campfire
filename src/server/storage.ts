@@ -129,6 +129,8 @@ export interface StoredTrade {
   settlementTxid?: string;
   // Set on the trades of the demo seller Campfire ran until December 2026, whose fiat payment was simulated.
   isDemo?: boolean;
+  // How many times the record was saved; none on records from before it was counted. Kept by saveTrade.
+  version?: number;
   createdAt: number;
   updatedAt: number;
   completedAt?: number;
@@ -157,6 +159,14 @@ export interface PushSubscriptionRecord {
   createdAt: number;
 }
 
+/** Another request saved the trade after it was read, so saving it now would erase that change. */
+export class TradeChangedError extends Error {
+  constructor() {
+    super('The trade changed at the same moment. Try again.');
+    this.name = 'TradeChangedError';
+  }
+}
+
 export interface StorageAdapter {
   saveIdentity(record: UserIdentityRecord): Promise<void>;
   getIdentity(identity: string): Promise<UserIdentityRecord | null>;
@@ -168,6 +178,10 @@ export interface StorageAdapter {
   getOfferByHash(contentHash: string): Promise<StoredOffer | null>;
   listOffers(): Promise<StoredOffer[]>;
 
+  /**
+   * Saves the record only if nobody saved it since it was read (same `version`), and counts the version up on
+   * `trade`. Throws TradeChangedError otherwise: the caller reads the trade again and decides from there.
+   */
   saveTrade(trade: StoredTrade): Promise<void>;
   getTrade(idOrTradeId: string): Promise<StoredTrade | null>;
   listTrades(filter?: { identity?: string; offerTxid?: string }): Promise<StoredTrade[]>;
@@ -292,7 +306,11 @@ export class MemoryStorage implements StorageAdapter {
   }
 
   async saveTrade(trade: StoredTrade): Promise<void> {
-    this.trades.set(trade.id, structuredClone(trade));
+    const read = trade.version ?? 0;
+    const stored = this.trades.get(trade.id);
+    if (stored && (stored.version ?? 0) !== read) throw new TradeChangedError();
+    this.trades.set(trade.id, { ...structuredClone(trade), version: read + 1 });
+    trade.version = read + 1;
     this.flush();
   }
 
@@ -544,22 +562,29 @@ export class PostgresStorage implements StorageAdapter {
 
   async saveTrade(trade: StoredTrade): Promise<void> {
     await this.ensureSchema();
-    await this.query(
+    const read = trade.version ?? 0;
+    // One statement, so the check and the write cannot be separated by another request's write.
+    const { rows } = await this.query(
       `INSERT INTO campfire_trades (id, trade_id, offer_txid, seller_identity, buyer_identity, data, created_at)
        VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
        ON CONFLICT (id) DO UPDATE SET
          trade_id = EXCLUDED.trade_id,
-         data = EXCLUDED.data`,
+         data = EXCLUDED.data
+       WHERE COALESCE((campfire_trades.data->>'version')::int, 0) = $8
+       RETURNING id`,
       [
         trade.id,
         trade.tradeId?.toLowerCase() ?? null,
         trade.offerTxid,
         trade.sellerIdentity,
         trade.buyerIdentity,
-        JSON.stringify(trade),
+        JSON.stringify({ ...trade, version: read + 1 }),
         trade.createdAt,
+        read,
       ],
     );
+    if (rows.length === 0) throw new TradeChangedError();
+    trade.version = read + 1;
   }
 
   async getTrade(idOrTradeId: string): Promise<StoredTrade | null> {

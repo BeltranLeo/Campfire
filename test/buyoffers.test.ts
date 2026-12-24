@@ -297,6 +297,14 @@ describe('Buy offers published and paid for by the service', () => {
       paymentDetailsSignature: signPaymentDetails(buyerSession.privateKey, acceptedTrade.tradeId!, forged),
     });
     expect(swap.status).toBe(400);
+    // Nor can the seller: the buyer may already have paid to the account shown first.
+    const otherAccount = await encryptPaymentDetails(sellerSession.privateKey, buyerSession.publicKey, 'CBU of someone else');
+    const changed = await ctx.req('POST', `/api/trades/${trade.id}/funding`, {
+      encryptedPaymentDetails: otherAccount,
+      paymentDetailsSignature: signPaymentDetails(sellerSession.privateKey, acceptedTrade.tradeId!, otherAccount),
+    });
+    expect(changed.status).toBe(400);
+    expect(changed.data.error).toMatch(/cannot change/);
     expect(await decryptPaymentDetails(buyerSession.privateKey, sellerSession.publicKey, funded.data.trade.encryptedPaymentDetails!)).toBe(
       'CBU 0000003100012345678901',
     );

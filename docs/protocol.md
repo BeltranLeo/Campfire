@@ -176,6 +176,8 @@ The request on a buy offer already carries the seller's keys, so a `Requested` t
 
 States before Funded exist only in the service database. From Funded onward, the escrow UTXO is the source of truth and the service state is a convenience.
 
+**Requests at the same time.** Each trade record carries a `version`, and a save goes through only if the version is still the one that was read. A request that lost the race reads the trade again and decides from its new state, so it never erases what the other one recorded. When the payment window ends, the verdict for the seller is saved before `arbitrate` is broadcast: a payment marked in time keeps the coins in the escrow. Once a trade is Funded, reporting the deposit again saves nothing, and the seller's payment details can no longer change.
+
 **Confirmations.** Campfire acts on the escrow deposit at zero confirmations (0-conf), protected by double-spend proofs (DSProofs). Payment details are revealed when the funding transaction reaches the mempool. The buyer's browser then asks its Electrum server for a DSProof of that transaction (`blockchain.transaction.dsproof.get`) and keeps asking until the deposit is in a block:
 
 - No proof after 5 seconds in the mempool: the interface tells the buyer the deposit is safe at 0-conf and they can pay.

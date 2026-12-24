@@ -68,6 +68,7 @@ import {
   OracleService,
   PostgresStorage,
   StaticPriceFeed,
+  TradeChangedError,
   createApiHandler,
   type StoredOffer,
   type StoredTrade,
@@ -1531,5 +1532,134 @@ describe('format-2 offers with an NFT marker (section 3.4)', () => {
     expect(cfg.data.offerCategory).toBeNull();
     expect(res.status).toBe(400);
     expect((res.data as any).error).toMatch(/does not accept NFT-marker offers/);
+  });
+});
+
+describe('two requests that change one trade at the same time', () => {
+  async function fundedTrade() {
+    const ctx = setupTestContext();
+    const { trade, contract, coins, sellerId, buyerId } = await acceptedFloatingTrade(ctx);
+    const fundTx = buildFundEscrowTransaction({ contract, terms: trade.terms!, utxos: coins, changeAddress: seller.receiveAddr(0) });
+    const fund = () => ctx.jsonReq<{ trade: StoredTrade }>('POST', `/api/trades/${trade.id}/funding`, { fundingTxHex: fundTx.hex });
+    const pay = () => ctx.jsonReq<{ trade: StoredTrade }>('POST', `/api/trades/${trade.id}/paid`, { buyerIdentity: buyerId });
+    const stored = async () => (await ctx.storage.getTrade(trade.id))!;
+    /** The next read of the trade returns `old`: a request that read it before the others saved. */
+    const nextReadIs = (old: StoredTrade) => vi.spyOn(ctx.storage, 'getTrade').mockResolvedValueOnce(structuredClone(old));
+    return { ctx, id: trade.id, trade, contract, fund, pay, stored, nextReadIs, sellerId, buyerId };
+  }
+
+  it('saves nothing when a stranger reports the deposit of a funded trade again', async () => {
+    const { ctx, id, fund, pay, stored } = await fundedTrade();
+    expect((await fund()).data.trade.status).toBe('Funded');
+    const before = await stored();
+    ctx.advanceTime(10);
+    // No session: anyone who knows the public id can send this.
+    expect((await ctx.jsonReq('POST', `/api/trades/${id}/funding`, {})).status).toBe(200);
+    expect(await stored()).toEqual(before);
+    expect((await pay()).data.trade.status).toBe('Paid');
+  });
+
+  it('keeps the payment the buyer marked while a slower request was recording the same deposit', async () => {
+    const { ctx, fund, pay, stored } = await fundedTrade();
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const lookUp = ctx.provider.getUtxos.bind(ctx.provider);
+    let reached!: () => void;
+    const waiting = new Promise<void>((r) => (reached = r));
+    vi.spyOn(ctx.provider, 'getUtxos').mockImplementationOnce(async (address) => {
+      const coins = await lookUp(address);
+      reached();
+      await held;
+      return coins;
+    });
+    const slow = fund();
+    await waiting;
+    expect((await ctx.jsonReq('POST', `/api/trades/${(await stored()).id}/funding`, {})).status).toBe(200);
+    expect((await pay()).status).toBe(200);
+    release();
+    expect((await slow).status).toBe(200);
+    expect((await stored()).status).toBe('Paid');
+  });
+
+  it('does not give the coins back when the payment was marked just before the window ended', async () => {
+    const { ctx, id, contract, fund, pay, stored, nextReadIs } = await fundedTrade();
+    await fund();
+    const old = await stored();
+    await pay();
+    ctx.advanceTime(3601);
+    nextReadIs(old);
+    expect((await ctx.service.getTrade(id))!.status).toBe('Paid');
+    expect((await stored()).verdict).toBeUndefined();
+    expect(await contract.getUtxos()).toHaveLength(1);
+  });
+
+  it('still gives the coins back when nobody marked a payment', async () => {
+    const { ctx, id, contract, fund } = await fundedTrade();
+    await fund();
+    ctx.advanceTime(3601);
+    const ended = (await ctx.service.getTrade(id))!;
+    expect(ended.status).toBe('ResolvedSeller');
+    expect(ended.settlementTxid).toMatch(/^[0-9a-f]{64}$/);
+    expect(await contract.getUtxos()).toHaveLength(0);
+  });
+
+  it('keeps a dispute opened while the payment was being marked', async () => {
+    const { ctx, id, buyerId, fund, pay, stored, nextReadIs } = await fundedTrade();
+    await fund();
+    const old = await stored();
+    await ctx.jsonReq('POST', `/api/trades/${id}/dispute`, { callerIdentity: buyerId, reason: 'The seller does not answer' });
+    nextReadIs(old);
+    const late = await pay();
+    expect(late.status).toBe(400);
+    expect(late.data).toMatchObject({ error: expect.stringMatching(/state "Disputed"/) });
+    expect(await stored()).toMatchObject({ status: 'Disputed', disputeReason: 'The seller does not answer' });
+  });
+
+  it('records a release already broadcast on the trade as the other request left it', async () => {
+    const { ctx, id, buyerId, trade, contract, fund, pay, stored, nextReadIs } = await fundedTrade();
+    await fund();
+    await pay();
+    const old = await stored();
+    await ctx.jsonReq('POST', `/api/trades/${id}/dispute`, { callerIdentity: buyerId, reason: 'Slow seller' });
+    const [deposit] = await contract.getUtxos();
+    const { fee } = buildReleaseRequest({ contract, utxo: deposit, buyerPayoutPkh: trade.terms!.buyerPayoutPkh, sellerDefiIndex: 0 });
+    const signedTxHex = new TransactionBuilder({ provider: ctx.provider })
+      .addInput(deposit, contract.unlock.release(new SignatureTemplate(seller.defiPriv(0))))
+      .addOutput({ to: pkhToLockingBytecode(trade.terms!.buyerPayoutPkh), amount: deposit.satoshis - fee })
+      .build();
+    nextReadIs(old);
+    expect((await ctx.jsonReq('POST', `/api/trades/${id}/settle`, { path: 'release', signedTxHex })).status).toBe(200);
+    expect(await stored()).toMatchObject({ status: 'Released', disputeReason: 'Slow seller', settlementTxid: hashTransaction(hexToBin(signedTxHex)) });
+  });
+
+  it('counts a deposit that arrived as the funding window ended', async () => {
+    const { ctx, id, fund, stored, nextReadIs } = await fundedTrade();
+    const old = await stored();
+    ctx.advanceTime(30 * 60 + 1);
+    expect((await ctx.service.getTrade(id))!.status).toBe('Dropped');
+    // The request that carries the deposit read the trade a moment before.
+    ctx.advanceTime(-2);
+    nextReadIs(old);
+    expect((await fund()).data.trade.status).toBe('Funded');
+    expect((await stored()).status).toBe('Funded');
+  });
+
+  it('refuses, in memory and in SQL, to save a record that was read before the last save', async () => {
+    const { ctx, stored } = await fundedTrade();
+    const [first, second] = [await stored(), await stored()];
+    await ctx.storage.saveTrade(first);
+    expect(first.version).toBe(second.version! + 1);
+    await expect(ctx.storage.saveTrade(second)).rejects.toThrow(TradeChangedError);
+
+    // The database answers with no row when the version it holds is not the one that was read.
+    let taken = false;
+    const pg = new PostgresStorage(async (sql, params) => {
+      if (!sql.includes('INSERT INTO campfire_trades')) return { rows: [] };
+      expect(params?.[7]).toBe(second.version);
+      return { rows: taken ? [] : [{ id: second.id }] };
+    });
+    await pg.saveTrade(structuredClone(second));
+    taken = true;
+    await expect(pg.saveTrade(structuredClone(second))).rejects.toThrow(TradeChangedError);
   });
 });

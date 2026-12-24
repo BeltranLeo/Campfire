@@ -69,6 +69,7 @@ import {
 } from '../protocol/index.js';
 import { isPushEndpoint, type Role as TradeRole, type TradeEvent, type TradeNotifier } from './push.js';
 import type { OracleService } from './oracle.js';
+import { TradeChangedError } from './storage.js';
 import type {
   OfferStatus,
   StorageAdapter,
@@ -226,6 +227,20 @@ function assertNoRetiredMethod(document: Pick<OfferDocument, 'paymentMethods'>):
 function assertNoEndDate(document: Pick<OfferDocument, 'expiresAt'>): void {
   if (document.expiresAt !== undefined) {
     throw new Error('Offers stay open until their publisher closes them: leave out expiresAt');
+  }
+}
+
+// How many times a change is tried again when another request saved the same trade in between.
+const MAX_SAVE_ATTEMPTS = 10;
+
+/** Runs `action`, which reads the trade itself and has no effect before saving it, again if the trade changed meanwhile. */
+async function retryIfChanged<T>(action: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await action();
+    } catch (err) {
+      if (!(err instanceof TradeChangedError) || attempt >= MAX_SAVE_ATTEMPTS) throw err;
+    }
   }
 }
 
@@ -881,8 +896,39 @@ export class CampfireService {
     }
   }
 
+  /**
+   * Records something that already happened (a transaction was broadcast), so it cannot be given up when another
+   * request saved the trade in between: `change` is applied again to the record as it is now. It returns false when
+   * there is nothing left to record. `changed` says whether this call was the one that recorded it.
+   */
+  private async recordOnTrade(
+    trade: StoredTrade,
+    change: (trade: StoredTrade) => boolean,
+  ): Promise<{ trade: StoredTrade; changed: boolean }> {
+    for (let attempt = 1; ; attempt++) {
+      if (!change(trade)) return { trade, changed: false };
+      try {
+        await this.options.storage.saveTrade(trade);
+        return { trade, changed: true };
+      } catch (err) {
+        if (!(err instanceof TradeChangedError) || attempt >= MAX_SAVE_ATTEMPTS) throw err;
+        trade = (await this.options.storage.getTrade(trade.id)) ?? trade;
+      }
+    }
+  }
+
   // Evaluates quote expiry, funding-window expiry and payment-window expiry (lazy evaluation on read/action).
+  // If another request changed the trade meanwhile, the deadlines are evaluated again on what it left.
   private async evaluateDeadlines(trade: StoredTrade): Promise<StoredTrade> {
+    let current: StoredTrade | null = trade;
+    return retryIfChanged(async () => {
+      const read: StoredTrade = current ?? (await this.options.storage.getTrade(trade.id)) ?? trade;
+      current = null;
+      return this.applyDeadlines(read);
+    });
+  }
+
+  private async applyDeadlines(trade: StoredTrade): Promise<StoredTrade> {
     const now = this.nowSeconds();
 
     const requestEnds = trade.requestExpiresAt ?? trade.quoteExpiresAt;
@@ -908,11 +954,13 @@ export class CampfireService {
       trade.verdictSignature = binToHex(sig);
       trade.verdictReason = 'Payment window expired without buyer marking fiat as sent';
       trade.verdictIssuedAt = now;
-      trade.settlementTxid = await this.tryBroadcastArbitrate(trade);
       trade.status = 'ResolvedSeller';
       trade.updatedAt = now;
       trade.completedAt = now;
+      // Saved before it is broadcast: if the buyer marked the payment as sent meanwhile, saving fails and the coins
+      // stay in the escrow. A broadcast that fails afterwards is retried below, on the next read.
       await this.options.storage.saveTrade(trade);
+      trade = await this.broadcastStoredVerdict(trade, now);
       await this.notify(trade, 'resolved');
       return trade;
     }
@@ -925,15 +973,22 @@ export class CampfireService {
       trade.verdictSignature &&
       !trade.settlementTxid
     ) {
-      const txid = await this.tryBroadcastArbitrate(trade);
-      if (txid) {
-        trade.settlementTxid = txid;
-        trade.updatedAt = now;
-        await this.options.storage.saveTrade(trade);
-      }
+      return this.broadcastStoredVerdict(trade, now);
     }
 
     return trade;
+  }
+
+  private async broadcastStoredVerdict(trade: StoredTrade, now: number): Promise<StoredTrade> {
+    const txid = await this.tryBroadcastArbitrate(trade);
+    if (!txid) return trade;
+    const recorded = await this.recordOnTrade(trade, (t) => {
+      if (t.settlementTxid) return false;
+      t.settlementTxid = txid;
+      t.updatedAt = now;
+      return true;
+    });
+    return recorded.trade;
   }
 
   // Broadcasts `arbitrate` with the stored verdict if the escrow UTXO is unspent; returns undefined on any failure.
@@ -1323,42 +1378,44 @@ export class CampfireService {
     refundTime?: number;
     nonce?: string;
   }): Promise<StoredTrade> {
-    let trade = await this.options.storage.getTrade(params.tradeRecordId);
-    if (!trade) {
-      throw new Error('Trade not found');
-    }
-    trade = await this.evaluateDeadlines(trade);
-    if (trade.status !== 'Requested') {
-      throw new Error(`Trade cannot be accepted in state "${trade.status}"`);
-    }
-    if (trade.side === 'buy') {
-      throw new Error('The request on a buy offer is accepted by the buyer who published it');
-    }
-    if (trade.sellerIdentity !== params.sellerIdentity) {
-      throw new Error('Only the offer seller can accept this trade');
-    }
-    if (!params.encryptedPaymentDetails || params.encryptedPaymentDetails.trim().length === 0) {
-      throw new Error('Seller must provide encryptedPaymentDetails on acceptance');
-    }
-    await this.verifyParty('seller', {
-      identity: params.sellerIdentity,
-      pk: params.sellerPk,
-      defiIndex: params.sellerDefiIndex,
-      payoutPkh: params.sellerPayoutPkh,
-      receiveIndex: params.sellerReceiveIndex,
-      sessionPk: params.sellerSessionPk,
-    });
-    if (!trade.buyerPk || trade.buyerDefiIndex === undefined || !trade.buyerPayoutPkh || trade.buyerReceiveIndex === undefined || !trade.buyerSessionPk) {
-      throw new Error('The buyer keys of this trade are missing');
-    }
+    return retryIfChanged(async () => {
+      let trade = await this.options.storage.getTrade(params.tradeRecordId);
+      if (!trade) {
+        throw new Error('Trade not found');
+      }
+      trade = await this.evaluateDeadlines(trade);
+      if (trade.status !== 'Requested') {
+        throw new Error(`Trade cannot be accepted in state "${trade.status}"`);
+      }
+      if (trade.side === 'buy') {
+        throw new Error('The request on a buy offer is accepted by the buyer who published it');
+      }
+      if (trade.sellerIdentity !== params.sellerIdentity) {
+        throw new Error('Only the offer seller can accept this trade');
+      }
+      if (!params.encryptedPaymentDetails || params.encryptedPaymentDetails.trim().length === 0) {
+        throw new Error('Seller must provide encryptedPaymentDetails on acceptance');
+      }
+      await this.verifyParty('seller', {
+        identity: params.sellerIdentity,
+        pk: params.sellerPk,
+        defiIndex: params.sellerDefiIndex,
+        payoutPkh: params.sellerPayoutPkh,
+        receiveIndex: params.sellerReceiveIndex,
+        sessionPk: params.sellerSessionPk,
+      });
+      if (!trade.buyerPk || trade.buyerDefiIndex === undefined || !trade.buyerPayoutPkh || trade.buyerReceiveIndex === undefined || !trade.buyerSessionPk) {
+        throw new Error('The buyer keys of this trade are missing');
+      }
 
-    const settled = await this.settleTerms(
-      trade,
-      { pk: params.sellerPk, defiIndex: params.sellerDefiIndex, payoutPkh: params.sellerPayoutPkh, receiveIndex: params.sellerReceiveIndex, sessionPk: params.sellerSessionPk },
-      { pk: trade.buyerPk, defiIndex: trade.buyerDefiIndex, payoutPkh: trade.buyerPayoutPkh, receiveIndex: trade.buyerReceiveIndex, sessionPk: trade.buyerSessionPk },
-      { refundTime: params.refundTime, nonce: params.nonce, encryptedPaymentDetails: params.encryptedPaymentDetails },
-    );
-    return this.sanitizeTrade(settled, params.sellerIdentity);
+      const settled = await this.settleTerms(
+        trade,
+        { pk: params.sellerPk, defiIndex: params.sellerDefiIndex, payoutPkh: params.sellerPayoutPkh, receiveIndex: params.sellerReceiveIndex, sessionPk: params.sellerSessionPk },
+        { pk: trade.buyerPk, defiIndex: trade.buyerDefiIndex, payoutPkh: trade.buyerPayoutPkh, receiveIndex: trade.buyerReceiveIndex, sessionPk: trade.buyerSessionPk },
+        { refundTime: params.refundTime, nonce: params.nonce, encryptedPaymentDetails: params.encryptedPaymentDetails },
+      );
+      return this.sanitizeTrade(settled, params.sellerIdentity);
+    });
   }
 
   // The buyer who published a buy offer accepts a seller's request with their own keys. The payment details
@@ -1374,39 +1431,41 @@ export class CampfireService {
     refundTime?: number;
     nonce?: string;
   }): Promise<StoredTrade> {
-    let trade = await this.options.storage.getTrade(params.tradeRecordId);
-    if (!trade) {
-      throw new Error('Trade not found');
-    }
-    trade = await this.evaluateDeadlines(trade);
-    if (trade.status !== 'Requested') {
-      throw new Error(`Trade cannot be accepted in state "${trade.status}"`);
-    }
-    if (trade.side !== 'buy') {
-      throw new Error('The request on a sell offer is accepted by the seller who published it');
-    }
-    if (trade.buyerIdentity !== params.buyerIdentity) {
-      throw new Error('Only the buyer who published this offer can accept the request');
-    }
-    await this.verifyParty('buyer', {
-      identity: params.buyerIdentity,
-      pk: params.buyerPk,
-      defiIndex: params.buyerDefiIndex,
-      payoutPkh: params.buyerPayoutPkh,
-      receiveIndex: params.buyerReceiveIndex,
-      sessionPk: params.buyerSessionPk,
-    });
-    if (!trade.sellerPk || trade.sellerDefiIndex === undefined || !trade.sellerPayoutPkh || trade.sellerReceiveIndex === undefined || !trade.sellerSessionPk) {
-      throw new Error('The seller keys of this trade are missing');
-    }
+    return retryIfChanged(async () => {
+      let trade = await this.options.storage.getTrade(params.tradeRecordId);
+      if (!trade) {
+        throw new Error('Trade not found');
+      }
+      trade = await this.evaluateDeadlines(trade);
+      if (trade.status !== 'Requested') {
+        throw new Error(`Trade cannot be accepted in state "${trade.status}"`);
+      }
+      if (trade.side !== 'buy') {
+        throw new Error('The request on a sell offer is accepted by the seller who published it');
+      }
+      if (trade.buyerIdentity !== params.buyerIdentity) {
+        throw new Error('Only the buyer who published this offer can accept the request');
+      }
+      await this.verifyParty('buyer', {
+        identity: params.buyerIdentity,
+        pk: params.buyerPk,
+        defiIndex: params.buyerDefiIndex,
+        payoutPkh: params.buyerPayoutPkh,
+        receiveIndex: params.buyerReceiveIndex,
+        sessionPk: params.buyerSessionPk,
+      });
+      if (!trade.sellerPk || trade.sellerDefiIndex === undefined || !trade.sellerPayoutPkh || trade.sellerReceiveIndex === undefined || !trade.sellerSessionPk) {
+        throw new Error('The seller keys of this trade are missing');
+      }
 
-    const settled = await this.settleTerms(
-      trade,
-      { pk: trade.sellerPk, defiIndex: trade.sellerDefiIndex, payoutPkh: trade.sellerPayoutPkh, receiveIndex: trade.sellerReceiveIndex, sessionPk: trade.sellerSessionPk },
-      { pk: params.buyerPk, defiIndex: params.buyerDefiIndex, payoutPkh: params.buyerPayoutPkh, receiveIndex: params.buyerReceiveIndex, sessionPk: params.buyerSessionPk },
-      { refundTime: params.refundTime, nonce: params.nonce },
-    );
-    return this.sanitizeTrade(settled, params.buyerIdentity);
+      const settled = await this.settleTerms(
+        trade,
+        { pk: trade.sellerPk, defiIndex: trade.sellerDefiIndex, payoutPkh: trade.sellerPayoutPkh, receiveIndex: trade.sellerReceiveIndex, sessionPk: trade.sellerSessionPk },
+        { pk: params.buyerPk, defiIndex: params.buyerDefiIndex, payoutPkh: params.buyerPayoutPkh, receiveIndex: params.buyerReceiveIndex, sessionPk: params.buyerSessionPk },
+        { refundTime: params.refundTime, nonce: params.nonce },
+      );
+      return this.sanitizeTrade(settled, params.buyerIdentity);
+    });
   }
 
   // The publisher of the offer turns a request down: the seller on a sell offer, the buyer on a buy offer.
@@ -1414,27 +1473,29 @@ export class CampfireService {
     tradeRecordId: string;
     identity: string;
   }): Promise<StoredTrade> {
-    let trade = await this.options.storage.getTrade(params.tradeRecordId);
-    if (!trade) {
-      throw new Error('Trade not found');
-    }
-    if (trade.side === 'buy') {
-      if (trade.buyerIdentity !== params.identity) {
-        throw new Error('Only the buyer who published this offer can decline this trade');
+    return retryIfChanged(async () => {
+      let trade = await this.options.storage.getTrade(params.tradeRecordId);
+      if (!trade) {
+        throw new Error('Trade not found');
       }
-    } else if (trade.sellerIdentity !== params.identity) {
-      throw new Error('Only the seller can decline this trade');
-    }
-    // A request whose hour has passed has already lapsed: declining it would send a late notification.
-    trade = await this.evaluateDeadlines(trade);
-    if (trade.status !== 'Requested') {
-      throw new Error(`Cannot decline trade in state "${trade.status}"`);
-    }
-    trade.status = 'Dropped';
-    trade.updatedAt = this.nowSeconds();
-    await this.options.storage.saveTrade(trade);
-    await this.notify(trade, 'declined');
-    return this.sanitizeTrade(trade, params.identity);
+      if (trade.side === 'buy') {
+        if (trade.buyerIdentity !== params.identity) {
+          throw new Error('Only the buyer who published this offer can decline this trade');
+        }
+      } else if (trade.sellerIdentity !== params.identity) {
+        throw new Error('Only the seller can decline this trade');
+      }
+      // A request whose hour has passed has already lapsed: declining it would send a late notification.
+      trade = await this.evaluateDeadlines(trade);
+      if (trade.status !== 'Requested') {
+        throw new Error(`Cannot decline trade in state "${trade.status}"`);
+      }
+      trade.status = 'Dropped';
+      trade.updatedAt = this.nowSeconds();
+      await this.options.storage.saveTrade(trade);
+      await this.notify(trade, 'declined');
+      return this.sanitizeTrade(trade, params.identity);
+    });
   }
 
   // The one who asked takes the request back before it is accepted: the buyer on a sell offer, the seller on a buy
@@ -1443,46 +1504,50 @@ export class CampfireService {
     tradeRecordId: string;
     identity: string;
   }): Promise<StoredTrade> {
-    const trade = await this.options.storage.getTrade(params.tradeRecordId);
-    if (!trade) {
-      throw new Error('Trade not found');
-    }
-    const requester = trade.side === 'buy' ? trade.sellerIdentity : trade.buyerIdentity;
-    if (requester !== params.identity) {
-      throw new Error('Only the person who sent this request can withdraw it');
-    }
-    if (trade.status !== 'Requested') {
-      throw new Error(`Cannot withdraw a request for a trade in state "${trade.status}"`);
-    }
-    trade.status = 'Dropped';
-    trade.withdrawnAt = this.nowSeconds();
-    trade.updatedAt = trade.withdrawnAt;
-    await this.options.storage.saveTrade(trade);
-    return this.sanitizeTrade(trade, params.identity);
+    return retryIfChanged(async () => {
+      const trade = await this.options.storage.getTrade(params.tradeRecordId);
+      if (!trade) {
+        throw new Error('Trade not found');
+      }
+      const requester = trade.side === 'buy' ? trade.sellerIdentity : trade.buyerIdentity;
+      if (requester !== params.identity) {
+        throw new Error('Only the person who sent this request can withdraw it');
+      }
+      if (trade.status !== 'Requested') {
+        throw new Error(`Cannot withdraw a request for a trade in state "${trade.status}"`);
+      }
+      trade.status = 'Dropped';
+      trade.withdrawnAt = this.nowSeconds();
+      trade.updatedAt = trade.withdrawnAt;
+      await this.options.storage.saveTrade(trade);
+      return this.sanitizeTrade(trade, params.identity);
+    });
   }
 
   // The taker agrees to a price that moved against them while the request waited (see requote). The publisher can
   // then accept, and the price is quoted once more; this confirmed price is the new reference for the cap.
   async confirmPrice(params: { tradeRecordId: string; identity: string }): Promise<StoredTrade> {
-    let trade = await this.options.storage.getTrade(params.tradeRecordId);
-    if (!trade) {
-      throw new Error('Trade not found');
-    }
-    trade = await this.evaluateDeadlines(trade);
-    const taker = trade.side === 'buy' ? trade.sellerIdentity : trade.buyerIdentity;
-    if (taker !== params.identity) {
-      throw new Error('Only the person who took the offer can confirm the new price');
-    }
-    if (trade.status !== 'Requested' || !trade.repricedAt) {
-      throw new Error('There is no new price to confirm');
-    }
-    const now = this.nowSeconds();
-    delete trade.repricedAt;
-    trade.requestExpiresAt = now + REQUEST_WINDOW_SEC;
-    trade.updatedAt = now;
-    await this.options.storage.saveTrade(trade);
-    await this.notify(trade, 'priceConfirmed');
-    return this.sanitizeTrade(trade, params.identity);
+    return retryIfChanged(async () => {
+      let trade = await this.options.storage.getTrade(params.tradeRecordId);
+      if (!trade) {
+        throw new Error('Trade not found');
+      }
+      trade = await this.evaluateDeadlines(trade);
+      const taker = trade.side === 'buy' ? trade.sellerIdentity : trade.buyerIdentity;
+      if (taker !== params.identity) {
+        throw new Error('Only the person who took the offer can confirm the new price');
+      }
+      if (trade.status !== 'Requested' || !trade.repricedAt) {
+        throw new Error('There is no new price to confirm');
+      }
+      const now = this.nowSeconds();
+      delete trade.repricedAt;
+      trade.requestExpiresAt = now + REQUEST_WINDOW_SEC;
+      trade.updatedAt = now;
+      await this.options.storage.saveTrade(trade);
+      await this.notify(trade, 'priceConfirmed');
+      return this.sanitizeTrade(trade, params.identity);
+    });
   }
 
   // Nothing here takes the caller's word for the chain: the deposit is looked up at the escrow address, and how many
@@ -1522,13 +1587,21 @@ export class CampfireService {
       if (sentTxid !== trade.fundingTxid) throw new Error('The deposit for this trade is already recorded');
       return this.sanitizeTrade(trade);
     }
+    const details = params.encryptedPaymentDetails?.trim();
+    if (trade.status === 'Funded') {
+      // Nothing is left to record, so nothing is saved: this route needs no session, and saving here would let anyone
+      // compete with the buyer marking the payment as sent. The details the buyer may already have paid to stay.
+      if (details && details !== trade.encryptedPaymentDetails) {
+        throw new Error('The payment details cannot change once the deposit is recorded');
+      }
+      return this.sanitizeTrade(trade);
+    }
 
     // The payment details of a buy offer travel with the deposit. Every check on them comes before anything
     // is broadcast, so a rejected request never leaves a deposit on the network without details to go with it.
     // The arbiter cannot take the service's word for who wrote them, and the buyer can encrypt with the same key as the seller, so only the
     // signature by the seller's session key, committed in the terms, shows that the seller wrote them. Without it the
     // buyer could swap in an account of their own and show it to an arbiter as the one they paid.
-    const details = params.encryptedPaymentDetails?.trim();
     if (details) {
       if (trade.side !== 'buy') {
         throw new Error('The payment details of a sell offer are sent when the seller accepts');
@@ -1541,14 +1614,14 @@ export class CampfireService {
         throw new Error("The payment details must be signed with the seller's session key");
       }
     }
-    const needsDetails = trade.side === 'buy' && trade.status === 'Accepted' && !trade.encryptedPaymentDetails && !details;
+    const needsDetails = trade.side === 'buy' && !trade.encryptedPaymentDetails && !details;
     if (needsDetails && params.fundingTxHex) {
       throw new Error('The seller must send the encrypted payment details with the deposit');
     }
 
     // The fees travel in the same transaction as the escrow output (section 5.1). A deposit without them is refused
     // before it is broadcast: once on the network, the escrow would stay locked until the refund time.
-    const fees = trade.status === 'Accepted' ? trade.terms.fees : undefined;
+    const fees = trade.terms.fees;
     if (params.fundingTxHex && fees && fees.length > 0) {
       const problem = missingFundingFees(params.fundingTxHex, fees);
       if (problem) {
@@ -1598,48 +1671,56 @@ export class CampfireService {
     const paymentWindowSec = offer?.document.paymentWindowSec ?? 3600;
     const now = this.nowSeconds();
 
-    if (details) {
-      trade.encryptedPaymentDetails = details;
-      trade.paymentDetailsSignature = params.paymentDetailsSignature!.toLowerCase();
-    }
-    const funded = trade.status === 'Accepted';
-    if (funded) {
-      trade.status = 'Funded';
-      trade.fundingTxid = matchingUtxo.txid;
-      trade.fundingVout = matchingUtxo.vout;
-      trade.fundedAt = now;
-      trade.paymentDeadline = now + paymentWindowSec;
-      trade.fundingConfirmations = 0;
-    }
-    trade.updatedAt = now;
-
-    await this.options.storage.saveTrade(trade);
-    if (funded) await this.notify(trade, 'funded');
-    return this.sanitizeTrade(trade);
+    const deposit = matchingUtxo;
+    const { trade: recorded, changed } = await this.recordOnTrade(trade, (t) => {
+      // Another request recorded this same deposit first; the buyer may have acted on it since.
+      if (t.fundingTxid === deposit.txid && t.fundingVout === deposit.vout) return false;
+      // The coins are in the escrow, so a funding window that ended while they were looked for does not end the trade
+      // (only that window drops a trade that has terms).
+      if (t.status !== 'Accepted' && t.status !== 'Dropped') {
+        throw new Error('The deposit for this trade is already recorded');
+      }
+      if (details) {
+        t.encryptedPaymentDetails = details;
+        t.paymentDetailsSignature = params.paymentDetailsSignature!.toLowerCase();
+      }
+      t.status = 'Funded';
+      t.fundingTxid = deposit.txid;
+      t.fundingVout = deposit.vout;
+      t.fundedAt = now;
+      t.paymentDeadline = now + paymentWindowSec;
+      t.fundingConfirmations = 0;
+      t.updatedAt = now;
+      return true;
+    });
+    if (changed) await this.notify(recorded, 'funded');
+    return this.sanitizeTrade(recorded);
   }
 
   async markPaid(params: {
     idOrTradeId: string;
     buyerIdentity: string;
   }): Promise<StoredTrade> {
-    let trade = await this.options.storage.getTrade(params.idOrTradeId);
-    if (!trade) {
-      throw new Error('Trade not found');
-    }
-    trade = await this.evaluateDeadlines(trade);
-    if (trade.buyerIdentity !== params.buyerIdentity) {
-      throw new Error('Only the buyer can mark the fiat payment as sent');
-    }
-    if (trade.status !== 'Funded') {
-      throw new Error(`Trade cannot be marked as paid in state "${trade.status}"`);
-    }
-    const now = this.nowSeconds();
-    trade.status = 'Paid';
-    trade.paidAt = now;
-    trade.updatedAt = now;
-    await this.options.storage.saveTrade(trade);
-    await this.notify(trade, 'paid');
-    return this.sanitizeTrade(trade, params.buyerIdentity);
+    return retryIfChanged(async () => {
+      let trade = await this.options.storage.getTrade(params.idOrTradeId);
+      if (!trade) {
+        throw new Error('Trade not found');
+      }
+      trade = await this.evaluateDeadlines(trade);
+      if (trade.buyerIdentity !== params.buyerIdentity) {
+        throw new Error('Only the buyer can mark the fiat payment as sent');
+      }
+      if (trade.status !== 'Funded') {
+        throw new Error(`Trade cannot be marked as paid in state "${trade.status}"`);
+      }
+      const now = this.nowSeconds();
+      trade.status = 'Paid';
+      trade.paidAt = now;
+      trade.updatedAt = now;
+      await this.options.storage.saveTrade(trade);
+      await this.notify(trade, 'paid');
+      return this.sanitizeTrade(trade, params.buyerIdentity);
+    });
   }
 
   async openDispute(params: {
@@ -1648,45 +1729,47 @@ export class CampfireService {
     reason?: string;
     sharedTradeKeyHex?: string;
   }): Promise<StoredTrade> {
-    let trade = await this.options.storage.getTrade(params.idOrTradeId);
-    if (!trade) {
-      throw new Error('Trade not found');
-    }
-    trade = await this.evaluateDeadlines(trade);
-    if (trade.buyerIdentity !== params.callerIdentity && trade.sellerIdentity !== params.callerIdentity) {
-      throw new Error('Only the buyer or the seller can open a dispute');
-    }
-    if (trade.status !== 'Funded' && trade.status !== 'Paid' && trade.status !== 'Disputed') {
-      throw new Error(`Cannot open a dispute when trade is in state "${trade.status}"`);
-    }
-    const now = this.nowSeconds();
-    // Opening a dispute again (the other party, or a retry) never rewrites who opened it or why: the arbiter reads
-    // the opener's account as the opener wrote it.
-    const opened = trade.status !== 'Disputed';
-    if (opened) {
-      trade.status = 'Disputed';
-      trade.disputedBy = trade.buyerIdentity === params.callerIdentity ? 'buyer' : 'seller';
-      if (params.reason) {
-        trade.disputeReason = params.reason;
+    return retryIfChanged(async () => {
+      let trade = await this.options.storage.getTrade(params.idOrTradeId);
+      if (!trade) {
+        throw new Error('Trade not found');
       }
-    }
-    if (params.sharedTradeKeyHex) {
-      const keyBytes = toBytes(params.sharedTradeKeyHex, 'sharedTradeKeyHex');
-      if (keyBytes.length !== 32) {
-        throw new Error('sharedTradeKeyHex must be a 32-byte key in hex');
+      trade = await this.evaluateDeadlines(trade);
+      if (trade.buyerIdentity !== params.callerIdentity && trade.sellerIdentity !== params.callerIdentity) {
+        throw new Error('Only the buyer or the seller can open a dispute');
       }
-      // Each party fills only its own slot, so neither can replace the key the other handed over. Both parties
-      // derive the same key, and the arbiter tries every key it holds (see decryptDisputedChatForArbiter).
-      const offered = binToHex(keyBytes);
-      const role = trade.buyerIdentity === params.callerIdentity ? 'buyer' : 'seller';
-      trade.disputeKeys = { ...trade.disputeKeys, [role]: offered };
-      trade.sharedTradeKeyHex = trade.sharedTradeKeyHex ?? offered;
-    }
-    trade.disputedAt = trade.disputedAt ?? now;
-    trade.updatedAt = now;
-    await this.options.storage.saveTrade(trade);
-    if (opened) await this.notify(trade, 'disputed', trade.disputedBy);
-    return this.sanitizeTrade(trade, params.callerIdentity);
+      if (trade.status !== 'Funded' && trade.status !== 'Paid' && trade.status !== 'Disputed') {
+        throw new Error(`Cannot open a dispute when trade is in state "${trade.status}"`);
+      }
+      const now = this.nowSeconds();
+      // Opening a dispute again (the other party, or a retry) never rewrites who opened it or why: the arbiter reads
+      // the opener's account as the opener wrote it.
+      const opened = trade.status !== 'Disputed';
+      if (opened) {
+        trade.status = 'Disputed';
+        trade.disputedBy = trade.buyerIdentity === params.callerIdentity ? 'buyer' : 'seller';
+        if (params.reason) {
+          trade.disputeReason = params.reason;
+        }
+      }
+      if (params.sharedTradeKeyHex) {
+        const keyBytes = toBytes(params.sharedTradeKeyHex, 'sharedTradeKeyHex');
+        if (keyBytes.length !== 32) {
+          throw new Error('sharedTradeKeyHex must be a 32-byte key in hex');
+        }
+        // Each party fills only its own slot, so neither can replace the key the other handed over. Both parties
+        // derive the same key, and the arbiter tries every key it holds (see decryptDisputedChatForArbiter).
+        const offered = binToHex(keyBytes);
+        const role = trade.buyerIdentity === params.callerIdentity ? 'buyer' : 'seller';
+        trade.disputeKeys = { ...trade.disputeKeys, [role]: offered };
+        trade.sharedTradeKeyHex = trade.sharedTradeKeyHex ?? offered;
+      }
+      trade.disputedAt = trade.disputedAt ?? now;
+      trade.updatedAt = now;
+      await this.options.storage.saveTrade(trade);
+      if (opened) await this.notify(trade, 'disputed', trade.disputedBy);
+      return this.sanitizeTrade(trade, params.callerIdentity);
+    });
   }
 
   async issueArbiterVerdict(params: {
@@ -1717,10 +1800,7 @@ export class CampfireService {
 
     const sig = signVerdict(this.arbiterPrivateKey, trade.tradeId, params.verdict);
     const now = this.nowSeconds();
-    trade.verdict = params.verdict;
-    trade.verdictSignature = binToHex(sig);
-    trade.verdictReason = params.reason;
-    trade.verdictIssuedAt = now;
+    let settlementTxid: string | undefined;
 
     if (params.broadcastOnChain ?? true) {
       const contract = createEscrowContract(trade.terms, trade.tradeId, this.options.provider);
@@ -1740,15 +1820,26 @@ export class CampfireService {
         arbiterPk: this.arbiterPublicKeyHex,
       });
       const details = await arb.builder.send();
-      trade.settlementTxid = details.txid;
+      settlementTxid = details.txid;
     }
 
-    trade.status = params.verdict === VERDICT_BUYER ? 'ResolvedBuyer' : 'ResolvedSeller';
-    trade.updatedAt = now;
-    trade.completedAt = now;
-    await this.options.storage.saveTrade(trade);
-    await this.notify(trade, 'resolved');
-    return this.sanitizeTrade(trade, undefined, true);
+    const { trade: resolved } = await this.recordOnTrade(trade, (t) => {
+      // A verdict that was not broadcast has moved nothing: it does not replace how the trade ended meanwhile.
+      if (!settlementTxid && TRADE_ENDED_STATES.has(t.status)) {
+        throw new Error(`Arbiter cannot issue a verdict for trade in state "${t.status}"`);
+      }
+      t.verdict = params.verdict;
+      t.verdictSignature = binToHex(sig);
+      t.verdictReason = params.reason;
+      t.verdictIssuedAt = now;
+      if (settlementTxid) t.settlementTxid = settlementTxid;
+      t.status = params.verdict === VERDICT_BUYER ? 'ResolvedBuyer' : 'ResolvedSeller';
+      t.updatedAt = now;
+      t.completedAt = now;
+      return true;
+    });
+    await this.notify(resolved, 'resolved');
+    return this.sanitizeTrade(resolved, undefined, true);
   }
 
   // Verifies and broadcasts (or executes) a settlement path: `release`, `cancel`, `arbitrate`, or `refund`.
@@ -1779,6 +1870,7 @@ export class CampfireService {
 
     const now = this.nowSeconds();
     let txid: string;
+    let status: TradeState;
 
     if (params.path === 'release') {
       if (!params.signedTxHex) {
@@ -1799,7 +1891,7 @@ export class CampfireService {
         throw new Error(`Signed release transaction failed VM verification: ${check.error}`);
       }
       txid = await this.options.provider.sendRawTransaction(params.signedTxHex);
-      trade.status = 'Released';
+      status = 'Released';
     } else if (params.path === 'cancel') {
       if (!params.signedTxHex) {
         throw new Error('cancel requires signedTxHex from the buyer wallet');
@@ -1819,7 +1911,7 @@ export class CampfireService {
         throw new Error(`Signed cancel transaction failed VM verification: ${check.error}`);
       }
       txid = await this.options.provider.sendRawTransaction(params.signedTxHex);
-      trade.status = 'Cancelled';
+      status = 'Cancelled';
     } else if (params.path === 'arbitrate') {
       if (!trade.verdict || !trade.verdictSignature) {
         throw new Error('No signed arbiter verdict available for this trade');
@@ -1836,7 +1928,7 @@ export class CampfireService {
       });
       const details = await arb.builder.send();
       txid = details.txid;
-      trade.status = trade.verdict === VERDICT_BUYER ? 'ResolvedBuyer' : 'ResolvedSeller';
+      status = trade.verdict === VERDICT_BUYER ? 'ResolvedBuyer' : 'ResolvedSeller';
     } else if (params.path === 'refund') {
       if (now < trade.terms.refundTime) {
         throw new Error('refundTime has not been reached yet');
@@ -1849,18 +1941,22 @@ export class CampfireService {
       });
       const details = await ref.builder.send();
       txid = details.txid;
-      trade.status = 'Refunded';
+      status = 'Refunded';
     } else {
       throw new Error(`Unknown settlement path "${String(params.path)}"`);
     }
 
-    trade.settlementTxid = txid;
-    trade.updatedAt = now;
-    trade.completedAt = trade.completedAt ?? now;
-    await this.options.storage.saveTrade(trade);
-    if (trade.status === 'Released') await this.notify(trade, 'released');
-    if (trade.status === 'Cancelled') await this.notify(trade, 'cancelled');
-    return this.sanitizeTrade(trade);
+    const { trade: settled, changed } = await this.recordOnTrade(trade, (t) => {
+      if (t.settlementTxid === txid) return false;
+      t.status = status;
+      t.settlementTxid = txid;
+      t.updatedAt = now;
+      t.completedAt = t.completedAt ?? now;
+      return true;
+    });
+    if (changed && status === 'Released') await this.notify(settled, 'released');
+    if (changed && status === 'Cancelled') await this.notify(settled, 'cancelled');
+    return this.sanitizeTrade(settled);
   }
 
   async getTrade(idOrTradeId: string, viewerIdentity?: string, isArbiter = false): Promise<StoredTrade | null> {
