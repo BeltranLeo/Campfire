@@ -58,6 +58,7 @@ import {
   verifyOfferAgainstOpReturn,
   verifyChatMessageSignature,
   verifyPaymentDetailsSignature,
+  decryptWithKey,
   QUOTE_MAX_CLOCK_SKEW_SEC,
   verifyPriceQuote,
   verifySignInTransaction,
@@ -173,6 +174,17 @@ export interface DecryptedChatMessage {
   /** Null when the message does not decrypt with the key the party handed over; the rest of the chat still does. */
   plaintext: string | null;
   createdAt: number;
+}
+
+/** The seller's payment details as the arbiter reads them in a dispute. */
+export interface ArbiterPaymentDetails {
+  /** The seller's session key signed them. Only buy offers have that signature; on a sell offer it is null. */
+  signedBySeller: boolean | null;
+  /**
+   * What each key opened, apart: the cipher does not tie a text to one key, so a party could hand over a made-up key
+   * that opens something else. `text` is null when the key opens nothing.
+   */
+  opened: { keyFrom: 'buyer' | 'seller'; text: string | null }[];
 }
 
 export const REPUTATION_HONESTY_NOTICE =
@@ -866,6 +878,7 @@ export class CampfireService {
     if (!isArbiter) {
       delete copy.sharedTradeKeyHex;
       delete copy.disputeKeys;
+      delete copy.disputeDetailsKeys;
       delete copy.pendingFundingTxHex;
     }
     return copy;
@@ -1826,6 +1839,7 @@ export class CampfireService {
     callerIdentity: string;
     reason?: string;
     sharedTradeKeyHex?: string;
+    paymentDetailsKeyHex?: string;
   }): Promise<StoredTrade> {
     return retryIfChanged(async () => {
       let trade = await this.options.storage.getTrade(params.idOrTradeId);
@@ -1850,17 +1864,24 @@ export class CampfireService {
           trade.disputeReason = params.reason;
         }
       }
-      if (params.sharedTradeKeyHex) {
-        const keyBytes = toBytes(params.sharedTradeKeyHex, 'sharedTradeKeyHex');
-        if (keyBytes.length !== 32) {
-          throw new Error('sharedTradeKeyHex must be a 32-byte key in hex');
+      const keyHex = (name: 'sharedTradeKeyHex' | 'paymentDetailsKeyHex') => {
+        const bytes = params[name] ? toBytes(params[name], name) : undefined;
+        if (bytes && bytes.length !== 32) {
+          throw new Error(`${name} must be a 32-byte key in hex`);
         }
+        return bytes && binToHex(bytes);
+      };
+      const role = trade.buyerIdentity === params.callerIdentity ? 'buyer' : 'seller';
+      const offered = keyHex('sharedTradeKeyHex');
+      if (offered) {
         // Each party fills only its own slot, so neither can replace the key the other handed over. Both parties
         // derive the same key, and the arbiter tries every key it holds (see decryptDisputedChatForArbiter).
-        const offered = binToHex(keyBytes);
-        const role = trade.buyerIdentity === params.callerIdentity ? 'buyer' : 'seller';
         trade.disputeKeys = { ...trade.disputeKeys, [role]: offered };
         trade.sharedTradeKeyHex = trade.sharedTradeKeyHex ?? offered;
+      }
+      const detailsKey = keyHex('paymentDetailsKeyHex');
+      if (detailsKey) {
+        trade.disputeDetailsKeys = { ...trade.disputeDetailsKeys, [role]: detailsKey };
       }
       trade.disputedAt = trade.disputedAt ?? now;
       trade.updatedAt = now;
@@ -2150,6 +2171,22 @@ export class CampfireService {
   // leaves out those it already holds. Takes the trade the caller has just read.
   async listChatMessages(trade: Pick<StoredTrade, 'id'>, sinceSeconds?: number, exceptIds?: string[]): Promise<StoredChatMessage[]> {
     return this.options.storage.listChatMessages(trade.id, sinceSeconds, exceptIds);
+  }
+
+  /** The payment details, opened with the keys handed over in a dispute; undefined when there is nothing to open. */
+  async paymentDetailsForArbiter(idOrTradeId: string): Promise<ArbiterPaymentDetails | undefined> {
+    const trade = await this.options.storage.getTrade(idOrTradeId);
+    const details = trade?.encryptedPaymentDetails;
+    if (!trade || !details || !trade.disputeDetailsKeys) return undefined;
+    const opened: ArbiterPaymentDetails['opened'] = [];
+    for (const keyFrom of ['buyer', 'seller'] as const) {
+      const key = trade.disputeDetailsKeys[keyFrom];
+      if (key) opened.push({ keyFrom, text: await decryptWithKey(key, details).catch(() => null) });
+    }
+    // Checked again here so the arbiter never relies on what was stored.
+    const { sellerSessionPk, tradeId, paymentDetailsSignature: signature } = trade;
+    const signed = Boolean(sellerSessionPk && tradeId && signature && verifyPaymentDetailsSignature(sellerSessionPk, tradeId, details, signature));
+    return { signedBySeller: trade.side === 'buy' ? signed : null, opened };
   }
 
   // In a dispute where a party handed over its trade key, the arbiter can decrypt the chat log.

@@ -30,7 +30,7 @@ The arbiter signs a verdict over `tradeId ‖ verdict`. Anyone can broadcast it,
 
 ## 3. Opening a dispute
 
-The party who opens a dispute picks a reason and hands the chat key to the arbiter, who can then read the whole trade chat. Until then the arbiter cannot read it.
+The party who opens a dispute picks a reason and hands the arbiter the keys to the chat and to the payment details. The arbiter can then read the whole trade chat and the account the buyer was given. Until then the arbiter cannot read either.
 
 - **Only the Campfire chat counts.** It is end-to-end encrypted and every message is signed with the sender's session key, so the arbiter knows who wrote each one. Conversations in other apps are not evidence.
 - **Evidence goes in the chat.** The chat takes images (JPEG, PNG or WebP). Send receipts there, not anywhere else.
@@ -44,7 +44,7 @@ The arbiter console rebuilds these from the trade terms and the blockchain:
 2. **The deposit is in the escrow.** Without it, a verdict cannot pay anything.
 3. **The price.** On a market-price offer, the oracle's quote is signed by the oracle the offer names.
 4. **The fiat amount.** The amount owed is the trade's `fiatAmount`. On a sell offer it includes the buyer's share of the fees. Paying the price without the fees is a partial payment.
-5. **The payment details.** On a buy offer, the seller signs the payment details they give the buyer. Payment to an account the seller did not sign was not payment to the seller.
+5. **The payment details.** On a buy offer, the seller signs the payment details they give the buyer. Payment to an account the seller did not sign was not payment to the seller. On a sell offer they carry no signature: the service recorded them when the seller accepted. The console says which party's key opened them. A false key could show other details, so when only one party handed over a key, or the two keys open different texts, the arbiter asks both in the chat which account it was.
 
 ## 5. The question and the burden of proof
 

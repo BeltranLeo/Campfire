@@ -86,7 +86,7 @@ const en = {
     `Transfers can take a few minutes. ${isBch ? 'The BCH is' : 'The coins are'} still locked while you wait. If the money doesn't arrive, open a dispute and the arbiter will help.`,
   // Disputed
   disputeBy: (bySeller: boolean, on: string | null) =>
-    `${bySeller ? 'You opened a dispute' : 'The buyer opened a dispute'}${on ? ` on ${on}` : ''}. The arbiter can now read the chat and will decide for the buyer or the seller. If you receive the payment meanwhile, you can still release.`,
+    `${bySeller ? 'You opened a dispute' : 'The buyer opened a dispute'}${on ? ` on ${on}` : ''}. The arbiter can now read the chat and the payment details, and will decide for the buyer or the seller. If you receive the payment meanwhile, you can still release.`,
   // The payment details form
   savedKept: 'Your earlier details are kept. Fill these in only to replace them.',
   accountLabel: (fiat: string): string => (fiat === 'ARS' ? 'Alias, CBU or CVU' : fiat === 'EUR' ? 'IBAN, phone or username' : 'Account number or alias'),
@@ -254,7 +254,7 @@ const es: typeof en = {
   notReceivedBody: (isBch) =>
     `Las transferencias pueden tardar unos minutos. ${isBch ? 'Los BCH siguen bloqueados' : 'Las monedas siguen bloqueadas'} mientras esperas. Si el dinero no llega, abre una disputa y el árbitro te ayudará.`,
   disputeBy: (bySeller, on) =>
-    `${bySeller ? 'Abriste una disputa' : 'El comprador abrió una disputa'}${on ? ` el ${on}` : ''}. El árbitro ahora puede leer el chat y decidirá a favor del comprador o del vendedor. Si mientras tanto recibes el pago, todavía puedes liberar.`,
+    `${bySeller ? 'Abriste una disputa' : 'El comprador abrió una disputa'}${on ? ` el ${on}` : ''}. El árbitro ahora puede leer el chat y los datos de pago, y decidirá a favor del comprador o del vendedor. Si mientras tanto recibes el pago, todavía puedes liberar.`,
   savedKept: 'Tus datos anteriores se conservan. Completa estos campos solo si quieres reemplazarlos.',
   accountLabel: (fiat) => (fiat === 'ARS' ? 'Alias, CBU o CVU' : fiat === 'EUR' ? 'IBAN, teléfono o usuario' : 'Número de cuenta o alias'),
   holder: 'Titular de la cuenta',

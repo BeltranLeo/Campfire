@@ -449,14 +449,16 @@ export function createApiHandler(deps: {
           }
           const messages = await service.listChatMessages(trade, since, have);
           let decrypted: unknown;
+          let paymentDetails: unknown;
           if (asArbiter) {
             try {
               decrypted = await service.decryptDisputedChatForArbiter(id, since, have);
             } catch {
               decrypted = undefined;
             }
+            paymentDetails = await service.paymentDetailsForArbiter(id);
           }
-          return jsonResponse({ messages, ...(decrypted ? { decrypted } : {}) });
+          return jsonResponse({ messages, ...(decrypted ? { decrypted } : {}), ...(paymentDetails ? { paymentDetails } : {}) });
         }
 
         if (method === 'POST') {
@@ -547,6 +549,7 @@ export function createApiHandler(deps: {
               callerIdentity: string;
               reason?: string;
               sharedTradeKeyHex?: string;
+              paymentDetailsKeyHex?: string;
             }>(req);
             requireSession(body.callerIdentity);
             const trade = await service.openDispute({ ...body, idOrTradeId: id });

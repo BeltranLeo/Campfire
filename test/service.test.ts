@@ -62,6 +62,8 @@ import {
   expectedEscrowFunding,
   type NodeReport,
   type OfferDocument,
+  derivePaymentDetailsKey,
+  signPaymentDetails,
 } from '../src/protocol/index.js';
 import {
   CampfireService,
@@ -742,7 +744,7 @@ describe('CampfireService & HTTP API end-to-end lifecycle', () => {
       sellerPayoutPkh: seller.receivePkhHex(0),
       sellerReceiveIndex: 0,
       sellerSessionPk: sellerSession.publicKey,
-      encryptedPaymentDetails: 'deadbeef:00112233445566778899aabbccddeeff00112233',
+      encryptedPaymentDetails: await encryptPaymentDetails(sellerSession.privateKey, buyerSession.publicKey, 'CBU 0000003100012345678901'),
     });
 
     const contract1 = createEscrowContract(acc1.trade.terms, acc1.trade.tradeId, ctx.provider);
@@ -785,18 +787,21 @@ describe('CampfireService & HTTP API end-to-end lifecycle', () => {
       callerIdentity: sellerId,
       reason: 'Buyer never paid',
       sharedTradeKeyHex: binToHex(sha256.hash(utf8ToBin('not the trade key'))),
+      paymentDetailsKeyHex: binToHex(sha256.hash(utf8ToBin('not the details key'))),
     });
     expect(sellerFirst.data.trade.status).toBe('Disputed');
     const dispRes = await ctx.jsonReq('POST', `/api/trades/${acc1.trade.tradeId}/dispute`, {
       callerIdentity: buyerId,
       reason: 'Seller has not released after 2 hours',
       sharedTradeKeyHex: binToHex(tradeKey),
+      paymentDetailsKeyHex: binToHex(derivePaymentDetailsKey(buyerSession.privateKey, sellerSession.publicKey)),
     });
     expect(dispRes.status).toBe(200);
     expect(dispRes.data.trade).toMatchObject({ status: 'Disputed', disputedBy: 'seller', disputeReason: 'Buyer never paid' });
     // The keys are for the arbiter only.
     expect(dispRes.data.trade.sharedTradeKeyHex).toBeUndefined();
     expect(dispRes.data.trade.disputeKeys).toBeUndefined();
+    expect(dispRes.data.trade.disputeDetailsKeys).toBeUndefined();
 
     // The arbiter views and verdicts are closed to anyone without the admin token.
     const anonChat = await ctx.jsonReq('GET', `/api/trades/${acc1.trade.tradeId}/chat?arbiter=true`);
@@ -824,6 +829,17 @@ describe('CampfireService & HTTP API end-to-end lifecycle', () => {
       ADMIN,
     );
     expect(arbChat.data.decrypted[0]).toMatchObject({ plaintext: 'Receipt #777 attached', senderRole: 'buyer', verified: true });
+    // And the payment details, as the key of each party opens them. A sell offer's details carry no signature.
+    expect(arbChat.data.paymentDetails).toEqual({
+      signedBySeller: null,
+      opened: [
+        { keyFrom: 'buyer', text: 'CBU 0000003100012345678901' },
+        { keyFrom: 'seller', text: null },
+      ],
+    });
+    const partyChat = await ctx.jsonReq('GET', `/api/trades/${acc1.trade.tradeId}/chat`, undefined, sessionOf(buyerId));
+    expect(partyChat.status).toBe(200);
+    expect(partyChat.data.paymentDetails).toBeUndefined();
     // The arbiter's view takes the same cursor: only newer messages are decrypted and returned.
     const newerThan = (at: number) =>
       ctx.jsonReq('GET', `/api/trades/${acc1.trade.tradeId}/chat?arbiter=true&since=${at}`, undefined, ADMIN);
@@ -1799,6 +1815,36 @@ describe('a deposit that waits for its first block', () => {
     expect(await read()).toMatchObject({ status: 'Disputed' });
     expect((await read()).encryptedPaymentDetails).toBeUndefined();
     expect((await ctx.service.getTrade(id, undefined, true))!.encryptedPaymentDetails).toBeDefined();
+  });
+
+  it('tells the arbiter whether the seller signed the payment details of a buy offer', async () => {
+    const { ctx, id } = await sentDeposit();
+    const [buyer, seller] = [generateSessionKeyPair(), generateSessionKeyPair()];
+    const details = await encryptPaymentDetails(seller.privateKey, buyer.publicKey, 'ALIAS A');
+    const stored = (await ctx.storage.getTrade(id))!;
+    const read = async (signer: string) => {
+      const current = (await ctx.storage.getTrade(id))!;
+      await ctx.storage.saveTrade({
+        ...current,
+        side: 'buy',
+        sellerSessionPk: seller.publicKey,
+        encryptedPaymentDetails: details,
+        paymentDetailsSignature: signPaymentDetails(signer, stored.tradeId!, details),
+        disputeDetailsKeys: { seller: binToHex(derivePaymentDetailsKey(seller.privateKey, buyer.publicKey)) },
+      });
+      return ctx.service.paymentDetailsForArbiter(id);
+    };
+    const opened = [{ keyFrom: 'seller', text: 'ALIAS A' }];
+    expect(await read(seller.privateKey)).toEqual({ signedBySeller: true, opened });
+    expect(await read(buyer.privateKey)).toEqual({ signedBySeller: false, opened });
+  });
+
+  it('gives the arbiter no payment details until a party hands over the key', async () => {
+    const { ctx, id, buyerId } = await sentDeposit();
+    const dispute = (body: object) => ctx.jsonReq('POST', `/api/trades/${id}/dispute`, { callerIdentity: buyerId, reason: 'No answer', ...body });
+    expect((await dispute({ paymentDetailsKeyHex: 'abcd' })).status).toBe(400);
+    expect((await dispute({})).status).toBe(200);
+    expect(await ctx.service.paymentDetailsForArbiter(id)).toBeUndefined();
   });
 
   it('ends the trade when the deposit was replaced, only after a day without it', async () => {

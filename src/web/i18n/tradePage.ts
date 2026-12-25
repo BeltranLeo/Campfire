@@ -86,7 +86,7 @@ const en = {
   // Disputed
   reviewing: 'The arbiter is reviewing this trade',
   disputeBy: (bySeller: boolean, at: string | null) =>
-    `${bySeller ? 'The seller opened a dispute' : 'You opened a dispute'}${at ? ` at ${at}` : ''}. The arbiter can now read the chat and will decide for the buyer or the seller.`,
+    `${bySeller ? 'The seller opened a dispute' : 'You opened a dispute'}${at ? ` at ${at}` : ''}. The arbiter can now read the chat and the payment details, and will decide for the buyer or the seller.`,
   // A seller's request on a buy offer
   sellerWants: (amount: string) => `A seller wants to sell you ${amount}`,
   acceptFree: 'Accepting is free and needs no signature. You pay only after the coins are locked for you.',
@@ -316,7 +316,7 @@ const es: typeof en = {
   goBack: 'Volver',
   reviewing: 'El árbitro está revisando esta operación',
   disputeBy: (bySeller, at) =>
-    `${bySeller ? 'El vendedor abrió una disputa' : 'Abriste una disputa'}${at ? ` a las ${at}` : ''}. El árbitro ahora puede leer el chat y decidirá a favor del comprador o del vendedor.`,
+    `${bySeller ? 'El vendedor abrió una disputa' : 'Abriste una disputa'}${at ? ` a las ${at}` : ''}. El árbitro ahora puede leer el chat y los datos de pago, y decidirá a favor del comprador o del vendedor.`,
   sellerWants: (amount) => `Un vendedor quiere venderte ${amount}`,
   acceptFree: 'Aceptar es gratis y no hace falta firmar. Pagas recién cuando las monedas estén bloqueadas para ti.',
   leftToAccept: 'para aceptar',

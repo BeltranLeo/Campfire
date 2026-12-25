@@ -58,7 +58,7 @@ const en = {
   privacy: [
     'Connecting a wallet is the only sign-in. There are no accounts, passwords or e-mail addresses.',
     'Each trade uses a new key and a new address of your wallet, so trades are not linked on-chain.',
-    'Payment details are encrypted in the browser and revealed only to the other person in the trade.',
+    'Payment details are encrypted in the browser and revealed only to the other person in the trade and, if one of you opens a dispute, to the arbiter.',
     'The chat is end-to-end encrypted and every message is signed by its author. Campfire stores only ciphertext. The arbiter can read it only if one of you opens a dispute. It stays open for seven days after the trade ends.',
     'Campfire can link the trades of one wallet, because it counts the reputation. That count is not on-chain and can be inflated with a second wallet.',
   ] as string[],
@@ -154,7 +154,7 @@ const es: typeof en = {
   privacy: [
     'Conectar una billetera es el único inicio de sesión. No hay cuentas, contraseñas ni correos electrónicos.',
     'Cada operación usa una clave nueva y una dirección nueva de tu billetera, así que las operaciones no quedan vinculadas en la cadena.',
-    'Los datos de pago se cifran en el navegador y solo se le revelan a la otra persona de la operación.',
+    'Los datos de pago se cifran en el navegador y solo se les revelan a la otra persona de la operación y, si uno de los dos abre una disputa, al árbitro.',
     'El chat está cifrado de punta a punta y cada mensaje lo firma su autor. Campfire solo guarda texto cifrado. El árbitro puede leerlo solo si uno de los dos abre una disputa. Sigue abierto siete días después de que termina la operación.',
     'Campfire puede vincular las operaciones de una billetera, porque cuenta la reputación. Ese número no está en la cadena y se puede inflar con una segunda billetera.',
   ],

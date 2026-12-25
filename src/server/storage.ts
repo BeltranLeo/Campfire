@@ -125,6 +125,8 @@ export interface StoredTrade {
   // The first trade key handed to the arbiter, and the one each party handed over (the arbiter tries all of them).
   sharedTradeKeyHex?: string;
   disputeKeys?: { buyer?: string; seller?: string };
+  // The key to the payment details, as each party handed it over.
+  disputeDetailsKeys?: { buyer?: string; seller?: string };
   disputedAt?: number;
   // When the one who sent the request took it back, before it was accepted (status Dropped).
   withdrawnAt?: number;

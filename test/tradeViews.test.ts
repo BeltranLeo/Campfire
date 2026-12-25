@@ -15,6 +15,7 @@ const trade = (id: string, updatedAt: number, extra: Partial<StoredTrade> = {}):
   fiatAmount: '5000.00',
   arbiterPk: '02'.padEnd(66, '0'),
   sharedTradeKeyHex: 'ff'.repeat(32),
+  disputeDetailsKeys: { buyer: 'ee'.repeat(32) },
   disputeReason: 'reason',
   createdAt: 1,
   updatedAt,

@@ -28,7 +28,7 @@ The offers and the escrow live on Bitcoin Cash, not on a company's servers. The 
 - The app can be browsed without a wallet and used with one. It opens with one click, with no registration or install.
 - Taking an offer needs no signature and a buyer needs no BCH: the escrow pays its own network fee.
 - The buyer pays once the deposit is checked in the buyer's browser: up to 50 USD, several independent nodes have it (about 10 seconds); above that, it is in a block (about 10 minutes on average). Never call a deposit safe before a block: say how many nodes have it and that a small risk remains. Double-spend proofs do not cover the signatures WizardConnect wallets make.
-- Payment details are encrypted for the counterparty of each trade; the chat is end-to-end encrypted and signed, and the arbiter can read it only after a party opens a dispute. Each trade uses a fresh key and address.
+- Payment details are encrypted for the counterparty of each trade; the chat is end-to-end encrypted and signed. The arbiter can read both only after a party opens a dispute. Each trade uses a fresh key and address.
 - Fees are paid by whoever takes the offer: 0.5% to the arbiter and, on market-price offers, 0.5% to the price oracle, fixed when the trade is requested.
 - Prices follow the market with a margin above or below it, or are fixed.
 

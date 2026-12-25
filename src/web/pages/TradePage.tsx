@@ -44,6 +44,7 @@ import { SellerAction, SellerDetailsNotes, SellerResult } from './SellerTrade';
 import { ConfirmNewPrice, WaitingNewPrice } from '../components/NewPrice';
 import { useFindingAddressNote } from '../hooks/useBusyStep';
 import { prepareIndices } from '../indices';
+import { DetailsRows } from '../components/DetailsRows';
 import { openPayTo, type PayTo } from '../payTo';
 import { browserStore, buildBuyerAcceptBody, commitSession, generateSessionKeyPair, loadPendingSession, readSessionKey, savePendingSession } from '../take';
 import {
@@ -52,7 +53,7 @@ import {
   buildBuyerCancel,
   checkBuyRequest,
   checkEscrow,
-  disputeKeyHex,
+  disputeKeys,
   isFinal,
   lockedCoins,
   newerTrade,
@@ -61,7 +62,6 @@ import {
   timeline,
   tradeTitle,
   type EscrowCheck,
-  type PaymentDetailsView,
   type Role,
   type Step,
   depositPending,
@@ -419,15 +419,15 @@ function BuyerAction(props: {
       apiPost<{ trade: Trade }>(`/api/trades/${trade.id}/paid`, { buyerIdentity: wallet.identity }).then((r) => r.trade),
     );
 
-  // The chat key goes along when this browser has it, so the arbiter can read the messages (protocol section 6).
+  // The keys to the chat and the payment details go along when this browser has them, so the arbiter can read both
+  // (protocol section 6).
   const openDispute = (reason: string, details: string) =>
     run('dispute', t.notDisputed, () => {
-      const sharedTradeKeyHex = disputeKeyHex(readSessionKey(trade.id), trade.sellerSessionPk);
       const extra = details.trim();
       return apiPost<{ trade: Trade }>(`/api/trades/${trade.id}/dispute`, {
         callerIdentity: wallet.identity,
         reason: extra ? `${reason}: ${extra}` : reason,
-        ...(sharedTradeKeyHex && { sharedTradeKeyHex }),
+        ...disputeKeys(readSessionKey(trade.id), trade.sellerSessionPk),
       }).then((r) => r.trade);
     });
 
@@ -908,49 +908,6 @@ function PaymentDetails({ payTo }: { payTo: PayTo | null }) {
   }
   if (payTo.kind === 'changed') return <ChangedDetails payTo={payTo} />;
   return <DetailsRows view={payTo.view} />;
-}
-
-// Straight on the step card's light body: a box of its own inside the card would only add a frame and its padding. The
-// amount is the card's large figure, with the fee under it, so it has no row here.
-function DetailsRows({ view }: { view: PaymentDetailsView }) {
-  const t = useMessages().tradePage;
-  if (view.kind === 'text') {
-    return (
-      <div>
-        <dl className="cf-dl">
-          <dt>{t.payTo}</dt>
-          <dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{view.text}</dd>
-        </dl>
-      </div>
-    );
-  }
-  const { notice: _notice, method, reference, ...rest } = view.fields;
-  const detailLabels = text().seller.detailLabels;
-  return (
-    <dl className="cf-dl">
-      {method !== undefined && (
-        <>
-          <dt>{t.method}</dt>
-          <dd>{String(method)}</dd>
-        </>
-      )}
-      {reference !== undefined && (
-        <>
-          <dt>{t.reference}</dt>
-          <dd>
-            <span className="cf-mono">{String(reference)}</span>
-          </dd>
-        </>
-      )}
-      {Object.entries(rest).map(([label, value]) => (
-        <span key={label} style={{ display: 'contents' }}>
-          {/* The seller's browser writes the field names in English; known ones are shown in the reader's language. */}
-          <dt>{detailLabels[label] ?? label}</dt>
-          <dd>{String(value)}</dd>
-        </span>
-      ))}
-    </dl>
-  );
 }
 
 // --- Endings ---

@@ -511,7 +511,7 @@ Whoever takes an offer pays a fee to the arbiter and, on a floating-price trade,
 | --- | --- | --- | --- |
 | Seller's payment details | Buyer's session key | Seller's browser; ciphertext on the service | When the deposit is checked (section 2.2) |
 | Chat messages | Shared trade key | Ciphertext on the service | Immediately, to the two parties |
-| Chat, for the arbiter | — | — | Only when a party opens a dispute and hands over the trade key |
+| Chat and payment details, for the arbiter | — | — | Only when a party opens a dispute and hands over the trade key and the payment details key |
 
 - Each party generates a session key pair in the browser when the trade starts. Both public keys are part of the trade terms, so they are committed by `tradeId`.
 - The shared trade key is derived with ECDH from the two session keys and used with an authenticated symmetric cipher (AES-256-GCM).
@@ -519,6 +519,7 @@ Whoever takes an offer pays a fee to the arbiter and, on a floating-price trade,
 - On a buy offer the seller does not know who they are paying until the buyer accepts and their session key becomes part of the terms. The seller therefore sends the ciphertext **with the deposit** (`POST /api/trades/:id/funding`, with `encryptedPaymentDetails` and `paymentDetailsSignature`). The service refuses the deposit without them, before broadcasting anything, so a rejected request never leaves a deposit on the network without details.
 - The buyer can derive the same ECDH key as the seller, so a ciphertext alone does not show who wrote it: a buyer could encrypt an account of their own and later show it to an arbiter as the one they paid. On a buy offer the seller therefore signs the ciphertext with their session key: a Schnorr signature over `SHA-256("CMPF-PAYMENT-DETAILS-SIG-v1:" ‖ tradeId in hex ‖ ":" ‖ ciphertext)`. The session key is committed by `tradeId`, so the service, the buyer and the arbiter can each check the signature. The service stores it next to the ciphertext.
 - The signature shows who wrote the details, not whether there were others before. The service therefore keeps the first ones and refuses any others for the same deposit. The buyer's browser does not rely on that: it keeps the first details it opens for a trade, encrypted as they came, compares them with what the service sends later, and warns the buyer, showing both, if they are not the same (`src/web/payTo.ts`). A buyer who opens the trade in another browser has no first copy there to compare with.
+- With a dispute, the party's browser also hands over the payment details key (`paymentDetailsKeyHex`), which is derived apart from the chat key. The arbiter's view of the chat (`?arbiter=true`) then carries `paymentDetails`: the text each party's key opens and, on a buy offer, whether the seller signed the ciphertext. AES-GCM does not tie a ciphertext to one key: a seller could prepare one that a made-up key opens as another account. The texts are therefore kept apart by who handed over the key, and the console warns when they differ or when only one party gave one.
 - Every chat message is signed by its author's session key: a Schnorr signature over `SHA-256("CMPF-CHAT-SIG-v1:" ‖ tradeId in hex ‖ ":" ‖ ciphertext)`. Both parties hold the chat key, and the arbiter should not have to take the service's word for who wrote what, so without the signature one party could post a message in the other's name ("payment received") and show it to the arbiter. The service accepts a message only if the signature matches the session key of the role it claims, refuses the same signed message twice, and checks every signature again when it decrypts the chat for the arbiter, who sees which role signed each message. The chat therefore opens once the trade is accepted and both session keys are in the terms.
 - A receipt (proof of payment) is a chat message whose plaintext is `cmpf-image:v1:<mime>:<base64>`, with `mime` one of `image/jpeg`, `image/png` or `image/webp`. It is encrypted and signed exactly like text, so both parties can send one while the chat is open and the arbiter reads it in a dispute like any other message. The browser shrinks the image to at most 150 KB before sending. The service cannot tell an image from text, so its ciphertext cap is the larger of the two. Clients show only a well-formed image, never its raw text, and refuse to send typed text that starts with the prefix.
 - `GET /api/trades/:id/chat` answers only the two parties (by their session token) and the admin. It takes an optional `since` (whole Unix seconds) and returns only messages created at or after it; the arbiter's view (`?arbiter=true`) takes the same parameter. Messages are ordered by second, so clients ask from a few seconds before the newest message they hold and drop repeats by `id`, instead of counting messages. An optional `have` (up to 50 message ids, separated by commas) leaves out messages the client already holds from those seconds, so a receipt is not sent again on every read.
@@ -587,8 +588,8 @@ sequenceDiagram
     participant C as BCH chain
     actor B as Buyer
     Note over S,B: Escrow funded, buyer marked as paid
-    B->>W: Open dispute (trade key, evidence)
-    W->>A: Trade terms, chat, evidence
+    B->>W: Open dispute (keys, evidence)
+    W->>A: Trade terms, payment details, chat, evidence
     A->>A: Verify quote, review
     A->>W: Signed verdict (tradeId + 0x01)
     W->>C: arbitrate (pays buyer)

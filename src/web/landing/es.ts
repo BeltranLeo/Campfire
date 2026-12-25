@@ -133,8 +133,8 @@ export const ES_TEXT: Record<string, string> = {
   "each trade uses a fresh address of your wallet, so trades aren't linked on-chain.":
     'cada operación usa una dirección nueva de tu billetera, así que las operaciones no quedan vinculadas en la cadena.',
   'Encrypted payment details:': 'Datos de pago cifrados:',
-  'revealed in the browser only to the other person in the trade.':
-    'se revelan en el navegador solo a la otra persona de la operación.',
+  'revealed only to the other person in the trade and, in a dispute, to the arbiter.':
+    'solo los ven la otra persona de la operación y, si hay una disputa, el árbitro.',
   'Transparency page:': 'Página de Transparencia:',
   'every contract exit, with its transaction once it has run on mainnet.':
     'cada salida de un contrato, con su transacción cuando ya se ejecutó en la red principal.',

@@ -6,9 +6,9 @@
 
 import type { StoredTrade } from './storage.js';
 
-// Never sent over HTTP: the chat keys the parties handed to the arbiter (only the service decrypts with them)
+// Never sent over HTTP: the chat and payment details keys the parties handed to the arbiter (only the service decrypts with them)
 // and, on older records, the former demo seller's signed deposit.
-const SECRET_FIELDS = ['sharedTradeKeyHex', 'disputeKeys', 'pendingFundingTxHex'] as const;
+const SECRET_FIELDS = ['sharedTradeKeyHex', 'disputeKeys', 'disputeDetailsKeys', 'pendingFundingTxHex'] as const;
 
 /** The record without the fields no HTTP response carries. */
 export function withoutSecrets(trade: StoredTrade): StoredTrade {

@@ -395,5 +395,12 @@ export interface ArbiterChat {
     plaintext: string | null;
     createdAt: number;
   }[];
+  /** Present only when a party handed over the key to the payment details (src/server/service.ts). */
+  paymentDetails?: {
+    /** Null on a sell offer, whose details carry no signature. */
+    signedBySeller: boolean | null;
+    /** `text` is null when that party's key does not open them. */
+    opened: { keyFrom: 'buyer' | 'seller'; text: string | null }[];
+  };
 }
 

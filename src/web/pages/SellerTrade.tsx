@@ -50,7 +50,7 @@ import {
   type SealedDetails,
 } from '../seller';
 import { browserStore, commitSession, generateSessionKeyPair, loadPendingSession, payoutAddress, readSessionKey, savePendingSession } from '../take';
-import { RELEASE_CHECKS, TradeActionError, actionProgress, depositPending, disputeKeyHex, paymentWindowSec, quickCheck, releaseReady, requestEnded, requestWindow, signedPayoutPkh, type ReleaseCheck } from '../trade';
+import { RELEASE_CHECKS, TradeActionError, actionProgress, depositPending, disputeKeys, paymentWindowSec, quickCheck, releaseReady, requestEnded, requestWindow, signedPayoutPkh, type ReleaseCheck } from '../trade';
 import { ConfirmNewPrice, WaitingNewPrice } from '../components/NewPrice';
 import { freshWalletScan, refreshWalletCoins, useWalletCoins } from '../walletCoins';
 import { WalletDeclined, useWallet } from '../wallet';
@@ -297,15 +297,15 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
       return apiPost<{ trade: Trade }>(`/api/trades/${trade.id}/settle`, { path: 'release', signedTxHex }).then((r) => r.trade);
     });
 
-  // The chat key goes along when this browser has it, so the arbiter can read the messages (protocol section 6).
+  // The keys to the chat and the payment details go along when this browser has them, so the arbiter can read both
+  // (protocol section 6).
   const openDispute = (reason: string, more: string) =>
     run('dispute', tp.notDisputed, () => {
-      const sharedTradeKeyHex = disputeKeyHex(readSessionKey(trade.id), trade.buyerSessionPk);
       const extra = more.trim();
       return apiPost<{ trade: Trade }>(`/api/trades/${trade.id}/dispute`, {
         callerIdentity: identity,
         reason: extra ? `${reason}: ${extra}` : reason,
-        ...(sharedTradeKeyHex && { sharedTradeKeyHex }),
+        ...disputeKeys(readSessionKey(trade.id), trade.buyerSessionPk),
       }).then((r) => r.trade);
     });
 

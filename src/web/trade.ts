@@ -3,7 +3,7 @@
 
 import { binToHex } from '@bitauth/libauth';
 import type { NetworkProvider } from 'cashscript';
-import { deriveSharedTradeKey } from '../protocol/crypto.js';
+import { derivePaymentDetailsKey, deriveSharedTradeKey } from '../protocol/crypto.js';
 import type { NodeReport } from '../protocol/depositNodes.js';
 import { buildCancelRequest, createEscrowContract, matchesEscrowFunding, type WalletContractSpendRequest } from '../protocol/escrow.js';
 import { verifyDerivedPayoutPkh, verifyDerivedPubkey } from '../protocol/keys.js';
@@ -332,6 +332,13 @@ export function disputeKeyHex(sessionPrivateKey: string | null, peerSessionPk: s
   } catch {
     return undefined;
   }
+}
+
+/** What a party hands the arbiter with a dispute: the key to the chat and the key to the payment details. */
+export function disputeKeys(sessionPrivateKey: string | null, peerSessionPk: string | undefined): { sharedTradeKeyHex?: string; paymentDetailsKeyHex?: string } {
+  const sharedTradeKeyHex = disputeKeyHex(sessionPrivateKey, peerSessionPk);
+  if (!sharedTradeKeyHex) return {};
+  return { sharedTradeKeyHex, paymentDetailsKeyHex: binToHex(derivePaymentDetailsKey(sessionPrivateKey!, peerSessionPk!)) };
 }
 
 /** The seller's payment details as the buyer reads them: labelled fields (a JSON object) or plain text. */

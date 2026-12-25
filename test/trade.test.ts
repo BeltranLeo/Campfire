@@ -1,7 +1,7 @@
 import { MockNetworkProvider, randomUtxo } from 'cashscript';
 import { binToHex, deriveHdPath, deriveHdPrivateNodeFromSeed, deriveHdPublicNode, encodeHdPublicKey, secp256k1, sha256, utf8ToBin } from '@bitauth/libauth';
 import { describe, expect, it } from 'vitest';
-import { deriveSharedTradeKey } from '../src/protocol/crypto.js';
+import { derivePaymentDetailsKey, deriveSharedTradeKey } from '../src/protocol/crypto.js';
 import { createEscrowContract } from '../src/protocol/escrow.js';
 import { derivePayoutPkhFromXpub, derivePubkeyFromXpub } from '../src/protocol/keys.js';
 import { computeTradeId, signPriceQuote, type TradeTerms } from '../src/protocol/trades.js';
@@ -14,6 +14,7 @@ import {
   checkEscrow,
   checkForArbiter,
   disputeKeyHex,
+  disputeKeys,
   lockedCoins,
   newerTrade,
   canPayFor,
@@ -209,6 +210,18 @@ describe('the dispute key', () => {
     const mine = disputeKeyHex(buyer.privateKey, seller.publicKey);
     expect(mine).toBe(binToHex(deriveSharedTradeKey(seller.privateKey, buyer.publicKey)));
     expect(mine).toHaveLength(64);
+  });
+
+  it('goes with the key to the payment details, a different one', () => {
+    const buyer = generateSessionKeyPair();
+    const seller = generateSessionKeyPair();
+    const keys = disputeKeys(buyer.privateKey, seller.publicKey);
+    expect(keys).toEqual({
+      sharedTradeKeyHex: disputeKeyHex(buyer.privateKey, seller.publicKey),
+      paymentDetailsKeyHex: binToHex(derivePaymentDetailsKey(seller.privateKey, buyer.publicKey)),
+    });
+    expect(keys.paymentDetailsKeyHex).not.toBe(keys.sharedTradeKeyHex);
+    expect(disputeKeys(null, seller.publicKey)).toEqual({});
   });
 
   it('is left out when this browser lacks a key', () => {

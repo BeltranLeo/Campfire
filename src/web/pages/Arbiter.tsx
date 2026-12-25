@@ -10,6 +10,7 @@ import { ArbiterTokenForm } from '../components/ArbiterTokenForm';
 import { heldSince, mergeById, sinceFor, sinceQuery } from '../chat';
 import { Button } from '../components/Button';
 import { ChatPlaintext } from '../components/ChatImage';
+import { DetailsRows } from '../components/DetailsRows';
 import { HashLink, ProvenanceTag } from '../components/Provenance';
 import { EmptyState, Notice, Skeleton } from '../components/States';
 import { StatusPill } from '../components/StatusPill';
@@ -18,7 +19,7 @@ import { electrum } from '../electrum';
 import { formatAmount, formatClock, formatDateTime, formatFiatAmount, formatHourMinute } from '../format';
 import { usePoll } from '../hooks/usePoll';
 import { useMessages } from '../lang';
-import { checkEscrow, checkForArbiter, isFinal, newerTrade, signedPayoutPkh, signedTerms, type EscrowCheck } from '../trade';
+import { checkEscrow, checkForArbiter, isFinal, newerTrade, readPaymentDetails, signedPayoutPkh, signedTerms, type EscrowCheck } from '../trade';
 
 // The arbiter console (Arbiter-* screens). Only whoever holds the admin token (arbiterToken.ts) may decide a trade,
 // and only when its offer names the service's arbiter key. Copy the design does not have is invented and marked.
@@ -142,6 +143,7 @@ function Console({ trade, onUpdate, loadError }: { trade: Trade; onUpdate: (t: T
             <DecisionCard trade={trade} amount={amount} tokenAware={!asset.isBch} token={token ?? ''} onUpdate={onUpdate} />
           )}
           <DisputeCard trade={trade} />
+          <PaymentDetailsCard trade={trade} chat={chat} />
           <ChatCard trade={trade} chat={chat} error={chatError} />
         </div>
         <div className="s-col">
@@ -391,6 +393,61 @@ function DisputeCard({ trade }: { trade: Trade }) {
           <dd>{trade.paidAt !== undefined ? t.markedYes(formatHourMinute(new Date(trade.paidAt * 1000))) : t.markedNo}
           </dd>
         </dl>
+      </div>
+    </section>
+  );
+}
+
+// The account the buyer was told to pay. It comes with the chat, so it is also gone after the verdict.
+function PaymentDetailsCard({ trade, chat }: { trade: Trade; chat: ArbiterChat | undefined }) {
+  const t = useMessages().arbiter;
+  if (!chat) return null;
+  const details = chat.paymentDetails;
+  const texts = new Set(details?.opened.flatMap((o) => (o.text === null ? [] : [o.text])));
+  let body: ReactNode;
+  if (!details) body = <p className="cf-small cf-muted">{t.noDetailsKey}</p>;
+  else
+    body = (
+      <div className="cf-stack">
+        {details.signedBySeller === false && (
+          <Notice tone="danger" title={t.detailsUnsigned}>
+            {t.detailsUnsignedBody}
+          </Notice>
+        )}
+        {texts.size > 1 && (
+          <Notice tone="danger" title={t.detailsDiffer}>
+            {t.detailsDifferBody}
+          </Notice>
+        )}
+        {[...texts].map((plain) => (
+          <div key={plain} className="cf-stack" data-gap="2">
+            <DetailsRows view={readPaymentDetails(plain)} />
+            <p className="cf-small cf-muted">{t.openedWith(details.opened.filter((o) => o.text === plain).map((o) => o.keyFrom))}</p>
+          </div>
+        ))}
+        {details.opened
+          .filter((o) => o.text === null)
+          .map((o) => (
+            <Notice key={o.keyFrom} tone="attention">
+              {t.detailsKeyFails(o.keyFrom)}
+            </Notice>
+          ))}
+        {details.signedBySeller && (
+          <div className="s-check">
+            <span>{t.detailsSigned}</span>
+          </div>
+        )}
+        {details.signedBySeller === null && <p className="cf-small cf-muted">{t.detailsNoSignature}</p>}
+        {details.opened.length === 1 && trade.status === 'Disputed' && <p className="cf-small cf-muted">{t.detailsAskOther(details.opened[0].keyFrom)}</p>}
+      </div>
+    );
+  return (
+    <section className="cf-card" data-flush>
+      <div className="cf-card__section">
+        <h2 className="cf-heading" style={{ marginBottom: 'var(--space-3)' }}>
+          {t.detailsTitle}
+        </h2>
+        {body}
       </div>
     </section>
   );
