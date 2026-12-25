@@ -15,6 +15,7 @@ import { REPO_URL } from '../links';
 import { CONTRACT_PATHS } from '../proof';
 import { useWallet } from '../wallet';
 import { useMessages } from '../lang';
+import { depositPending } from '../trade';
 
 // Transparency (Transparency-* screens): one real transaction per contract path,
 // recent trades and the contract's keys. Paths that have not run on mainnet yet say so.
@@ -142,7 +143,7 @@ export function Transparency() {
                       {formatAmount(row.amount, assetInfo(row.asset, row.assetDecimals, config))}
                     </td>
                     <td data-label={t.state}>
-                      <StatusPill state={row.status} role="visitor" side={row.side} />
+                      <StatusPill state={row.status} role="visitor" side={row.side} confirming={depositPending(row)} />
                     </td>
                     <td data-label={t.settlement}>
                       {row.settlementTxid ? (

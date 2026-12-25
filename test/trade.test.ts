@@ -16,6 +16,9 @@ import {
   disputeKeyHex,
   lockedCoins,
   newerTrade,
+  canPayFor,
+  depositState,
+  paymentWindowSec,
   readPaymentDetails,
   releaseReady,
   roleOf,
@@ -65,6 +68,35 @@ describe('trade page model (web)', () => {
     // Another trade always replaces the one shown.
     const other = { ...base, id: 'other', updatedAt: 1 };
     expect(newerTrade(paid, other)).toBe(other);
+  });
+
+  it('puts the check of the deposit in the story, as nobody’s turn', () => {
+    const waiting = { ...base, paymentDeadline: undefined };
+    expect(timeline(waiting, 'buyer', '15,000 sats').find((s) => s.state === 'current')).toMatchObject({ turn: 'other', note: 'Once the deposit is checked' });
+    expect(timeline(base, 'buyer', '15,000 sats').find((s) => s.state === 'current')).toMatchObject({ turn: 'you', note: 'Payment window: 5 min' });
+    // The window counts from when the deposit was cleared, not from the deposit.
+    expect(paymentWindowSec({ fundedAt: 1000, payableAt: 4000, paymentDeadline: 4300 })).toBe(300);
+  });
+
+  it('clears a large payment with a block only, whatever the nodes say', () => {
+    const large = { waitsForBlock: true, fundedAt: 1000 };
+    const all = { answered: 8, seen: 8, clear: true };
+    expect(depositState(large, undefined, undefined, 1010)).toBe('unknown');
+    expect(depositState(large, 0, all, 1010)).toBe('waiting');
+    expect(depositState(large, 1, undefined, 1010)).toBe('confirmed');
+    // A trade funded before the limit existed says nothing about it, so it waits too.
+    expect(depositState({ fundedAt: 1000 }, 0, all, 1010)).toBe('waiting');
+  });
+
+  it('clears a small payment when the nodes agree, and expects a block when they do not', () => {
+    const small = { waitsForBlock: false, fundedAt: 1000 };
+    const some = { answered: 8, seen: 7, clear: false };
+    expect(depositState(small, 0, undefined, 1002)).toBe('asking');
+    expect(depositState(small, 0, { answered: 8, seen: 8, clear: true }, 1010)).toBe('seen');
+    expect(depositState(small, 0, some, 1010)).toBe('asking');
+    expect(depositState(small, 0, some, 1061)).toBe('waiting');
+    expect(depositState(small, 1, some, 1061)).toBe('confirmed');
+    expect((['unknown', 'asking', 'waiting', 'seen', 'confirmed'] as const).filter(canPayFor)).toEqual(['seen', 'confirmed']);
   });
 
   it('writes the title for each viewer', () => {

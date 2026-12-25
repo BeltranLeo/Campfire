@@ -124,7 +124,16 @@ describe('what changed', () => {
 
     const paid = trade('Paid');
     expect(diff(snap([trade('Funded')]), snap([paid]), 'seller', () => 0, NOW)).toEqual([{ kind: 'turn', trade: paid }]);
-    expect(diff(snap([trade('Accepted')]), snap([trade('Funded')]), 'buyer', () => 0, NOW).map((e) => e.kind)).toEqual(['turn']);
+  });
+
+  it('calls the buyer to pay when a block has the deposit, not when it is sent', () => {
+    const sent = trade('Funded');
+    const confirmed = trade('Funded', { payableAt: 1400, paymentDeadline: 5000 });
+    expect(diff(snap([trade('Accepted')]), snap([sent]), 'buyer', () => 0, NOW)).toEqual([]);
+    expect(diff(snap([sent]), snap([confirmed]), 'buyer', () => 0, NOW)).toEqual([{ kind: 'turn', trade: confirmed }]);
+    expect(diff(snap([sent]), snap([confirmed]), 'seller', () => 0, NOW)).toEqual([]);
+    // The page was closed in between: one event all the same.
+    expect(diff(snap([trade('Accepted')]), snap([confirmed]), 'buyer', () => 0, NOW).map((e) => e.kind)).toEqual(['turn']);
   });
 
   it('reports nothing when the state did not change', () => {

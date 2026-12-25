@@ -58,6 +58,7 @@ describe('Who hears about a trade event', () => {
 
   it('sends each step to the one who acts next, and a dispute or message to the other party', () => {
     expect(recipientsOf(trade(), 'funded')).toEqual(['buyer']);
+    expect(recipientsOf(trade(), 'payable')).toEqual(['buyer']);
     expect(recipientsOf(trade(), 'paid')).toEqual(['seller']);
     expect(recipientsOf(trade(), 'disputed', 'buyer')).toEqual(['seller']);
     expect(recipientsOf(trade(), 'chat', 'seller')).toEqual(['buyer']);
@@ -76,6 +77,12 @@ describe('What a notification says', () => {
     expect(pushMessage(trade({ side: 'buy' }), 'requested', 'buyer', 'es').body).toBe(
       'Quiere venderte 0,5 BCH por ARS. Tienes una hora para aceptar.',
     );
+  });
+
+  it('asks for the payment only once the deposit is checked', () => {
+    expect(pushMessage(trade(), 'funded', 'buyer', 'en').body).toMatch(/Don't pay yet/);
+    expect(pushMessage(trade(), 'funded', 'buyer', 'es').body).toMatch(/Todavía no pagues/);
+    expect(pushMessage(trade(), 'payable', 'buyer', 'en').title).toBe('You can pay now');
   });
 
   it('never carries the chat, the other party or the payment details', () => {

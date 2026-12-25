@@ -378,10 +378,10 @@ function Take({ c, n, m, wallet }: Ctx & { wallet: boolean }) {
   );
 }
 
-/** The pay screen in its states: checked, still checking, a double-spend watch holding the button, a mismatch. */
-function Pay({ c, n, m, state, ctx }: Ctx & { state: 'ok' | 'checking' | 'watching' | 'mismatch'; ctx: Ctx }) {
+/** The pay screen in its states: checked, still checking, a mismatch. The wait for a block is ?trade=Funded&waiting. */
+function Pay({ c, n, m, state, ctx }: Ctx & { state: 'ok' | 'checking' | 'mismatch'; ctx: Ctx }) {
   const tone = state === 'ok' ? 'verified' : state === 'mismatch' ? 'danger' : 'attention';
-  const line = state === 'ok' ? c.lockedChecked : state === 'mismatch' ? c.mismatch : state === 'checking' ? m.tradePage.checkingDeposit : m.tradePage.checkingLock;
+  const line = state === 'ok' ? c.lockedChecked : state === 'mismatch' ? c.mismatch : m.tradePage.checkingDeposit;
   return (
     <StepLayout
       support={<Support {...ctx} />}
@@ -557,7 +557,6 @@ const SCREENS: Record<string, { name: string; wallet?: false; render: (ctx: Ctx)
   },
   'buyer-pay': { name: 'Buyer · pay, checked', render: (ctx) => <Pay {...ctx} ctx={ctx} state="ok" /> },
   'buyer-pay-checking': { name: 'Buyer · pay, checking', render: (ctx) => <Pay {...ctx} ctx={ctx} state="checking" /> },
-  'buyer-pay-watching': { name: 'Buyer · pay, 0-conf watch', render: (ctx) => <Pay {...ctx} ctx={ctx} state="watching" /> },
   'buyer-pay-problem': { name: 'Buyer · pay, mismatch', render: (ctx) => <Pay {...ctx} ctx={ctx} state="mismatch" /> },
   'buyer-pay-confirm': {
     name: 'Buyer · pay, confirm',
@@ -857,7 +856,8 @@ export function DevSteps() {
   const screen = SCREENS[id] ?? SCREENS['buyer-pay'];
   // ?trade=Funded draws the buyer's real trade page for a sample trade in that state (TradePage.tsx).
   const real = params.get('trade') as TradeState | null;
-  // &checked draws it as if this browser had checked the escrow and seen no double spend.
+  // &checked draws it as if this browser had checked the escrow and seen the deposit in a block; &waiting, before that.
+  // &small makes the payment one that several nodes clear, without a block.
   // &as=seller draws the seller's page instead of the buyer's.
   const role = params.get('as') === 'seller' ? 'seller' : 'buyer';
   // &step=confirm opens a sub-step directly, as if the page had been reloaded on it (useSubStep reads it first).
@@ -872,7 +872,7 @@ export function DevSteps() {
     }
   }
   // Keyed on the whole query, so each link is a fresh page and its sub-step is read again.
-  if (real) return <TradeViewPreview key={params.toString()} trade={sampleTrade(real)} checked={params.has('checked')} role={role} />;
+  if (real) return <TradeViewPreview key={params.toString()} trade={{ ...sampleTrade(real), ...(params.has('small') && { waitsForBlock: false, fundingConfirmations: 0, ...(params.has('waiting') && { fundedAt: Math.floor(Date.now() / 1000) }) }), ...(params.has('waiting') && { payableAt: undefined, paymentDeadline: undefined }) }} checked={params.has('checked')} role={role} />;
   return (
     <main className="s-main" data-steps>
       {screen.render(ctx)}
@@ -955,7 +955,7 @@ function sampleTrade(status: TradeState): Trade {
     updatedAt: now - 60,
     requestExpiresAt: now + 3480,
     ...(status !== 'Requested' && { fundingDeadline: now + 1660 }),
-    ...(funded && { fundingTxid: SAMPLE_TX, fundingVout: 0, fundedAt: now - 110, paymentDeadline: now + 1690, fundingConfirmations: 0 }),
+    ...(funded && { fundingTxid: SAMPLE_TX, fundingVout: 0, fundedAt: now - 700, payableAt: now - 110, paymentDeadline: now + 1690, fundingConfirmations: 1 }),
     ...(paid && { paidAt: now - 30 }),
     ...(status === 'Disputed' && { disputedAt: now - 20, disputedBy: 'buyer' as const }),
     ...(status === 'Released' && { settlementTxid: SAMPLE_TX, completedAt: now - 10 }),

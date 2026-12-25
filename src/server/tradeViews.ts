@@ -37,6 +37,7 @@ const PUBLIC_FIELDS = [
   'fundingVout',
   'fundingConfirmations',
   'fundedAt',
+  'payableAt',
   'paymentDeadline',
   'paidAt',
   'disputedAt',

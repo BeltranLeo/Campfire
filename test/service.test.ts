@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ChainProvider } from './chain-provider.js';
 import {
   MockNetworkProvider,
   Network,
@@ -59,10 +60,12 @@ import {
   tradeValueSats,
   validateTradeFees,
   expectedEscrowFunding,
+  type NodeReport,
   type OfferDocument,
 } from '../src/protocol/index.js';
 import {
   CampfireService,
+  DEPOSIT_LOST_SEC,
   LivePriceFeed,
   MemoryStorage,
   OracleService,
@@ -119,9 +122,9 @@ const oracleSk = sha256.hash(utf8ToBin('service-test-oracle'));
 const ADMIN_TOKEN = 'service-test-admin-token';
 const ADMIN = { authorization: `Bearer ${ADMIN_TOKEN}` };
 
-function setupTestContext(initialNow = 1_794_900_000, extra: { offerCategory?: string; notifier?: TradeNotifier } = {}) {
+function setupTestContext(initialNow = 1_794_900_000, extra: { offerCategory?: string; notifier?: TradeNotifier; askNodes?: (txid: string) => Promise<NodeReport> } = {}) {
   let currentNow = initialNow;
-  const provider = new MockNetworkProvider();
+  const provider = new ChainProvider();
   provider.network = Network.MAINNET;
 
   const feed = new StaticPriceFeed({
@@ -144,6 +147,7 @@ function setupTestContext(initialNow = 1_794_900_000, extra: { offerCategory?: s
     nowSeconds: () => currentNow,
     offerCategory: extra.offerCategory,
     notifier: extra.notifier,
+    askNodes: extra.askNodes,
   });
   const api = createApiHandler({ service, oracle, adminToken: ADMIN_TOKEN, pushPublicKey: extra.notifier ? 'test-vapid-public-key' : undefined });
 
@@ -444,7 +448,7 @@ describe('CampfireService & HTTP API end-to-end lifecycle', () => {
     const fundRes = await ctx.jsonReq<{ trade: StoredTrade }>(
       'POST',
       `/api/trades/${acceptedTrade.tradeId}/funding`,
-      // A caller cannot claim confirmations: that would switch off the buyer's double-spend watch.
+      // A caller cannot claim confirmations: the buyer pays on that answer.
       { fundingTxHex: fundTx.hex, confirmations: 1 },
       sessionOf(sellerId),
     );
@@ -474,12 +478,14 @@ describe('CampfireService & HTTP API end-to-end lifecycle', () => {
     const again = await ctx.jsonReq('POST', `/api/trades/${acceptedTrade.tradeId}/funding`, { fundingTxHex: other.hex });
     expect(again.status).toBe(400);
     expect(again.data.error).toMatch(/already recorded/);
-    // Now payment details are revealed to the buyer!
-    expect(fundRes.data.trade.encryptedPaymentDetails).toBe(encryptedDetails);
+    // The payment details are revealed to the buyer once a block has the deposit.
+    expect(fundRes.data.trade.encryptedPaymentDetails).toBeUndefined();
+    const confirmed = (await ctx.service.getTrade(acceptedTrade.id))!;
+    expect(confirmed.encryptedPaymentDetails).toBe(encryptedDetails);
     const decryptedByBuyer = await decryptPaymentDetails(
       buyerSession.privateKey,
       sellerSession.publicKey,
-      fundRes.data.trade.encryptedPaymentDetails!,
+      confirmed.encryptedPaymentDetails!,
     );
     expect(JSON.parse(decryptedByBuyer).alias).toBe('campfire.vendedor');
 
@@ -891,6 +897,8 @@ describe('CampfireService & HTTP API end-to-end lifecycle', () => {
       fundingTxHex: fund2.hex,
     });
 
+    // The window starts at this read, which finds the deposit in a block.
+    await ctx.jsonReq('GET', `/api/trades/${acc2.trade.tradeId}`);
     // Advance past the 300-second payment window without buyer marking as paid.
     ctx.advanceTime(301);
     const expiredCheck = await ctx.jsonReq('GET', `/api/trades/${acc2.trade.tradeId}`);
@@ -1545,12 +1553,17 @@ describe('two requests that change one trade at the same time', () => {
     const stored = async () => (await ctx.storage.getTrade(trade.id))!;
     /** The next read of the trade returns `old`: a request that read it before the others saved. */
     const nextReadIs = (old: StoredTrade) => vi.spyOn(ctx.storage, 'getTrade').mockResolvedValueOnce(structuredClone(old));
-    return { ctx, id: trade.id, trade, contract, fund, pay, stored, nextReadIs, sellerId, buyerId };
+    /** Funds the trade and reads it, which finds the deposit in a block and starts the payment window. */
+    const confirm = async () => {
+      await fund();
+      return (await ctx.service.getTrade(trade.id))!;
+    };
+    return { ctx, id: trade.id, trade, contract, fund, confirm, pay, stored, nextReadIs, sellerId, buyerId };
   }
 
   it('saves nothing when a stranger reports the deposit of a funded trade again', async () => {
-    const { ctx, id, fund, pay, stored } = await fundedTrade();
-    expect((await fund()).data.trade.status).toBe('Funded');
+    const { ctx, id, confirm, pay, stored } = await fundedTrade();
+    expect((await confirm()).status).toBe('Funded');
     const before = await stored();
     ctx.advanceTime(10);
     // No session: anyone who knows the public id can send this.
@@ -1582,8 +1595,8 @@ describe('two requests that change one trade at the same time', () => {
   });
 
   it('does not give the coins back when the payment was marked just before the window ended', async () => {
-    const { ctx, id, contract, fund, pay, stored, nextReadIs } = await fundedTrade();
-    await fund();
+    const { ctx, id, contract, confirm, pay, stored, nextReadIs } = await fundedTrade();
+    await confirm();
     const old = await stored();
     await pay();
     ctx.advanceTime(3601);
@@ -1594,8 +1607,8 @@ describe('two requests that change one trade at the same time', () => {
   });
 
   it('still gives the coins back when nobody marked a payment', async () => {
-    const { ctx, id, contract, fund } = await fundedTrade();
-    await fund();
+    const { ctx, id, contract, confirm } = await fundedTrade();
+    await confirm();
     ctx.advanceTime(3601);
     const ended = (await ctx.service.getTrade(id))!;
     expect(ended.status).toBe('ResolvedSeller');
@@ -1709,5 +1722,149 @@ describe('offers that name another arbiter', () => {
     });
     expect(taken.status).toBe(400);
     expect(taken.data.error).toMatch(/not open/);
+  });
+});
+
+describe('a deposit that waits for its first block', () => {
+  /** `arsPerUsd` decides whether the payment is over the limit; `nodes` is what the nodes answer. */
+  async function sentDeposit({ arsPerUsd = '1.00', nodes = { answered: 8, seen: 8, clear: true } }: { arsPerUsd?: string | null; nodes?: NodeReport } = {}) {
+    const events: string[] = [];
+    const askNodes = vi.fn(async (_txid: string) => nodes);
+    const ctx = setupTestContext(undefined, { notifier: { notify: async (_t, event) => void events.push(event) }, askNodes });
+    ctx.provider.height = 0;
+    if (arsPerUsd !== null) ctx.feed.setRate('PUSD/ARS', arsPerUsd);
+    const { trade, contract, coins, buyerId } = await acceptedFloatingTrade(ctx);
+    const fundTx = buildFundEscrowTransaction({ contract, terms: trade.terms!, utxos: coins, changeAddress: seller.receiveAddr(0) });
+    const funded = await ctx.jsonReq<{ trade: StoredTrade }>('POST', `/api/trades/${trade.id}/funding`, { fundingTxHex: fundTx.hex });
+    expect(funded.data.trade.status).toBe('Funded');
+    events.length = 0;
+    const read = async () => (await ctx.service.getTrade(trade.id, buyerId))!;
+    const pay = () => ctx.jsonReq('POST', `/api/trades/${trade.id}/paid`, { buyerIdentity: buyerId });
+    return { ctx, id: trade.id, buyerId, contract, events, read, pay, askNodes, fiatAmount: Number(trade.fiatAmount) };
+  }
+
+  it('gives the buyer nothing to pay to, and does not take the payment as sent', async () => {
+    const { ctx, read, pay } = await sentDeposit();
+    const waiting = await read();
+    expect(waiting.encryptedPaymentDetails).toBeUndefined();
+    expect(waiting.paymentDeadline).toBeUndefined();
+    const paid = await pay();
+    expect(paid.status).toBe(400);
+    expect(paid.data.error).toMatch(/has not been checked yet/);
+    // -1 is a deposit that spends another unconfirmed transaction.
+    ctx.provider.height = -1;
+    expect((await pay()).status).toBe(400);
+  });
+
+  it('starts the whole payment window at the block, however long it took, and tells the buyer once', async () => {
+    const { ctx, contract, events, read, pay } = await sentDeposit();
+    ctx.advanceTime(3 * 3600);
+    expect((await read()).status).toBe('Funded');
+    expect(await contract.getUtxos()).toHaveLength(1);
+    ctx.provider.height = 900_000;
+    ctx.advanceTime(60);
+    const [first, second] = await Promise.all([read(), read()]);
+    const confirmed = first.paymentDeadline ? first : second;
+    expect(confirmed.paymentDeadline! - confirmed.payableAt!).toBe(3600);
+    expect(confirmed.encryptedPaymentDetails).toBeDefined();
+    expect(events).toEqual(['payable']);
+    ctx.advanceTime(3000);
+    expect((await pay()).status).toBe(200);
+  });
+
+  it('asks the chain again for the buyer who marks the payment, but not for every reader', async () => {
+    const { ctx, read, pay } = await sentDeposit();
+    // Past the first seconds, when every read looks because the deposit is still spreading.
+    ctx.advanceTime(5);
+    await read();
+    const { lookups } = ctx.provider;
+    for (let i = 0; i < 5; i++) await read();
+    expect(ctx.provider.lookups).toBe(lookups);
+    ctx.provider.height = 900_000;
+    expect((await pay()).status).toBe(200);
+  });
+
+  it('does not take silence for a confirmation', async () => {
+    const { ctx, read, pay } = await sentDeposit();
+    ctx.provider.height = 900_000;
+    ctx.provider.down = true;
+    ctx.advanceTime(DEPOSIT_LOST_SEC + 60);
+    expect(await read()).toMatchObject({ status: 'Funded' });
+    expect((await pay()).status).toBe(400);
+  });
+
+  it('keeps the payment details from the buyer in a dispute opened before the block, not from the arbiter', async () => {
+    const { ctx, id, buyerId, read } = await sentDeposit();
+    await ctx.jsonReq('POST', `/api/trades/${id}/dispute`, { callerIdentity: buyerId, reason: 'The seller does not answer' });
+    expect(await read()).toMatchObject({ status: 'Disputed' });
+    expect((await read()).encryptedPaymentDetails).toBeUndefined();
+    expect((await ctx.service.getTrade(id, undefined, true))!.encryptedPaymentDetails).toBeDefined();
+  });
+
+  it('ends the trade when the deposit was replaced, only after a day without it', async () => {
+    const { ctx, read } = await sentDeposit();
+    ctx.provider.lost = true;
+    ctx.advanceTime(3600);
+    expect((await read()).status).toBe('Funded');
+    ctx.advanceTime(DEPOSIT_LOST_SEC);
+    expect((await read()).status).toBe('Dropped');
+  });
+
+  it('lets a payment up to 50 USD go ahead once the nodes have the deposit, with the block still to come', async () => {
+    const { ctx, events, read, pay, askNodes, fiatAmount } = await sentDeposit({ arsPerUsd: '1000000.00' });
+    expect(fiatAmount / 1_000_000).toBeLessThan(50);
+    // The deposit gets a few seconds to spread, or a race between two transactions would not show yet.
+    expect(await read()).not.toHaveProperty('paymentDeadline');
+    expect((await pay()).status).toBe(400);
+    expect(askNodes).not.toHaveBeenCalled();
+    ctx.advanceTime(5);
+    const cleared = await read();
+    expect(askNodes).toHaveBeenCalledWith(cleared.fundingTxid);
+    expect(cleared).toMatchObject({ status: 'Funded', waitsForBlock: false, fundingConfirmations: 0 });
+    expect(cleared.paymentDeadline! - cleared.payableAt!).toBe(3600);
+    expect(cleared.encryptedPaymentDetails).toBeDefined();
+    expect(events).toEqual(['payable']);
+    expect((await pay()).status).toBe(200);
+  });
+
+  it('never asks the nodes about a larger payment: only a block clears it', async () => {
+    const { ctx, read, pay, askNodes, fiatAmount } = await sentDeposit();
+    expect(fiatAmount).toBeGreaterThan(50);
+    ctx.advanceTime(60);
+    expect(await read()).toMatchObject({ waitsForBlock: true });
+    expect((await pay()).status).toBe(400);
+    expect(askNodes).not.toHaveBeenCalled();
+  });
+
+  it('puts the limit at 50 USD exactly', async () => {
+    const { fiatAmount } = await sentDeposit();
+    const at = await sentDeposit({ arsPerUsd: String(fiatAmount / 50) });
+    expect((await at.read()).waitsForBlock).toBe(false);
+    const above = await sentDeposit({ arsPerUsd: String(fiatAmount / 50.01) });
+    expect((await above.read()).waitsForBlock).toBe(true);
+  });
+
+  it('waits for a block when the payment cannot be valued', async () => {
+    const { ctx, read } = await sentDeposit({ arsPerUsd: 'not a price' });
+    ctx.advanceTime(60);
+    expect(await read()).toMatchObject({ waitsForBlock: true });
+  });
+
+  it('falls back to a block when one node does not have the deposit', async () => {
+    const { ctx, read, pay, askNodes } = await sentDeposit({ arsPerUsd: '1000000.00', nodes: { answered: 8, seen: 7, clear: false } });
+    ctx.advanceTime(5);
+    expect((await read()).paymentDeadline).toBeUndefined();
+    expect((await pay()).status).toBe(400);
+    expect(askNodes).toHaveBeenCalled();
+    ctx.provider.height = 900_000;
+    ctx.advanceTime(600);
+    expect(await read()).toMatchObject({ fundingConfirmations: 1 });
+    expect((await pay()).status).toBe(200);
+  });
+
+  it('does not tell a visitor that the payment is a small one', async () => {
+    const { ctx, id } = await sentDeposit({ arsPerUsd: '1000000.00' });
+    const seen = await ctx.jsonReq<{ trade: StoredTrade }>('GET', `/api/trades/${id}`);
+    expect(seen.data.trade).not.toHaveProperty('waitsForBlock');
   });
 });

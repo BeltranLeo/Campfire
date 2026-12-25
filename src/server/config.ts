@@ -3,7 +3,7 @@
 
 import { secp256k1 } from '@bitauth/libauth';
 import { ElectrumNetworkProvider, type NetworkProvider } from 'cashscript';
-import { toBytes } from '../protocol/index.js';
+import { askNodes, toBytes } from '../protocol/index.js';
 import { SponsorWallet, deriveSponsorWallet } from './sponsor.js';
 import { createApiHandler } from './http.js';
 import { LivePriceFeed, OracleService, type PriceFeedProvider } from './oracle.js';
@@ -126,6 +126,7 @@ export async function createAppFromEnv(
     arbiterPrivateKey: arbiterKey,
     offerCategory,
     notifier,
+    askNodes: (txid) => askNodes(txid),
   });
 
   const sponsor = sponsorKeys

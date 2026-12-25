@@ -16,7 +16,8 @@ export type TradeEvent =
   | 'priceConfirmed' // the taker confirmed the new price: the publisher accepts
   | 'accepted' // the publisher accepted: the taker knows the trade goes on
   | 'declined' // the publisher declined: the taker can look for another offer
-  | 'funded' // the coins are locked: the buyer pays
+  | 'funded' // the deposit was sent: the buyer waits until it is checked
+  | 'payable' // the deposit is in a block or, for a small payment, seen by several nodes: the buyer pays
   | 'paid' // the buyer marked the payment as sent: the seller checks and releases
   | 'disputed' // one party opened a dispute: the other one
   | 'resolved' // the arbiter decided: both
@@ -71,6 +72,7 @@ export function recipientsOf(trade: StoredTrade, event: TradeEvent, by?: Role): 
     case 'declined':
       return [taker(trade)];
     case 'funded':
+    case 'payable':
     case 'released':
       return ['buyer'];
     case 'paid':
@@ -104,7 +106,8 @@ const TEXT = {
     priceConfirmed: (a: string) => ['New price confirmed', `You can now accept the trade for ${a}.`],
     accepted: (a: string) => ['Your request was accepted', `The trade for ${a} goes on. Open it to see the next step.`],
     declined: (a: string) => ['Your request was declined', `The trade for ${a} will not go ahead. Nothing was charged.`],
-    funded: (a: string) => ['The coins are locked', `${a} is locked for you. Send the payment now.`],
+    funded: (a: string) => ['The seller sent the coins', `Don't pay yet: we are checking the deposit of ${a}. We'll tell you when you can.`],
+    payable: (a: string) => ['You can pay now', `${a} is locked for you. Send the payment.`],
     paid: (a: string) => ['The buyer says they paid', `Check that the money arrived, then release ${a}.`],
     disputed: (a: string) => ['A dispute was opened', `The arbiter reviews the trade for ${a}. Add what you know in the chat.`],
     resolved: (a: string) => ['The arbiter decided', `The trade for ${a} is resolved. Open it to see the result.`],
@@ -121,7 +124,8 @@ const TEXT = {
     priceConfirmed: (a: string) => ['Precio nuevo confirmado', `Ya puedes aceptar la operación de ${a}.`],
     accepted: (a: string) => ['Aceptaron tu solicitud', `La operación de ${a} sigue adelante. Ábrela para ver el próximo paso.`],
     declined: (a: string) => ['Rechazaron tu solicitud', `La operación de ${a} no sigue. No se cobró nada.`],
-    funded: (a: string) => ['Las monedas están bloqueadas', `${a} quedaron bloqueados para ti. Ya puedes pagar.`],
+    funded: (a: string) => ['El vendedor envió las monedas', `Todavía no pagues: estamos comprobando el depósito de ${a}. Te avisamos cuando puedas.`],
+    payable: (a: string) => ['Ya puedes pagar', `${a} están bloqueados para ti. Envía el pago.`],
     paid: (a: string) => ['El comprador dice que pagó', `Revisa que llegó el dinero y libera ${a}.`],
     disputed: (a: string) => ['Se abrió una disputa', `El árbitro revisa la operación de ${a}. Cuenta en el chat lo que sepas.`],
     resolved: (a: string) => ['El árbitro decidió', `La operación de ${a} está resuelta. Ábrela para ver el resultado.`],

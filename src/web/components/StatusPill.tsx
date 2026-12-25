@@ -11,7 +11,7 @@ import { text } from '../messages';
 export type TradeRole = 'buyer' | 'seller' | 'visitor';
 type Tone = 'attention' | 'escrow' | 'verified' | 'arbiter' | undefined;
 
-function pill(state: TradeState, role: TradeRole, side: 'sell' | 'buy'): [string, Tone] {
+function pill(state: TradeState, role: TradeRole, side: 'sell' | 'buy', confirming: boolean): [string, Tone] {
   const t = text().trade.pill;
   const turn = (who: TradeRole, mine: string, theirs: string): [string, Tone] =>
     role === who ? [mine, 'attention'] : [theirs, 'escrow'];
@@ -22,6 +22,7 @@ function pill(state: TradeState, role: TradeRole, side: 'sell' | 'buy'): [string
     case 'Accepted':
       return turn('seller', t.waitingYourDeposit, t.waitingDeposit);
     case 'Funded':
+      if (confirming) return [t.checkingDeposit, 'escrow'];
       return turn('buyer', t.waitingYourPayment, t.waitingPayment);
     case 'Paid':
       return turn('seller', t.waitingYourRelease, t.waitingRelease);
@@ -44,9 +45,10 @@ function pill(state: TradeState, role: TradeRole, side: 'sell' | 'buy'): [string
   }
 }
 
-export function StatusPill({ state, role, side = 'sell' }: { state: TradeState; role: TradeRole; side?: 'sell' | 'buy' }) {
+/** `confirming`: the deposit is still being checked, so it is nobody's turn (depositPending in trade.ts). */
+export function StatusPill({ state, role, side = 'sell', confirming = false }: { state: TradeState; role: TradeRole; side?: 'sell' | 'buy'; confirming?: boolean }) {
   useLang(); // re-render on a language switch
-  const [label, tone] = pill(state, role, side);
+  const [label, tone] = pill(state, role, side, confirming);
   return (
     <span className="cf-pill" data-tone={tone}>
       {label}

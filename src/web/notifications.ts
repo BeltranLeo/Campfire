@@ -5,7 +5,7 @@
 import { isFinalState, type ChatMessage, type Trade } from './api';
 import { unreadCount, type ChatRole } from './chat';
 import { nextStep } from './mytrades';
-import { roleOf } from './trade';
+import { depositPending, roleOf } from './trade';
 import { text } from './messages';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -156,6 +156,9 @@ export function diff(
       } else if (needsAction(trade, identity, now)) {
         events.push({ kind: 'turn', trade });
       }
+    } else if (depositPending(before) && !depositPending(trade) && needsAction(trade, identity, now)) {
+      // The deposit got its block: same state, but now the buyer can pay.
+      events.push({ kind: 'turn', trade });
     }
 
     const chat = current.chats[trade.id];

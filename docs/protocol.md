@@ -124,6 +124,7 @@ stateDiagram-v2
     Requested --> Dropped: publisher declines, taker withdraws or request window ends
     Accepted --> Funded: seller funds escrow
     Accepted --> Dropped: funding window ends
+    Funded --> Dropped: deposit replaced before it was cleared
     Funded --> Paid: buyer marks fiat as sent
     Funded --> Cancelled: buyer cancels
     Funded --> ResolvedSeller: payment window ends
@@ -151,7 +152,7 @@ stateDiagram-v2
 | → Requested | Taker: the buyer on a sell offer, the seller on a buy offer | Off-chain: the taker sends amount, signing key, payout address and session key. For floating offers the oracle issues a signed quote, the reference price. | Offer must be Published |
 | Requested → Accepted | Publisher: the seller on a sell offer, the buyer on a buy offer | Off-chain: the publisher adds signing key, payout address and session key (and, on a sell offer, the encrypted payment details). For floating offers the oracle quotes the price again (see below). The trade terms are now complete and `tradeId` is fixed (section 3.3). | Request window: 60 min |
 | Accepted → Funded | Seller | **On-chain:** wallet pays the escrow address. On a buy offer the encrypted payment details go with the deposit (section 6). | Funding window: 30 min |
-| Funded → Paid | Buyer | Off-chain: buyer marks the fiat payment as sent. | Payment window from the offer (default 60 min) |
+| Funded → Paid | Buyer | Off-chain: buyer marks the fiat payment as sent. | Payment window from the offer (default 60 min), from when the deposit is checked |
 | Paid → Released | Seller | **On-chain:** `release`, signed by the seller, pays the buyer. | Before `refundTime` |
 | Funded/Paid → Cancelled | Buyer | **On-chain:** `cancel`, signed by the buyer, pays the seller. | Before `refundTime` |
 | Funded → ResolvedSeller | Arbiter | Off-chain verdict for the seller, issued automatically when the payment window ends and the buyer has not marked the trade as paid. **On-chain:** `arbitrate`. | End of payment window |
@@ -180,13 +181,22 @@ States before Funded exist only in the service database. From Funded onward, the
 
 **Requests at the same time.** Each trade record carries a `version`, and a save goes through only if the version is still the one that was read. A request that lost the race reads the trade again and decides from its new state, so it never erases what the other one recorded. When the payment window ends, the verdict for the seller is saved before `arbitrate` is broadcast: a payment marked in time keeps the coins in the escrow. Once a trade is Funded, reporting the deposit again saves nothing, and the seller's payment details can no longer change.
 
-**Confirmations.** Campfire acts on the escrow deposit at zero confirmations (0-conf), protected by double-spend proofs (DSProofs). Payment details are revealed when the funding transaction reaches the mempool. The buyer's browser then asks its Electrum server for a DSProof of that transaction (`blockchain.transaction.dsproof.get`) and keeps asking until the deposit is in a block:
+**Checking the deposit.** Until a block has the escrow deposit, the seller could spend the same coins in another transaction and keep them after being paid. So the buyer pays only once the deposit is cleared, in one of two ways (`src/protocol/depositNodes.ts`):
 
-- No proof after 5 seconds in the mempool: the interface tells the buyer the deposit is safe at 0-conf and they can pay.
-- A proof appears: the interface tells the buyer not to pay and disables "I've sent the payment" until the deposit is confirmed.
-- The check is unavailable: the interface asks the buyer to wait for one confirmation.
+- **A payment up to 50 USD** (`FAST_PAYMENT_MAX_USD`) is cleared when several nodes have the deposit. Five seconds after it is recorded, eight public Electrum servers, each with its own operator and node, are asked for the transaction. At least four up-to-date ones must answer, and every one that answers must have it. A node keeps the first of two conflicting transactions and refuses the other, so one without the deposit may have its replacement. If they do not agree, the payment waits for a block like any other.
+- **A larger payment** is cleared by one confirmation. So is one whose value in dollars is not known. The service values the fiat amount with the oracle's price when it records the deposit, and stores the answer as `waitsForBlock`.
 
-The same holds for the coins the buyer receives: the release is usable as soon as it reaches the network.
+This lowers the risk of a payment before a block, it does not remove it: a transaction handed straight to a miner is seen by none of these nodes. The limit is per trade, and it is what a buyer can lose.
+
+- When the service records the deposit, the trade is `Funded` with no `paymentDeadline`. The service returns no payment details to either party and refuses to mark the trade as paid.
+- Each read of the trade then makes the service check the deposit, at most every 10 seconds. Once cleared, the service sets `payableAt` and `paymentDeadline`, so the whole payment window runs from then, and tells the buyer with a push notification.
+- The browsers of both parties make the same check, and read the trade when the deposit is cleared. A hidden tab asks for the block only. If neither has Campfire open, the window starts at the next read.
+- The buyer's browser enables "I've sent the payment" only when it clears the deposit itself, and keeps asking the nodes until a block has it. It takes only `waitsForBlock` from the service.
+- A deposit that is neither in a block nor waiting for one 24 hours after it was recorded was replaced: the trade is `Dropped`.
+
+Double-spend proofs (DSProofs) are not used. Bitcoin Cash Node does not create them when either transaction is signed with `SIGHASH_UTXOS`. WizardConnect wallets sign that way (type `0x61`), and a dishonest seller can always choose it for the second transaction, so the absence of a proof says nothing.
+
+The release needs no wait: only the contract's paths can spend the escrow, so the coins the buyer receives are usable as soon as the release reaches the network.
 
 ## 3. Offer format
 
@@ -499,13 +509,13 @@ Whoever takes an offer pays a fee to the arbiter and, on a floating-price trade,
 
 | Data | Encrypted for | Stored where | Revealed when |
 | --- | --- | --- | --- |
-| Seller's payment details | Buyer's session key | Seller's browser; ciphertext on the service | When the funding transaction is seen |
+| Seller's payment details | Buyer's session key | Seller's browser; ciphertext on the service | When the deposit is checked (section 2.2) |
 | Chat messages | Shared trade key | Ciphertext on the service | Immediately, to the two parties |
 | Chat, for the arbiter | — | — | Only when a party opens a dispute and hands over the trade key |
 
 - Each party generates a session key pair in the browser when the trade starts. Both public keys are part of the trade terms, so they are committed by `tradeId`.
 - The shared trade key is derived with ECDH from the two session keys and used with an authenticated symmetric cipher (AES-256-GCM).
-- On a sell offer, the seller's client encrypts the payment details for this trade when accepting and uploads the ciphertext. The service releases it to the buyer when it sees the funding transaction. Payment details are entered per trade and never appear in an offer.
+- On a sell offer, the seller's client encrypts the payment details for this trade when accepting and uploads the ciphertext. The service releases it to the buyer when the deposit is checked (section 2.2). Payment details are entered per trade and never appear in an offer.
 - On a buy offer the seller does not know who they are paying until the buyer accepts and their session key becomes part of the terms. The seller therefore sends the ciphertext **with the deposit** (`POST /api/trades/:id/funding`, with `encryptedPaymentDetails` and `paymentDetailsSignature`). The service refuses the deposit without them, before broadcasting anything, so a rejected request never leaves a deposit on the network without details.
 - The buyer can derive the same ECDH key as the seller, so a ciphertext alone does not show who wrote it: a buyer could encrypt an account of their own and later show it to an arbiter as the one they paid. On a buy offer the seller therefore signs the ciphertext with their session key: a Schnorr signature over `SHA-256("CMPF-PAYMENT-DETAILS-SIG-v1:" ‖ tradeId in hex ‖ ":" ‖ ciphertext)`. The session key is committed by `tradeId`, so the service, the buyer and the arbiter can each check the signature. The service stores it next to the ciphertext and accepts a replacement only with a new valid signature.
 - Every chat message is signed by its author's session key: a Schnorr signature over `SHA-256("CMPF-CHAT-SIG-v1:" ‖ tradeId in hex ‖ ":" ‖ ciphertext)`. Both parties hold the chat key, and the arbiter should not have to take the service's word for who wrote what, so without the signature one party could post a message in the other's name ("payment received") and show it to the arbiter. The service accepts a message only if the signature matches the session key of the role it claims, refuses the same signed message twice, and checks every signature again when it decrypts the chat for the arbiter, who sees which role signed each message. The chat therefore opens once the trade is accepted and both session keys are in the terms.
@@ -558,7 +568,7 @@ sequenceDiagram
     W->>S: Pending: accept trade
     S->>W: Accept (keys, encrypted payment details)
     S->>C: Fund escrow
-    W->>B: Escrow seen, payment details
+    W->>B: Deposit checked, payment details
     B-->>S: Fiat payment (off-chain)
     B->>W: Mark as paid
     W->>S: Pending: release

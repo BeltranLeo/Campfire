@@ -37,6 +37,13 @@ describe('what each trade needs next', () => {
     expect(nextStep(trade('Paid'), 'buyer').turn).toBe(false);
   });
 
+  it('makes it nobody’s turn while the deposit is checked, and counts the window from there', () => {
+    for (const role of ['buyer', 'seller'] as const) {
+      expect(nextStep(trade('Funded', { fundedAt: 1000 }), role)).toEqual({ step: 'Waiting for the deposit to be checked', turn: false });
+    }
+    expect(nextStep(trade('Funded', { fundedAt: 1000, payableAt: 2500, paymentDeadline: 2800 }), 'buyer')).toMatchObject({ turn: true, windowSec: 300 });
+  });
+
   it('shows a window that already ended as over, so it does not ask for a turn that is gone', () => {
     expect(nextStep(trade('Requested', { quoteExpiresAt: 1600 }), 'seller', 1600)).toEqual({ step: 'The request expired', turn: false });
     expect(nextStep(trade('Requested', { quoteExpiresAt: 1600 }), 'seller', 1599).turn).toBe(true);

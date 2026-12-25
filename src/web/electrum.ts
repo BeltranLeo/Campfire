@@ -1,10 +1,14 @@
 // Chain lookups from the browser through an Electrum server (the same provider the protocol code uses).
 
 import { ElectrumNetworkProvider } from 'cashscript';
+import { askNodes, type NodeReport } from '../protocol/depositNodes.js';
 
 let provider: ElectrumNetworkProvider | null = null;
 /** One shared mainnet connection; it opens on demand and closes when idle. */
 export const electrum = () => (provider ??= new ElectrumNetworkProvider('mainnet'));
+
+/** Asks several independent nodes, not only the server above, whether they have a deposit. */
+export const askDepositNodes = (txid: string): Promise<NodeReport> => askNodes(txid);
 
 // Address-history lookups ask many questions in a row. The on-demand provider above reconnects for each
 // burst (about 1.5 s), so these use their own connection, opened once and kept for the page's lifetime.

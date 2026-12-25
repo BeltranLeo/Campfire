@@ -48,8 +48,6 @@
 .s-verdict small { font: 400 13px/18px var(--font-text); color: var(--text-muted); }
 .s-check { display: flex; gap: var(--space-2); align-items: flex-start; font-size: 13px; line-height: 18px; }
 .s-check::before { content: ""; flex: none; width: 18px; height: 18px; background: var(--verified); -webkit-mask: var(--cf-i-check-circle) center/contain no-repeat; mask: var(--cf-i-check-circle) center/contain no-repeat; }
-/* A check that found a risk: the deposit spends coins no DSProof can cover. */
-.s-check[data-tone="attention"]::before { background: var(--attention); -webkit-mask-image: var(--cf-i-warning); mask-image: var(--cf-i-warning); }
 .s-tablewrap { overflow-x: auto; }
 .s-req { display: flex; gap: var(--space-4); align-items: center; justify-content: space-between; flex-wrap: wrap; padding: var(--space-4); border-top: 1px solid var(--border); }
 .s-req:first-of-type { border-top: 0; }
@@ -223,9 +221,6 @@
 .tr-progress > summary::after { content: "Show"; grid-column: 2; grid-row: 1 / span 2; font: 600 13px/18px var(--font-text); color: var(--escrow); }
 .tr-progress[open] > summary::after { content: "Hide"; }
 .tr-progress__now { grid-column: 1; }
-/* The deposit seen safe at 0-conf (TradePage.tsx): good news with nothing to do, so a line, not a box. */
-.cf-notice.tr-safe { background: transparent; padding: 0; font-size: 13px; line-height: 18px; color: var(--text-muted); }
-.cf-notice.tr-safe strong { display: inline; }
 /* The seller's view of a request: what goes out, what comes in, and the gain against the market price. */
 .s-deal__sides { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-4); align-items: baseline; }
 .s-deal__sides > dd { margin: 0; text-align: right; }

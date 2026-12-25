@@ -47,6 +47,7 @@ const en = {
   notMarked: (v: Viewer): string => `${v.you ? 'You' : 'Buyer'} had not marked the payment as sent`,
   disputeFirst: 'The dispute was opened first',
   paymentWindow: (minutes: number): string => `Payment window: ${minutes} min`,
+  afterCheck: 'Once the deposit is checked',
   // The dispute
   disputeOpened: (v: Viewer, by: 'buyer' | 'seller' | undefined): string => {
     if (!by) return 'Dispute opened';
@@ -82,6 +83,7 @@ const en = {
     waitingSeller: 'Waiting for seller',
     waitingYourDeposit: 'Waiting for your deposit',
     waitingDeposit: 'Waiting for deposit',
+    checkingDeposit: 'Checking the deposit',
     waitingYourPayment: 'Waiting for your payment',
     waitingPayment: 'Waiting for payment',
     waitingYourRelease: 'Paid, waiting for your release',
@@ -99,7 +101,7 @@ const en = {
   turnOther: 'Waiting',
   turnArbiter: 'Paused · In dispute',
   progressLabel: 'Trade progress',
-  confirmations: (n: number): string => (n === 0 ? 'in the mempool (0-conf)' : `${n} confirmation${n === 1 ? '' : 's'}`),
+  confirmations: (n: number): string => (n === 0 ? 'not in a block yet' : `${n} confirmation${n === 1 ? '' : 's'}`),
   disputeWhy: 'Why are you opening a dispute?',
   chooseReason: 'Choose a reason',
   moreDetails: 'More details (optional)',
@@ -155,6 +157,7 @@ const es: typeof en = {
   notMarked: (v) => (v.you ? 'No habías marcado el pago como enviado' : 'El comprador no había marcado el pago como enviado'),
   disputeFirst: 'La disputa se abrió antes',
   paymentWindow: (minutes) => `Plazo de pago: ${minutes} min`,
+  afterCheck: 'Cuando el depósito esté comprobado',
   disputeOpened: (v, by) => {
     if (!by) return 'Disputa abierta';
     if (by === 'seller') return v.mine ? 'Abriste una disputa' : 'El vendedor abrió una disputa';
@@ -185,6 +188,7 @@ const es: typeof en = {
     waitingSeller: 'Esperando al vendedor',
     waitingYourDeposit: 'Esperando tu depósito',
     waitingDeposit: 'Esperando el depósito',
+    checkingDeposit: 'Comprobando el depósito',
     waitingYourPayment: 'Esperando tu pago',
     waitingPayment: 'Esperando el pago',
     waitingYourRelease: 'Pagado, esperando que liberes',
@@ -201,7 +205,7 @@ const es: typeof en = {
   turnOther: 'En espera',
   turnArbiter: 'En pausa · En disputa',
   progressLabel: 'Progreso de la operación',
-  confirmations: (n) => (n === 0 ? 'en la mempool (0-conf)' : `${n} ${n === 1 ? 'confirmación' : 'confirmaciones'}`),
+  confirmations: (n) => (n === 0 ? 'todavía sin confirmar' : `${n} ${n === 1 ? 'confirmación' : 'confirmaciones'}`),
   disputeWhy: '¿Por qué abres una disputa?',
   chooseReason: 'Elige un motivo',
   moreDetails: 'Más detalles (opcional)',

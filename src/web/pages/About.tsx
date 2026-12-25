@@ -2,12 +2,11 @@ import { useEffect, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Icon } from '../components/Icon';
 import { ProvenanceTag } from '../components/Provenance';
-import { DSPROOF_WATCH_SEC } from '../dsproof';
 import { GET_A_WALLET_ID, PROTOCOL_SPEC_URL, REPO_URL, WALLETS } from '../links';
 import { useMessages } from '../lang';
 
 // How Campfire works, in plain words: where to get a wallet, the steps of a trade, what the contract allows, the arbiter,
-// zero-confirmation deposits, privacy and what happens on-chain. The FAQ from the Help screens closes it.
+// when it is safe to pay, privacy and what happens on-chain. The FAQ from the Help screens closes it.
 
 export function About() {
   // The app routes with the URL hash, so the browser cannot jump to "#get-a-wallet" by itself.
@@ -69,9 +68,9 @@ export function About() {
         <p className="cf-muted">{t.wrongAuto}</p>
       </Section>
 
-      <Section title={t.zeroConfTitle} tag={<ProvenanceTag kind="chain">{t.zeroConfTag}</ProvenanceTag>}>
-        <p>{t.zeroConf1}</p>
-        <p>{t.zeroConf2(DSPROOF_WATCH_SEC)}</p>
+      <Section title={t.checkTitle} tag={<ProvenanceTag kind="chain">{t.checkTag}</ProvenanceTag>}>
+        <p>{t.check1}</p>
+        <p>{t.check2}</p>
       </Section>
 
       <Section title={t.privacyTitle}>

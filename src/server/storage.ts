@@ -112,6 +112,12 @@ export interface StoredTrade {
   fundingVout?: number;
   fundingConfirmations?: number;
   fundedAt?: number;
+  // The buyer pays only after a block has the deposit: the payment is over FAST_PAYMENT_MAX_USD, or could not be valued.
+  // Trades funded before this rule have no value here, which means the same.
+  waitsForBlock?: boolean;
+  // When the service let the buyer pay: the deposit was in a block or, for a small payment, seen by several nodes. The
+  // payment window runs from here.
+  payableAt?: number;
   paymentDeadline?: number;
   paidAt?: number;
   disputedBy?: 'buyer' | 'seller';

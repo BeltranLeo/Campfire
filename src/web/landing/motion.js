@@ -144,14 +144,14 @@ export function startLanding(root) {
     'buy-take': [
       ['act', 'Your turn', 'Take a sell offer', 'Pick an offer and type how much you pay. The service fee is included.', 'The seller has an hour to accept, at the price of that moment. You need no BCH, only a wallet to receive.'],
       ['wait', 'Waiting', 'The seller accepts and locks the BCH', 'Wait. Don\'t pay yet.', 'The seller has up to an hour to accept, then 30 minutes to lock the coins in this trade\'s contract.'],
-      ['chain', 'On-chain', 'Your browser checks the lock', 'Watch the check finish.', 'Your browser rebuilds the contract and waits 5 seconds for a double-spend proof: Safe at 0-conf.'],
+      ['chain', 'On-chain', 'Your browser checks the lock', 'Wait: seconds up to 50 USD, one block above that.', 'Your browser rebuilds the contract and checks the deposit with several nodes or, for larger amounts, waits for a block. Your time to pay starts then.'],
       ['act', 'Your turn', 'Send the payment, mark it as paid', 'Pay with the seller\'s method, then tap I\'ve sent the payment. No signature needed.', 'If the time to pay ends first, the arbiter returns the coins to the seller. You aren\'t charged.'],
       ['chain', 'On-chain', 'Receive the BCH', 'Nothing. The seller checks their account and releases.', 'The contract pays your wallet. You can use the BCH right away.'],
     ],
     'buy-publish': [
       ['act', 'Your turn', 'Publish a buy offer', 'Choose the coin, your price, the amounts and how you can pay.', 'No signature and no BCH needed: Campfire publishes it on-chain and pays the fee.'],
       ['act', 'Your turn', 'A seller answers: accept', 'Check the amount and accept within an hour. Free, no signature.', 'Accepting fixes the trade. The seller then has 30 minutes to lock the coins.'],
-      ['chain', 'On-chain', 'The seller locks, your browser checks', 'Wait. Don\'t pay yet.', 'Once the coins are locked, your browser checks the deposit on its own: Safe at 0-conf.'],
+      ['chain', 'On-chain', 'The seller locks, your browser checks', 'Wait. Don\'t pay yet.', 'Once the coins are locked, your browser checks the deposit: about 10 seconds up to 50 USD, one block above that.'],
       ['act', 'Your turn', 'Send the payment, mark it as paid', 'Pay with the seller\'s method, then tap I\'ve sent the payment. No signature needed.', 'If the time to pay ends first, the arbiter returns the coins to the seller. You aren\'t charged.'],
       ['chain', 'On-chain', 'Receive the BCH', 'Nothing. The seller checks their account and releases.', 'The contract pays your wallet. You can use the BCH right away.'],
     ],
@@ -223,8 +223,13 @@ export function startLanding(root) {
 
   // Buyer screens shared by both ways of buying
   const bCheck = (lead) => {
-    scr.innerHTML = `${page('Trade', `Buy ${fmtBch(st.amount)} BCH`)}${action(1, 'other', 'Checking the lock…', `<p class="muted">Bitcoin Cash nodes publish a double-spend proof within seconds if anyone tries to spend these coins twice. Ready in about <b class="mono" id="bS">5</b> s.</p>`)}${tl(lead)}`;
-    let s = 5; const t = setInterval(() => { s -= 1; const el = $('#bS'); if (el) el.textContent = s; if (s <= 0) { clearInterval(t); $('.r-action', scr).outerHTML = action(2, 'you', 'Safe at 0-conf', `<p class="muted">The locked coins reached the network and no double-spend attempt was seen in 5 seconds. You can pay now.</p><button class="ab" type="button" id="bNx">See the payment details</button>`); $('#bNx').onclick = next; } }, reduce ? 120 : 1000); timers.push(t);
+    // The same limit as the app (FAST_PAYMENT_MAX_USD): a small payment asks several nodes, a larger one waits for a block.
+    const small = st.fiat <= 50;
+    const [wait, waitBody, ok, okBody] = small
+      ? ['Checking the deposit', "Don't pay yet. Your browser is asking several independent nodes whether they all have it, about 10 seconds.", 'Seen by 8 nodes', 'Every node asked has the deposit. It is not in a block yet, so a small risk remains. You can pay now.']
+      : ['Waiting for a block to confirm the deposit', "Don't pay yet. It usually takes about 10 minutes, sometimes longer. This example skips the wait.", 'Confirmed in a block', 'The locked coins are in a block, so they can no longer be spent another way. You can pay now.'];
+    scr.innerHTML = `${page('Trade', `Buy ${fmtBch(st.amount)} BCH`)}${action(1, 'other', wait, `<p class="muted"><span class="spin"></span>${waitBody}</p>`)}${tl(lead)}`;
+    later(() => { $('.r-action', scr).outerHTML = action(2, 'you', ok, `<p class="muted">${okBody}</p><button class="ab" type="button" id="bNx">See the payment details</button>`); $('#bNx').onclick = next; }, 3500);
   };
   const bPay = () => {
     scr.innerHTML = `${page('Trade', `Buy ${fmtBch(st.amount)} BCH`)}${action(2, 'you', 'Send the payment, then mark it as paid', `${shield('The seller\'s coins are locked for you. They can only go to you or back to the seller.')}<p class="r-dead"><b class="mono" id="bT"></b> left to mark as paid</p>${paymentDetails()}<button class="ab" type="button" id="bMark">I've sent the payment</button><span class="r-note">No signature needed</span>`)}`;
@@ -233,7 +238,7 @@ export function startLanding(root) {
   };
   const bReceive = () => {
     scr.innerHTML = `${page('Trade', `Buy ${fmtBch(st.amount)} BCH`)}${action(3, 'other', 'Waiting for the seller to release', `<p class="muted"><span class="spin"></span>You marked the payment as sent. When the seller confirms it, ${fmtBch(st.amount)} BCH go to your wallet.</p>`)}`;
-    later(() => done(`Bought ${fmtBch(st.amount)} BCH`, `The seller released ${fmtBch(st.amount)} BCH to your wallet. You can use them right away: on Bitcoin Cash there is no need to wait for a block.`, 'sell', 'Now try selling'), 2200);
+    later(() => done(`Bought ${fmtBch(st.amount)} BCH`, `The seller released ${fmtBch(st.amount)} BCH to your wallet. You can use them right away.`, 'sell', 'Now try selling'), 2200);
   };
   // Seller screens shared by both ways of selling
   const sWaitPay = () => {

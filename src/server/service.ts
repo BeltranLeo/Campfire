@@ -33,6 +33,9 @@ import {
   computeTradeId,
   createEscrowContract,
   decryptChatMessage,
+  DEPOSIT_SPREAD_SEC,
+  FAST_PAYMENT_MAX_USD,
+  fiatInUsd,
   derivePubkeyFromXpub,
   derivePayoutPkhFromXpub,
   identityFromDefiXpub,
@@ -61,6 +64,7 @@ import {
   settlementMismatch,
   verifySignedContractSpend,
   type FeeRates,
+  type NodeReport,
   type OfferDocument,
   type SignInChallenge,
   type TradeFee,
@@ -230,6 +234,11 @@ function assertNoEndDate(document: Pick<OfferDocument, 'expiresAt'>): void {
   }
 }
 
+// A deposit the buyer cannot pay for yet is looked up at most this often, however many people read the trade.
+const DEPOSIT_CHECK_SEC = 10;
+/** A deposit that is neither in a block nor waiting for one this long after it was sent is not coming back. */
+export const DEPOSIT_LOST_SEC = 24 * 60 * 60;
+
 // How many times a change is tried again when another request saved the same trade in between.
 const MAX_SAVE_ATTEMPTS = 10;
 
@@ -272,6 +281,8 @@ export class CampfireService {
       nowSeconds?: () => number;
       // Delay between escrow lookups after broadcasting a funding transaction (the indexer may lag the mempool).
       fundingLookupDelayMs?: number;
+      // Asks several nodes whether they have a deposit (protocol/depositNodes.ts). Without it every buyer waits for a block.
+      askNodes?: (txid: string) => Promise<NodeReport>;
       sponsorshipLimits?: Partial<SponsorshipLimits>;
       // The token category of format-2 offer markers (protocol section 3.4). Without it only format 1 is accepted.
       offerCategory?: string;
@@ -834,6 +845,9 @@ export class CampfireService {
 
   private sanitizeTrade(trade: StoredTrade, viewerIdentity?: string, isArbiter = false): StoredTrade {
     const copy = structuredClone(trade);
+    // Until the deposit is checked it could be spent another way, so the buyer has nothing to pay to: neither now nor in
+    // a dispute opened before.
+    const unchecked = (copy.status === 'Funded' || copy.status === 'Disputed') && copy.paymentDeadline === undefined;
     const revealedStates = new Set([
       'Funded',
       'Paid',
@@ -844,8 +858,8 @@ export class CampfireService {
       'ResolvedSeller',
       'Refunded',
     ]);
-    // Payment details are revealed only once the funding transaction is seen (section 6).
-    if (!revealedStates.has(copy.status)) {
+    // Payment details are revealed only once the deposit is checked (sections 2.2 and 6).
+    if (!revealedStates.has(copy.status) || (unchecked && !isArbiter)) {
       delete copy.encryptedPaymentDetails;
     }
     // The shared trade key is only visible to the arbiter in a dispute (section 6).
@@ -929,17 +943,22 @@ export class CampfireService {
 
   // Evaluates quote expiry, funding-window expiry and payment-window expiry (lazy evaluation on read/action).
   // If another request changed the trade meanwhile, the deadlines are evaluated again on what it left.
-  private async evaluateDeadlines(trade: StoredTrade): Promise<StoredTrade> {
+  // `fresh` looks a waiting deposit up now, even if it was looked up a moment ago.
+  private async evaluateDeadlines(trade: StoredTrade, fresh = false): Promise<StoredTrade> {
     let current: StoredTrade | null = trade;
     return retryIfChanged(async () => {
       const read: StoredTrade = current ?? (await this.options.storage.getTrade(trade.id)) ?? trade;
       current = null;
-      return this.applyDeadlines(read);
+      return this.applyDeadlines(read, fresh);
     });
   }
 
-  private async applyDeadlines(trade: StoredTrade): Promise<StoredTrade> {
+  private async applyDeadlines(trade: StoredTrade, fresh: boolean): Promise<StoredTrade> {
     const now = this.nowSeconds();
+
+    if (trade.status === 'Funded' && trade.paymentDeadline === undefined) {
+      return this.followDeposit(trade, now, fresh);
+    }
 
     const requestEnds = trade.requestExpiresAt ?? trade.quoteExpiresAt;
     if (trade.status === 'Requested' && requestEnds && now > requestEnds) {
@@ -987,6 +1006,74 @@ export class CampfireService {
     }
 
     return trade;
+  }
+
+  private readonly depositChecks = new Map<string, number>();
+
+  /**
+   * The payment window starts when the deposit is in a block or, for a payment up to FAST_PAYMENT_MAX_USD, when
+   * several nodes have it. Until then the seller could still spend the same coins another way, and nothing would warn
+   * the buyer: nodes make no double-spend proof for the signatures of WizardConnect wallets, which use SIGHASH_UTXOS
+   * (section 2.2).
+   */
+  private async followDeposit(trade: StoredTrade, now: number, fresh: boolean): Promise<StoredTrade> {
+    const checkedAt = this.depositChecks.get(trade.id);
+    if (!fresh && checkedAt !== undefined && now - checkedAt < DEPOSIT_CHECK_SEC) return trade;
+    // A look before the deposit had time to reach the nodes must not put off the one that asks them.
+    if (now - (trade.fundedAt ?? now) >= DEPOSIT_SPREAD_SEC) this.depositChecks.set(trade.id, now);
+
+    const deposit = await this.lookUpDeposit(trade);
+    const seen = deposit === 'waiting' && (await this.seenByNodes(trade, now));
+    if (deposit === 'confirmed' || seen) {
+      const offer = await this.options.storage.getOffer(trade.offerTxid);
+      trade.payableAt = now;
+      if (deposit === 'confirmed') trade.fundingConfirmations = 1;
+      trade.paymentDeadline = now + (offer?.document.paymentWindowSec ?? 3600);
+      trade.updatedAt = now;
+      await this.options.storage.saveTrade(trade);
+      this.depositChecks.delete(trade.id);
+      await this.notify(trade, 'payable');
+    } else if (deposit === 'missing' && now - (trade.fundedAt ?? now) > DEPOSIT_LOST_SEC) {
+      // The coins went elsewhere. No window is running that would end the trade, so it ends here: nobody has paid.
+      trade.status = 'Dropped';
+      trade.updatedAt = now;
+      await this.options.storage.saveTrade(trade);
+      this.depositChecks.delete(trade.id);
+    }
+    return trade;
+  }
+
+  /** Whether a small payment can go ahead before a block: the deposit had time to spread and every node asked has it. */
+  private async seenByNodes(trade: StoredTrade, now: number): Promise<boolean> {
+    if (trade.waitsForBlock !== false || !trade.fundingTxid || !this.options.askNodes) return false;
+    if (now - (trade.fundedAt ?? now) < DEPOSIT_SPREAD_SEC) return false;
+    return (await this.options.askNodes(trade.fundingTxid)).clear;
+  }
+
+  /** Whether the payment is too large to be made before a block has the deposit. One that cannot be valued is. */
+  private async mustWaitForBlock(trade: StoredTrade): Promise<boolean> {
+    try {
+      const { price } = await this.options.oracle.createQuote(`PUSD/${trade.fiat}`);
+      return !(fiatInUsd(trade.fiatAmount, price) <= FAST_PAYMENT_MAX_USD);
+    } catch {
+      return true;
+    }
+  }
+
+  /** Where the deposit is, from the history of the escrow address. `unknown` when the chain gave no answer. */
+  private async lookUpDeposit(trade: StoredTrade): Promise<'confirmed' | 'waiting' | 'missing' | 'unknown'> {
+    const provider = this.options.provider as NetworkProvider & Partial<WithHistory>;
+    if (typeof provider.performRequest !== 'function' || !trade.escrowAddress) return 'unknown';
+    try {
+      const history = await provider.performRequest('blockchain.address.get_history', trade.escrowAddress);
+      if (!Array.isArray(history)) return 'unknown';
+      const deposit = (history as { tx_hash?: unknown; height?: unknown }[]).find((h) => h.tx_hash === trade.fundingTxid);
+      if (!deposit) return 'missing';
+      // 0, or -1 when it spends another unconfirmed transaction, until a block has it.
+      return typeof deposit.height === 'number' && deposit.height > 0 ? 'confirmed' : 'waiting';
+    } catch {
+      return 'unknown';
+    }
   }
 
   private async broadcastStoredVerdict(trade: StoredTrade, now: number): Promise<StoredTrade> {
@@ -1561,8 +1648,7 @@ export class CampfireService {
   }
 
   // Nothing here takes the caller's word for the chain: the deposit is looked up at the escrow address, and how many
-  // confirmations it has is not accepted from the request. A client that said "1 confirmation" turned off the buyer's
-  // double-spend watch.
+  // confirmations it has is not accepted from the request: the buyer pays on that answer (followDeposit).
   async confirmFunding(params: {
     idOrTradeId: string;
     fundingTxHex?: string;
@@ -1677,8 +1763,7 @@ export class CampfireService {
       throw new Error('The seller must send the encrypted payment details with the deposit');
     }
 
-    const offer = await this.options.storage.getOffer(trade.offerTxid);
-    const paymentWindowSec = offer?.document.paymentWindowSec ?? 3600;
+    const waitsForBlock = await this.mustWaitForBlock(trade);
     const now = this.nowSeconds();
 
     const deposit = matchingUtxo;
@@ -1698,8 +1783,8 @@ export class CampfireService {
       t.fundingTxid = deposit.txid;
       t.fundingVout = deposit.vout;
       t.fundedAt = now;
-      t.paymentDeadline = now + paymentWindowSec;
       t.fundingConfirmations = 0;
+      t.waitsForBlock = waitsForBlock;
       t.updatedAt = now;
       return true;
     });
@@ -1716,12 +1801,15 @@ export class CampfireService {
       if (!trade) {
         throw new Error('Trade not found');
       }
-      trade = await this.evaluateDeadlines(trade);
       if (trade.buyerIdentity !== params.buyerIdentity) {
         throw new Error('Only the buyer can mark the fiat payment as sent');
       }
+      trade = await this.evaluateDeadlines(trade, true);
       if (trade.status !== 'Funded') {
         throw new Error(`Trade cannot be marked as paid in state "${trade.status}"`);
+      }
+      if (trade.paymentDeadline === undefined) {
+        throw new Error('The deposit has not been checked yet. Do not pay until Campfire says you can.');
       }
       const now = this.nowSeconds();
       trade.status = 'Paid';

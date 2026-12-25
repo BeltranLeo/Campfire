@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ChainProvider } from './chain-provider.js';
 import { MockNetworkProvider, Network, SignatureTemplate, TransactionBuilder, randomUtxo } from 'cashscript';
 import {
   binToHex,
@@ -87,7 +88,7 @@ async function setup(options?: {
 }) {
   let now = 1_794_900_000;
   const nowSeconds = () => now;
-  const provider = new MockNetworkProvider();
+  const provider = new ChainProvider();
   provider.network = Network.MAINNET;
   const oracle = new OracleService({
     privateKey: sha256.hash(utf8ToBin('buyoffer-oracle')),
@@ -305,7 +306,10 @@ describe('Buy offers published and paid for by the service', () => {
     });
     expect(changed.status).toBe(400);
     expect(changed.data.error).toMatch(/cannot change/);
-    expect(await decryptPaymentDetails(buyerSession.privateKey, sellerSession.publicKey, funded.data.trade.encryptedPaymentDetails!)).toBe(
+    // The buyer gets the details once a block has the deposit, not with the deposit.
+    expect(funded.data.trade.encryptedPaymentDetails).toBeUndefined();
+    const confirmed = (await ctx.service.getTrade(trade.id))!;
+    expect(await decryptPaymentDetails(buyerSession.privateKey, sellerSession.publicKey, confirmed.encryptedPaymentDetails!)).toBe(
       'CBU 0000003100012345678901',
     );
 

@@ -4,6 +4,7 @@
 import { binToHex } from '@bitauth/libauth';
 import type { NetworkProvider } from 'cashscript';
 import { deriveSharedTradeKey } from '../protocol/crypto.js';
+import type { NodeReport } from '../protocol/depositNodes.js';
 import { buildCancelRequest, createEscrowContract, matchesEscrowFunding, type WalletContractSpendRequest } from '../protocol/escrow.js';
 import { verifyDerivedPayoutPkh, verifyDerivedPubkey } from '../protocol/keys.js';
 import { computeFiatAmount, computeTradeId, verifyPriceQuote, type TradeTerms } from '../protocol/trades.js';
@@ -130,6 +131,56 @@ function actor(status: TradeState, side: 'sell' | 'buy'): 'buyer' | 'seller' | '
   }
 }
 
+/**
+ * The deposit was sent and is still being checked: by several nodes for a small payment, by a block for the others.
+ * Until then the seller could spend the same coins another way, so the buyer cannot pay, does not see the payment
+ * details, and has no window running.
+ */
+export const depositPending = (trade: Pick<Trade, 'status' | 'paymentDeadline'>): boolean =>
+  trade.status === 'Funded' && trade.paymentDeadline === undefined;
+
+/** The nodes agree within seconds. When they have not after this long, the page tells the buyer to expect a block. */
+export const QUICK_CHECK_SEC = 60;
+
+/** A small payment whose deposit is likely to be cleared in seconds, not by a block. */
+export const quickCheck = (trade: Pick<Trade, 'waitsForBlock' | 'fundedAt'>, now = Date.now() / 1000): boolean =>
+  trade.waitsForBlock === false && now - (trade.fundedAt ?? 0) < QUICK_CHECK_SEC;
+
+export type DepositState =
+  /** The chain has not answered. */
+  | 'unknown'
+  /** Several nodes are being asked. */
+  | 'asking'
+  /** Only a block will do: the payment is large, or the nodes did not agree. */
+  | 'waiting'
+  /** Not in a block, but every node asked has it, and the payment is small enough for that. */
+  | 'seen'
+  | 'confirmed';
+
+/** The buyer pays only for a deposit this browser cleared. */
+export const canPayFor = (deposit: DepositState): boolean => deposit === 'seen' || deposit === 'confirmed';
+
+/** What this browser found out about the deposit. */
+export function depositState(
+  trade: Pick<Trade, 'waitsForBlock' | 'fundedAt'>,
+  confirmations: number | undefined,
+  nodes: NodeReport | undefined,
+  now = Date.now() / 1000,
+): DepositState {
+  if ((confirmations ?? 0) > 0) return 'confirmed';
+  if (trade.waitsForBlock === false) {
+    if (nodes?.clear) return 'seen';
+    return !nodes || quickCheck(trade, now) ? 'asking' : 'waiting';
+  }
+  return confirmations === undefined ? 'unknown' : 'waiting';
+}
+
+/** How long the buyer has to pay, in seconds. The window runs from when the deposit was cleared; on older trades, from the deposit. */
+export function paymentWindowSec(trade: Pick<Trade, 'paymentDeadline' | 'payableAt' | 'fundedAt'>): number | undefined {
+  const start = trade.payableAt ?? trade.fundedAt;
+  return trade.paymentDeadline === undefined || start === undefined ? undefined : trade.paymentDeadline - start;
+}
+
 /** Whose move an open trade waits for, seen by `role`. */
 export function turnOf(status: TradeState, role: Role, side: 'sell' | 'buy'): Turn | undefined {
   const who = actor(status, side);
@@ -143,7 +194,7 @@ export function turnOf(status: TradeState, role: Role, side: 'sell' | 'buy'): Tu
  * view adds a step for accepting before the deposit and words every step as "you".
  */
 export function timeline(trade: Trade, role: Role, amount: string): Step[] {
-  const turn = turnOf(trade.status, role, trade.side ?? 'sell');
+  const turn = depositPending(trade) ? 'other' : turnOf(trade.status, role, trade.side ?? 'sell');
   return storySteps(trade, role, amount).map((step) => (step.state === 'current' ? { ...step, turn } : step));
 }
 
@@ -419,8 +470,9 @@ export function checkBuyRequest(trade: Trade, offer: Pick<OfferDocument, 'side' 
 }
 
 function windowNote(trade: Trade): string | undefined {
-  if (trade.paymentDeadline === undefined || trade.fundedAt === undefined) return undefined;
-  return text().trade.paymentWindow(Math.round((trade.paymentDeadline - trade.fundedAt) / 60));
+  if (depositPending(trade)) return text().trade.afterCheck;
+  const windowSec = paymentWindowSec(trade);
+  return windowSec === undefined ? undefined : text().trade.paymentWindow(Math.round(windowSec / 60));
 }
 
 // --- The browser's own check of the escrow ---

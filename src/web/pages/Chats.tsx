@@ -16,7 +16,7 @@ import { formatAmount, formatFiatAmount } from '../format';
 import { DESK_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
 import { usePoll } from '../hooks/usePoll';
 import { readSessionKey } from '../take';
-import { roleOf } from '../trade';
+import { depositPending, roleOf } from '../trade';
 import { useWallet } from '../wallet';
 import { useMessages } from '../lang';
 import type { Messages } from '../messages';
@@ -251,7 +251,7 @@ function ChatPane({ entry }: { entry: ChatEntry }) {
               {t.dealing(role, formatAmount(trade.amount, asset), formatFiatAmount(trade.fiatAmount, trade.fiat))}
             </span>
             <span>
-              <StatusPill state={trade.status} role={role} side={trade.side} />
+              <StatusPill state={trade.status} role={role} side={trade.side} confirming={depositPending(trade)} />
             </span>
           </div>
           {/* Invented copy */}

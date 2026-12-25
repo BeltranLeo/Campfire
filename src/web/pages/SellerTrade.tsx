@@ -50,7 +50,7 @@ import {
   type SealedDetails,
 } from '../seller';
 import { browserStore, commitSession, generateSessionKeyPair, loadPendingSession, payoutAddress, readSessionKey, savePendingSession } from '../take';
-import { RELEASE_CHECKS, TradeActionError, actionProgress, disputeKeyHex, releaseReady, requestEnded, requestWindow, signedPayoutPkh, type ReleaseCheck } from '../trade';
+import { RELEASE_CHECKS, TradeActionError, actionProgress, depositPending, disputeKeyHex, paymentWindowSec, quickCheck, releaseReady, requestEnded, requestWindow, signedPayoutPkh, type ReleaseCheck } from '../trade';
 import { ConfirmNewPrice, WaitingNewPrice } from '../components/NewPrice';
 import { freshWalletScan, refreshWalletCoins, useWalletCoins } from '../walletCoins';
 import { WalletDeclined, useWallet } from '../wallet';
@@ -518,7 +518,7 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
           </Button>
         }
       >
-        <PaymentFieldsForm fields={fields} fiat={trade.fiat} onChange={setFields} title={t.howToPay} hideTitle foldNote saved={savedDetails !== null} hint={t.sealedHint(isBch)} />
+        <PaymentFieldsForm fields={fields} fiat={trade.fiat} onChange={setFields} title={t.howToPay} hideTitle foldNote saved={savedDetails !== null} hint={t.sealedHint} />
       </StepCard>
     );
   }
@@ -643,11 +643,17 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
             </Button>
           }
         >
-          <p className="cf-small cf-muted">{t.youLockShown(deposit, breakdown, isBch)}</p>
+          <p className="cf-small cf-muted">{t.youLockShown(deposit, breakdown)}</p>
         </StepCard>
       );
     case 'Funded': {
-      const windowSec = trade.paymentDeadline && trade.fundedAt ? trade.paymentDeadline - trade.fundedAt : 0;
+      if (depositPending(trade)) {
+        return (
+          <StepCard {...card} turn="other" turnLabel={turnLabel('other', frame.name)} title={quickCheck(trade) ? t.askingNodes : t.waitingBlock} alert={failure} footer={problem(s.problem)}>
+            <p className="cf-small cf-muted">{quickCheck(trade) ? t.askingNodesBody : t.waitingBlockBody}</p>
+          </StepCard>
+        );
+      }
       return (
         <StepCard
           {...card}
@@ -659,7 +665,7 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
           status={
             <StatusLine
               tone="verified"
-              deadline={trade.paymentDeadline && <StepDeadline deadline={trade.paymentDeadline} windowSec={windowSec} label={s.left} />}
+              deadline={trade.paymentDeadline && <StepDeadline deadline={trade.paymentDeadline} windowSec={paymentWindowSec(trade) ?? 0} label={s.left} />}
             >
               {t.onlyBuyerOrYou(isBch)}
             </StatusLine>
@@ -982,7 +988,7 @@ export function SellerDetailsNotes({ trade, amount, fiat }: { trade: Trade; amou
         <>
           <p className="cf-small cf-muted">{t.nothingLockedYet}</p>
           <h3 className="cf-heading">{t.whatAccepting}</h3>
-          <p className="cf-small cf-muted">{t.acceptingBody(deposit, breakdown, isBch)}</p>
+          <p className="cf-small cf-muted">{t.acceptingBody(deposit, breakdown)}</p>
           <FeeNote fees={trade.fees} paidBack={Boolean(trade.buyerFeeBps)} />
           {trade.quote && <p className="cf-small cf-muted">{t.priceSigned}</p>}
           <RequestTechnical trade={trade} />

@@ -4,6 +4,7 @@ export * from './trades.js';
 export * from './crypto.js';
 export * from './chatImage.js';
 export * from './escrow.js';
+export * from './depositNodes.js';
 export * from './fees.js';
 export * from './signin.js';
 export * from './marker.js';

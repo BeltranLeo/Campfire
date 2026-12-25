@@ -48,12 +48,12 @@ const en = {
     'Each offer names an arbiter, and the buyer accepts it when taking the offer. Today Campfire is the arbiter, but the protocol lets an offer name any arbiter and any price oracle by its key. The arbiter only steps in if one of the two opens a dispute, and can only choose between them: it signs a decision, never a transaction, and can never keep the coins.',
   wrongAuto:
     'If the buyer does not mark the trade as paid before the payment window ends, the arbiter returns the coins to the seller automatically.',
-  zeroConfTitle: 'No waiting for blocks',
-  zeroConfTag: '0-conf with DSProofs',
-  zeroConf1:
-    'On Bitcoin Cash a payment can be trusted seconds after it reaches the network. When the seller locks the coins, the deposit is in every node’s memory almost at once, before it is in a block: zero confirmations, or 0-conf.',
-  zeroConf2: (seconds: number) =>
-    `If anyone tries to spend the same coins twice, Bitcoin Cash nodes broadcast a double-spend proof (DSProof) within seconds. The buyer’s browser asks for one. After ${seconds} quiet seconds the deposit is safe to act on, so the buyer can pay right away. If a proof appears, the page says not to pay. The coins the buyer receives are usable right away too.`,
+  checkTitle: 'When it is safe to pay',
+  checkTag: 'seconds or one block',
+  check1:
+    'When the seller locks the coins, the deposit reaches the network within seconds, but it is final only once it is in a block. Until then a dishonest seller could spend the same coins another way. So the buyer sees the payment details, and the time to pay starts, only after a check. Up to 50 USD, several nodes run by different people must all have the deposit: about 10 seconds. Above that, or if any of them does not have it, the buyer waits for a block: about 10 minutes on average, sometimes longer.',
+  check2:
+    'The nodes make fraud harder, not impossible: a transaction handed straight to a miner would not show in them. That is why there is a limit. The buyer’s browser does this check itself, without taking Campfire’s word for it. The coins the buyer receives are usable right away.',
   privacyTitle: 'Privacy',
   privacy: [
     'Connecting a wallet is the only sign-in. There are no accounts, passwords or e-mail addresses.',
@@ -144,12 +144,12 @@ const es: typeof en = {
     'Cada oferta nombra un árbitro, y el comprador lo acepta al tomar la oferta. Hoy el árbitro es Campfire, pero el protocolo permite que una oferta nombre a cualquier árbitro y a cualquier oráculo de precios por su clave. El árbitro solo interviene si uno de los dos abre una disputa, y solo puede elegir entre ellos: firma una decisión, nunca una transacción, y nunca puede quedarse con las monedas.',
   wrongAuto:
     'Si el comprador no marca la operación como pagada antes de que termine el plazo de pago, el árbitro le devuelve las monedas al vendedor automáticamente.',
-  zeroConfTitle: 'Sin esperar bloques',
-  zeroConfTag: '0-conf con DSProofs',
-  zeroConf1:
-    'En Bitcoin Cash se puede confiar en un pago segundos después de que llega a la red. Cuando el vendedor bloquea las monedas, el depósito está en la memoria de todos los nodos casi de inmediato, antes de entrar en un bloque: cero confirmaciones, o 0-conf.',
-  zeroConf2: (seconds) =>
-    `Si alguien intenta gastar las mismas monedas dos veces, los nodos de Bitcoin Cash difunden una prueba de doble gasto (DSProof) en segundos. El navegador del comprador la busca. Tras ${seconds} segundos sin novedades, ya se puede confiar en el depósito, así que el comprador puede pagar enseguida. Si aparece una prueba, la página le dice que no pague. Las monedas que recibe el comprador también se pueden usar enseguida.`,
+  checkTitle: 'Cuándo se puede pagar',
+  checkTag: 'segundos o un bloque',
+  check1:
+    'Cuando el vendedor bloquea las monedas, el depósito llega a la red en segundos, pero solo es definitivo cuando entra en un bloque. Hasta entonces, un vendedor deshonesto podría gastar esas mismas monedas de otra forma. Por eso el comprador ve los datos de pago, y empieza a correr su plazo, recién después de una comprobación. Hasta 50 USD, varios nodos de distintas personas tienen que tener todos el depósito: unos 10 segundos. Por encima de ese monto, o si alguno no lo tiene, el comprador espera un bloque: unos 10 minutos en promedio, a veces más.',
+  check2:
+    'Los nodos dificultan el fraude, pero no lo impiden: no verían una transacción entregada directamente a un minero. Por eso hay un límite. El navegador del comprador hace esta comprobación por su cuenta, sin confiar en la palabra de Campfire. Las monedas que recibe el comprador se pueden usar enseguida.',
   privacyTitle: 'Privacidad',
   privacy: [
     'Conectar una billetera es el único inicio de sesión. No hay cuentas, contraseñas ni correos electrónicos.',

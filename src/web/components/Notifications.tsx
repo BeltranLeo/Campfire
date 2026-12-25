@@ -23,7 +23,8 @@ import {
   type Snapshot,
 } from '../notifications';
 import { readSessionKey } from '../take';
-import { roleOf } from '../trade';
+import { readConfirmations } from '../hooks/useConfirmations';
+import { depositPending, quickCheck, roleOf } from '../trade';
 import { useLang, useMessages } from '../lang';
 import { disablePush, enablePush, onPushSignal, pushActive } from '../push';
 
@@ -37,6 +38,10 @@ import { disablePush, enablePush, onPushSignal, pushActive } from '../push';
 const CHECK_MS = 5_000;
 /** A read that failed after a deadline is tried again at most this often. */
 const RETRY_MS = 10_000;
+/** How often to read a trade whose deposit is being checked by several nodes. */
+const QUICK_CHECK_MS = 10_000;
+/** How often to ask the chain, not the service, whether a deposit got its first block. */
+const BLOCK_CHECK_MS = 60_000;
 /** How long the list of offers may be held to tell whether this person has one open. */
 const OWN_OFFERS_AGE_MS = 10 * 60_000;
 /** The events that ask this person to do something: these ping and raise a system notification. */
@@ -111,10 +116,32 @@ export function NotificationsProvider({ identity, children }: { identity: string
       return now - triedAt >= RETRY_MS && deadlinePassed(trades, readAt, now);
     };
 
+    // Nobody acts when a deposit is cleared, so no push tells of it, and the service only looks when a trade is read. A
+    // small payment takes seconds, so its trade is simply read again. For one that waits for a block, either
+    // party's page, even hidden, asks the chain, which costs the database nothing, and reads the trades once it knows:
+    // that read starts the payment window and sends the buyer the push.
+    let blockCheckedAt = 0;
+    const depositMayBeCleared = async () => {
+      const waiting = Object.values(snapshotRef.current?.trades ?? {}).filter(depositPending);
+      const quick = waiting.some((t) => quickCheck(t));
+      if (waiting.length === 0 || Date.now() - blockCheckedAt < (quick ? QUICK_CHECK_MS : BLOCK_CHECK_MS)) return false;
+      blockCheckedAt = Date.now();
+      if (quick) return true;
+      const found = await Promise.all(waiting.map((t) => (t.fundingTxid ? readConfirmations(t.fundingTxid).catch(() => 0) : 0)));
+      return found.some((n) => n > 0);
+    };
+
     const schedule = () => {
       clearTimeout(timer);
       if (stopped) return;
-      timer = setTimeout(() => (due() ? void tick() : schedule()), CHECK_MS);
+      timer = setTimeout(async () => {
+        if (due()) return void tick();
+        if (await depositMayBeCleared()) {
+          forgetSharedReads();
+          return void tick();
+        }
+        schedule();
+      }, CHECK_MS);
     };
 
     async function tick() {

@@ -1,13 +1,18 @@
 // How many blocks a transaction has, asked of the chain from this browser.
 //
-// The server records the deposit once, with 0 confirmations, and does not follow it into a block, so its number
-// is stale as soon as a block is found. The page asks an Electrum server instead: a verbose transaction carries
-// `confirmations`, and one still in the mempool has none (0).
+// The buyer pays on this answer, so it does not come from the service. The page asks an Electrum server: a verbose
+// transaction carries `confirmations`, and one still in the mempool has none (0).
 
 import { useEffect, useState } from 'react';
 import { electrum } from '../electrum';
 
 const RECHECK_MS = 30_000;
+
+/** The confirmations of a transaction: 0 while it waits for a block. Rejects when the chain cannot be asked. */
+export async function readConfirmations(txid: string): Promise<number> {
+  const tx = (await electrum().performRequest('blockchain.transaction.get', txid, true)) as { confirmations?: number } | null;
+  return tx?.confirmations ?? 0;
+}
 
 /**
  * The confirmations of `txid`, or `undefined` until the chain has answered (or when it cannot be asked). While
@@ -23,9 +28,8 @@ export function useConfirmations(txid: string | undefined, follow: boolean): num
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ask = async () => {
       try {
-        const tx = (await electrum().performRequest('blockchain.transaction.get', txid, true)) as { confirmations?: number } | null;
+        const n = await readConfirmations(txid);
         if (!current) return;
-        const n = tx?.confirmations ?? 0;
         setConfirmations(n);
         if (follow && n === 0) timer = setTimeout(ask, RECHECK_MS);
       } catch {

@@ -50,8 +50,7 @@ const en = {
   contractOnly: 'The contract can only pay the buyer or return the coins to you. Campfire cannot move them.',
   leftToLockThen: (isBch: boolean) => `left to lock ${isBch ? 'the BCH' : 'the coins'}. After that the trade is dropped.`,
   howToPay: 'How the buyer should pay you',
-  sealedHint: (isBch: boolean): string =>
-    `Encrypted in your browser for this buyer only. Shown once ${isBch ? 'the BCH is' : 'the coins are'} locked. Campfire cannot read it.`,
+  sealedHint: 'Encrypted in your browser for this buyer only. Shown once the deposit is checked. Campfire cannot read it.',
   youLock: (deposit: string, breakdown: string) => `You lock ${deposit}: ${breakdown}`,
   lockForTrade: (label: string) => `Lock ${label} for this trade`,
   // A request on a sell offer
@@ -62,15 +61,19 @@ const en = {
   expiredBody: 'The signed quote ran out. The request is dropped and nothing was locked.',
   acceptAndLock: (label: string) => `Accept and lock ${label}`,
   whatAccepting: 'What accepting does',
-  acceptingBody: (deposit: string, breakdown: string, isBch: boolean) =>
-    `Accepting locks ${deposit} in the escrow right away: ${breakdown} It can only go to the buyer or back to you. Your payment details are shown to the buyer once ${isBch ? 'the BCH is' : 'the coins are'} locked.`,
+  acceptingBody: (deposit: string, breakdown: string) =>
+    `Accepting locks ${deposit} in the escrow right away: ${breakdown} It can only go to the buyer or back to you. Your payment details are shown to the buyer once the deposit is checked.`,
   priceSigned: 'The price is signed by the oracle. The signature is checked again before you lock.',
   // Accepted
   leftToLockOrDrop: 'left to lock. If you do not lock in time the trade is dropped and nothing is charged.',
-  youLockShown: (deposit: string, breakdown: string, isBch: boolean) =>
-    `You lock ${deposit}: ${breakdown} Your payment details are shown to the buyer once ${isBch ? 'the BCH is' : 'the coins are'} locked.`,
+  youLockShown: (deposit: string, breakdown: string) =>
+    `You lock ${deposit}: ${breakdown} Your payment details are shown to the buyer once the deposit is checked.`,
   lock: (label: string) => `Lock ${label}`,
   // Funded
+  askingNodes: 'Checking your deposit',
+  askingNodesBody: 'Several independent nodes are asked whether they have it, about 10 seconds. Then the buyer sees your payment details and their time to pay starts.',
+  waitingBlock: 'Waiting for a block to confirm your deposit',
+  waitingBlockBody: 'It usually takes about 10 minutes, sometimes longer. Then the buyer sees your payment details and their time to pay starts.',
   waitingPayment: "Waiting for the buyer's payment",
   onlyBuyerOrYou: (isBch: boolean) => `${isBch ? 'The BCH is' : 'The coins are'} locked. It can only go to the buyer or back to you.`,
   leftForBuyerPay: 'left for the buyer to pay. After that the arbiter returns the coins to you.',
@@ -217,8 +220,7 @@ const es: typeof en = {
   contractOnly: 'El contrato solo puede pagarle al comprador o devolverte las monedas. Campfire no puede moverlas.',
   leftToLockThen: (isBch) => `para bloquear ${isBch ? 'los BCH' : 'las monedas'}. Después, la operación queda sin efecto.`,
   howToPay: 'Cómo debe pagarte el comprador',
-  sealedHint: (isBch) =>
-    `Se cifra en tu navegador solo para este comprador. Se muestra cuando ${isBch ? 'los BCH estén bloqueados' : 'las monedas estén bloqueadas'}. Campfire no puede leerlo.`,
+  sealedHint: 'Se cifra en tu navegador solo para este comprador. Se muestra cuando el depósito esté comprobado. Campfire no puede leerlo.',
   youLock: (deposit, breakdown) => `Bloqueas ${deposit}: ${breakdown}`,
   lockForTrade: (label) => `Bloquear ${label} para esta operación`,
   acceptBuyer: 'Aceptar a este comprador',
@@ -228,13 +230,17 @@ const es: typeof en = {
   expiredBody: 'La cotización firmada venció. La solicitud queda sin efecto y no se bloqueó nada.',
   acceptAndLock: (label) => `Aceptar y bloquear ${label}`,
   whatAccepting: 'Qué implica aceptar',
-  acceptingBody: (deposit, breakdown, isBch) =>
-    `Al aceptar, se bloquean de inmediato ${deposit} en la garantía: ${breakdown} Solo pueden ir al comprador o volver a ti. Tus datos de pago se le muestran al comprador cuando ${isBch ? 'los BCH estén bloqueados' : 'las monedas estén bloqueadas'}.`,
+  acceptingBody: (deposit, breakdown) =>
+    `Al aceptar, se bloquean de inmediato ${deposit} en la garantía: ${breakdown} Solo pueden ir al comprador o volver a ti. Tus datos de pago se le muestran al comprador cuando el depósito esté comprobado.`,
   priceSigned: 'El precio lo firma el oráculo. La firma se vuelve a revisar antes de que bloquees.',
   leftToLockOrDrop: 'para bloquear. Si no bloqueas a tiempo, la operación queda sin efecto y no se cobra nada.',
-  youLockShown: (deposit, breakdown, isBch) =>
-    `Bloqueas ${deposit}: ${breakdown} Tus datos de pago se le muestran al comprador cuando ${isBch ? 'los BCH estén bloqueados' : 'las monedas estén bloqueadas'}.`,
+  youLockShown: (deposit, breakdown) =>
+    `Bloqueas ${deposit}: ${breakdown} Tus datos de pago se le muestran al comprador cuando el depósito esté comprobado.`,
   lock: (label) => `Bloquear ${label}`,
+  askingNodes: 'Comprobando tu depósito',
+  askingNodesBody: 'Les preguntamos a varios nodos independientes si lo tienen: unos 10 segundos. Después, el comprador ve tus datos de pago y empieza a correr su plazo para pagar.',
+  waitingBlock: 'Esperando que un bloque confirme tu depósito',
+  waitingBlockBody: 'Suele tardar unos 10 minutos, a veces más. Después, el comprador ve tus datos de pago y empieza a correr su plazo para pagar.',
   waitingPayment: 'Esperando el pago del comprador',
   onlyBuyerOrYou: (isBch) =>
     `${isBch ? 'Los BCH están bloqueados' : 'Las monedas están bloqueadas'}. Solo pueden ir al comprador o volver a ti.`,

@@ -298,6 +298,10 @@ export interface Trade extends TradeSummary {
   fundingVout?: number;
   fundingConfirmations?: number;
   fundedAt?: number;
+  /** The payment is too large to be made before a block has the deposit. Missing on older trades: they wait too. */
+  waitsForBlock?: boolean;
+  /** When the service let the buyer pay (in a block, or seen by several nodes): the payment window runs from here. */
+  payableAt?: number;
   paymentDeadline?: number;
   paidAt?: number;
   disputedBy?: 'buyer' | 'seller';
@@ -338,6 +342,7 @@ export type PublicTrade = Pick<
   | 'fundingVout'
   | 'fundingConfirmations'
   | 'fundedAt'
+  | 'payableAt'
   | 'paymentDeadline'
   | 'paidAt'
   | 'disputedAt'

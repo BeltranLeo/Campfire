@@ -27,7 +27,6 @@ import {
   describeMargin,
   formatAmount,
   formatBch,
-  formatClock,
   formatDate,
   formatDateTime,
   formatFiat,
@@ -37,6 +36,8 @@ import {
 } from '../format';
 import { useCompletedWith } from '../hooks/useCompletedWith';
 import { useConfirmations } from '../hooks/useConfirmations';
+import type { NodeReport } from '../../protocol/depositNodes.js';
+import { useDepositNodes } from '../hooks/useDepositNodes';
 import { otherParty } from '../mytrades';
 import { usePoll } from '../hooks/usePoll';
 import { useTradeAction } from '../hooks/useTradeAction';
@@ -64,8 +65,12 @@ import {
   type PaymentDetailsView,
   type Role,
   type Step,
+  depositPending,
+  canPayFor,
+  depositState,
+  type DepositState,
+  paymentWindowSec,
 } from '../trade';
-import { DSPROOF_WATCH_SEC, useDoubleSpendWatch, type DoubleSpendState } from '../dsproof';
 import { WalletDeclined, useWallet } from '../wallet';
 import { useMessages } from '../lang';
 import { MESSAGES, text } from '../messages';
@@ -126,8 +131,8 @@ function TradeView({
   role: Role;
   onUpdate: (t: Trade) => void;
   reload: () => void;
-  /** /dev/steps only: a passed escrow check and a quiet double-spend watch, which a sample trade cannot get. */
-  preview?: { check: EscrowCheck; ds: DoubleSpendState };
+  /** /dev/steps only: a passed escrow check and the deposit's confirmations, which a sample trade cannot get. */
+  preview?: { check: EscrowCheck; confirmations: number; nodes?: NodeReport };
 }) {
   const config = useConfig();
   const wallet = useWallet();
@@ -170,15 +175,23 @@ function TradeView({
     // Re-check when the deposit or the state changes, or on a retry; not on every poll.
   }, [trade.tradeId, trade.fundingTxid, trade.status, receiveXpub, attempt]);
 
-  // The deposit's confirmations come from the chain, not from the trade record: the server stores 0 when it sees the
-  // deposit and never follows it into a block. Until the chain answers the count is unknown and shown nowhere.
-  const confirmations = useConfirmations(trade.fundingTxid, !isFinal(trade));
+  // The deposit is looked up from here, not taken from the trade record: the buyer pays once this browser, and not only
+  // the service, sees it in a block or, for a small payment, in several nodes.
+  const counted = useConfirmations(trade.fundingTxid, !isFinal(trade));
+  const confirmations = preview ? preview.confirmations : counted;
   const onChain: Trade = { ...trade, fundingConfirmations: confirmations };
-  // A deposit still in the mempool (or not looked up yet) is watched for double-spend proofs until it is in a block.
-  const zeroConf = (trade.status === 'Funded' || trade.status === 'Paid') && (confirmations ?? 0) === 0;
-  const watched = useDoubleSpendWatch(trade.fundingTxid, trade.fundedAt, zeroConf);
+  const asked = useDepositNodes(trade.fundingTxid, trade.fundedAt, !preview && trade.status === 'Funded' && trade.waitsForBlock === false && !((confirmations ?? 0) > 0));
+  const nodes = preview ? preview.nodes : asked;
+  const deposit = depositState(trade, confirmations, nodes);
+  // This browser cleared it first: reading the trade again makes the service look, which starts the payment window.
+  const serviceBehind = depositPending(trade) && canPayFor(deposit);
+  useEffect(() => {
+    if (!serviceBehind) return;
+    reload();
+    const timer = setInterval(reload, 10_000);
+    return () => clearInterval(timer);
+  }, [serviceBehind, reload]);
   const check = preview ? preview.check : checked;
-  const ds = preview ? preview.ds : watched;
   // The chat sits in a tab or a sheet: what it has not shown yet is counted on the button that opens it, and a link
   // from /chats (?chat) opens it.
   const [unread, setUnread] = useState(0);
@@ -200,9 +213,9 @@ function TradeView({
       <div className="st-details">
         <PartyLine trade={trade} view={view} />
         {view === 'buyer' && trade.fundingTxid && !isFinal(trade) && <p className="cf-small cf-muted">{t.lockedForYou}</p>}
-        {trade.status === 'Funded' && trade.paymentDeadline && trade.fundedAt && (
+        {trade.status === 'Funded' && trade.paymentDeadline && (
           <p className="cf-small cf-muted">
-            <Countdown deadline={trade.paymentDeadline} windowSec={trade.paymentDeadline - trade.fundedAt} size="sm" />{' '}
+            <Countdown deadline={trade.paymentDeadline} windowSec={paymentWindowSec(trade) ?? 0} size="sm" />{' '}
             {view === 'buyer' ? t.leftToMark : m.seller.leftForBuyerPay}
           </p>
         )}
@@ -211,7 +224,7 @@ function TradeView({
           <h2 className="cf-heading">{m.steps.progress}</h2>
           <Timeline steps={timeline(onChain, view, amount)} />
         </section>
-        <OnChainDetails trade={onChain} asset={asset} amount={amount} fiat={fiat} payout={payout} check={check} ds={ds} view={view} />
+        <OnChainDetails trade={onChain} asset={asset} amount={amount} fiat={fiat} payout={payout} check={check} seenBy={deposit === 'seen' ? nodes?.seen : undefined} view={view} />
       </div>
     );
     return (
@@ -230,7 +243,7 @@ function TradeView({
             ) : isFinal(trade) ? (
               <BuyerResult trade={trade} amount={amount} payout={payout} frame={frame} />
             ) : (
-              <BuyerAction trade={onChain} amount={amount} fiat={fiat} check={check} ds={ds} frame={frame} onUpdate={onUpdate} reload={reload} />
+              <BuyerAction trade={onChain} amount={amount} fiat={fiat} check={check} deposit={deposit} seenBy={nodes?.seen ?? 0} frame={frame} onUpdate={onUpdate} reload={reload} />
             )
           }
           support={
@@ -258,7 +271,7 @@ function TradeView({
               (trade.public ? amount : tradeTitle(trade.status, view, amount, fiat))}
           </h1>
           <div className="cf-row">
-            <StatusPill state={trade.status} role={view} side={trade.side} />
+            <StatusPill state={trade.status} role={view} side={trade.side} confirming={depositPending(trade)} />
             {trade.fundingTxid ? (
               <ProvenanceTag kind="chain">{t.realEscrow}</ProvenanceTag>
             ) : (
@@ -273,7 +286,7 @@ function TradeView({
         <ProgressCard steps={timeline(onChain, view, amount)} final={isFinal(trade)} open={view === 'visitor' && isFinal(trade)} />
 
 
-        <OnChainDetails trade={onChain} asset={asset} amount={amount} fiat={fiat} payout={payout} check={check} ds={ds} view={view} />
+        <OnChainDetails trade={onChain} asset={asset} amount={amount} fiat={fiat} payout={payout} check={check} seenBy={deposit === 'seen' ? nodes?.seen : undefined} view={view} />
       </div>
     </main>
   );
@@ -333,17 +346,16 @@ function ProgressCard({ steps, final, open }: { steps: Step[]; final: boolean; o
 
 /**
  * The state of a funded trade in one line, and in full when something is wrong. This browser checks the escrow and
- * watches the deposit for double spends; while all is well the line says so and nothing else shows. A problem keeps
+ * clears the deposit (depositState); while all is well the line says so and nothing else shows. A problem keeps
  * the notice it always had, first in the card's body.
  */
 function fundedStatus(
   check: EscrowCheck | null | 'error',
-  ds: DoubleSpendState,
-  confirmed: boolean,
+  deposit: DepositState,
+  seenBy: number,
 ): { tone: StatusTone; line: string; alert: ReactNode } {
   const t = text().tradePage;
   const s = text().steps;
-  if (ds.phase === 'proof') return { tone: 'danger', line: t.doubleSpend, alert: <ZeroConfNotice ds={ds} confirmed={confirmed} /> };
   if (check === null) return { tone: 'attention', line: t.checkingDeposit, alert: null };
   if (check === 'error') return { tone: 'attention', line: s.checkFailed, alert: <Notice tone="attention">{t.checkFailed}</Notice> };
   if (!check.termsMatch || !check.addressMatch || check.payoutIsMine === false) {
@@ -351,10 +363,9 @@ function fundedStatus(
   }
   if (check.campfireArbiter === false) return { tone: 'danger', line: t.foreignArbiter, alert: <EscrowCheckNotice check={check} /> };
   if (check.funding === 'missing') return { tone: 'attention', line: t.depositMissing, alert: <EscrowCheckNotice check={check} /> };
-  if (!confirmed && ds.phase === 'watching') return { tone: 'attention', line: t.checkingLock, alert: null };
-  if (!confirmed && (ds.phase === 'uncovered' || ds.phase === 'error')) {
-    return { tone: 'attention', line: ds.phase === 'uncovered' ? t.uncovered : t.noDsCheck, alert: <ZeroConfNotice ds={ds} confirmed={confirmed} /> };
-  }
+  if (deposit === 'unknown' || deposit === 'asking') return { tone: 'attention', line: t.checkingDeposit, alert: null };
+  if (deposit === 'waiting') return { tone: 'attention', line: s.notInBlock, alert: null };
+  if (deposit === 'seen') return { tone: 'verified', line: s.lockedSeen(seenBy), alert: null };
   return { tone: 'verified', line: s.lockedChecked, alert: null };
 }
 
@@ -363,7 +374,9 @@ function BuyerAction(props: {
   amount: string;
   fiat: string;
   check: EscrowCheck | null | 'error';
-  ds: DoubleSpendState;
+  deposit: DepositState;
+  /** How many nodes have the deposit, while it is not in a block. */
+  seenBy: number;
   frame: StepFrame;
   onUpdate: (t: Trade) => void;
   reload: () => void;
@@ -384,9 +397,9 @@ function BuyerAction(props: {
   const [disputing, setDisputing] = useState(false);
   // After the payment is marked, cancelling would lose the money already sent, so it too asks once more.
   const [confirmingCancel, setConfirmingCancel] = useState(false);
-  // The last check before fiat leaves the buyer's account: this browser rebuilt the escrow from the terms and found the
-  // deposit in it. Until then (still checking, a lookup that failed, terms that do not match, no deposit) the buyer
-  // cannot mark the payment; the status line and the notice say why.
+  // The last check before fiat leaves the buyer's account: this browser rebuilt the escrow from the terms, found the
+  // deposit in it, and cleared it (depositState). Until then (still checking, a lookup that failed, terms that do not
+  // match, no deposit) the buyer cannot mark the payment; the status line and the notice say why.
   const escrowChecked =
     props.check !== null &&
     props.check !== 'error' &&
@@ -395,7 +408,7 @@ function BuyerAction(props: {
     props.check.payoutIsMine !== false &&
     props.check.campfireArbiter !== false &&
     props.check.funding === 'match';
-  const cannotPay = props.ds.phase === 'proof' || !escrowChecked;
+  const cannotPay = !escrowChecked || !canPayFor(props.deposit);
   const lockedOk = props.check && props.check !== 'error' && props.check.funding === 'match';
 
   const markPaid = () =>
@@ -554,19 +567,43 @@ function BuyerAction(props: {
         </StepCard>
       );
     case 'Funded': {
-      const windowSec = trade.paymentDeadline && trade.fundedAt ? trade.paymentDeadline - trade.fundedAt : 0;
-      const state = fundedStatus(props.check, props.ds, (trade.fundingConfirmations ?? 0) > 0);
+      const state = fundedStatus(props.check, props.deposit, props.seenBy);
       const status = (
         <StatusLine
           tone={state.tone}
-          deadline={trade.paymentDeadline && <StepDeadline deadline={trade.paymentDeadline} windowSec={windowSec} label={s.toPay} />}
+          deadline={trade.paymentDeadline && <StepDeadline deadline={trade.paymentDeadline} windowSec={paymentWindowSec(trade) ?? 0} label={s.toPay} />}
         >
           {state.line}
         </StatusLine>
       );
+      const alert = (state.alert || failure) && (
+        <>
+          {state.alert}
+          {failure}
+        </>
+      );
+      // The deposit was sent but not cleared: by the service's record, or by what this browser reads itself.
+      if (depositPending(trade) || props.deposit === 'asking' || props.deposit === 'waiting') {
+        const quick = props.deposit === 'asking' || props.deposit === 'seen';
+        const small = trade.waitsForBlock === false;
+        return (
+          <StepCard
+            {...card}
+            turn="other"
+            turnLabel={turnLabel('other', frame.name)}
+            title={quick ? t.askingNodes : t.waitingBlock}
+            status={status}
+            alert={alert}
+            footer={problem(t.wrongFunded, t.cancelFunded)}
+          >
+            <p>{quick ? t.askingNodesBody : small ? t.nodesDisagree : t.waitingBlockBody}</p>
+            <p className="cf-small cf-muted">{quick ? t.askingNodesTime : t.waitingBlockTime}</p>
+          </StepCard>
+        );
+      }
       // "Did you send it?" holds only while paying is allowed, by the same rule as the button that leads to it: a
-      // problem found meanwhile, or a reload that restarts the double-spend watch, sends the buyer back.
-      if (paying === 'confirm' && !cannotPay && props.ds.phase !== 'watching') {
+      // problem found meanwhile, or a reload that checks the deposit again, sends the buyer back.
+      if (paying === 'confirm' && !cannotPay) {
         return (
           <StepCard
             {...card}
@@ -605,19 +642,11 @@ function BuyerAction(props: {
           figure={props.fiat}
           figureNote={trade.buyerFeeBps ? `${s.forWhat(props.amount)} · ${t.includesFee(trade.buyerFeeBps / 100)}` : s.forWhat(props.amount)}
           status={status}
-          alert={
-            (state.alert || failure) && (
-              <>
-                {state.alert}
-                {failure}
-              </>
-            )
-          }
+          alert={alert}
           actions={
             <Button
               variant="primary"
-              // Also held while the deposit is still being watched: a double spend shows within those seconds.
-              disabled={cannotPay || props.ds.phase === 'watching' || busy !== null}
+              disabled={cannotPay || busy !== null}
               onClick={() => setPaying('confirm')}
               note={t.noSignatureNeeded}
             >
@@ -629,6 +658,7 @@ function BuyerAction(props: {
           {/* What happens when the time runs out is in the details, with its own countdown: the status line above keeps
               the time left, so the step and its button fit on a phone. */}
           <PaymentDetails trade={trade} fiat={props.fiat} showAmount={false} />
+          {props.deposit === 'seen' && <p className="cf-small cf-muted">{t.seenNotConfirmed(props.seenBy)}</p>}
         </StepCard>
       );
     }
@@ -786,63 +816,6 @@ function BuyRequest(props: { trade: Trade; amount: string; fiat: string; frame: 
       <p className="cf-small cf-muted">{t.acceptFree}</p>
     </StepCard>
   );
-}
-
-// The deposit at zero confirmations (Bitcoin Cash 0-conf): watched for a double-spend proof for a few
-// seconds, then safe to act on. Without the check the page falls back to asking for one confirmation.
-function ZeroConfNotice({ ds, confirmed }: { ds: DoubleSpendState; confirmed: boolean }) {
-  const t = useMessages().tradePage;
-  // Once the deposit is in a block the double-spend watch stops; the buyer still gets the quiet good-news line.
-  if (confirmed && ds.phase !== 'proof') {
-    return (
-      <div className="cf-notice tr-safe" data-tone="verified">
-        <div>
-          <strong>{t.confirmedInBlock}.</strong> {t.confirmedInBlockBody}
-        </div>
-      </div>
-    );
-  }
-  switch (ds.phase) {
-    case 'watching':
-      return (
-        <div className="cf-notice">
-          <div>
-            <strong>{t.checkingLock}</strong>
-            {t.checkingLockBody(ds.secondsLeft)}
-          </div>
-        </div>
-      );
-    case 'clear':
-      // Good news with nothing to do: one quiet line beside the shield line, not a green box that competes with the
-      // button. The warnings below keep the box, since they ask for attention.
-      return (
-        <div className="cf-notice tr-safe" data-tone="verified">
-          <div>
-            <strong>{t.safe}.</strong> {t.safeBody(DSPROOF_WATCH_SEC)}
-          </div>
-        </div>
-      );
-    case 'uncovered':
-      return (
-        <Notice tone="attention" title={t.uncovered}>
-          {t.uncoveredBody}
-        </Notice>
-      );
-    case 'proof':
-      return (
-        <Notice tone="danger" title={t.doubleSpend}>
-          {t.doubleSpendBody}
-        </Notice>
-      );
-    case 'error':
-      return (
-        <Notice tone="attention" title={t.noDsCheck}>
-          {t.noDsCheckReal}
-        </Notice>
-      );
-    default:
-      return null;
-  }
 }
 
 // Says what this browser verified about the escrow, or that it could not.
@@ -1017,7 +990,8 @@ function BuyerResult({ trade, amount, payout, frame }: { trade: Trade; amount: s
       );
       break;
     case 'ResolvedSeller': {
-      const minutes = trade.paymentDeadline && trade.fundedAt ? Math.round((trade.paymentDeadline - trade.fundedAt) / 60) : null;
+      const windowSec = paymentWindowSec(trade);
+      const minutes = windowSec === undefined ? null : Math.round(windowSec / 60);
       title = trade.disputedAt ? t.decidedSeller : t.windowEnded;
       body = trade.disputedAt ? t.fundsBack : t.notMarkedInTime(minutes);
       tone = 'attention';
@@ -1149,7 +1123,8 @@ function OnChainDetails(props: {
   fiat: string;
   payout: string | null;
   check: EscrowCheck | null | 'error';
-  ds: DoubleSpendState;
+  /** How many nodes have the deposit, when that is enough to pay before a block. */
+  seenBy?: number;
   view: Role;
 }) {
   const { trade, asset } = props;
@@ -1243,13 +1218,8 @@ function OnChainDetails(props: {
                 {check.addressMatch && <span className="s-check">{t.checkAddress}</span>}
                 {check.payoutIsMine && <span className="s-check">{t.checkPayout}</span>}
                 {check.funding === 'match' && <span className="s-check">{t.checkFunding(holds)}</span>}
-                {props.ds.phase === 'clear' && <span className="s-check">{t.checkDs(formatClock(props.ds.checkedAt))}</span>}
+                {props.seenBy !== undefined && <span className="s-check">{t.checkSeen(props.seenBy)}</span>}
                 {(trade.fundingConfirmations ?? 0) > 0 && <span className="s-check">{t.checkConfirmed}</span>}
-                {props.ds.phase === 'uncovered' && (
-                  <span className="s-check" data-tone="attention">
-                    {t.checkDsUncovered}
-                  </span>
-                )}
               </div>
             )}
           </div>
@@ -1429,7 +1399,7 @@ function TradeError({ error, id, onRetry }: { error: unknown; id: string; onRetr
 /** /dev/steps only: the buyer's or the seller's real page for a sample trade, to look at every state without a wallet. */
 export function TradeViewPreview({ trade, checked, role }: { trade: Trade; checked: boolean; role: 'buyer' | 'seller' }) {
   const preview = checked
-    ? { check: { termsMatch: true, addressMatch: true, payoutIsMine: true, funding: 'match' as const }, ds: { phase: 'clear' as const, checkedAt: new Date() } }
+    ? { check: { termsMatch: true, addressMatch: true, payoutIsMine: true, funding: 'match' as const }, confirmations: depositPending(trade) || trade.waitsForBlock === false ? 0 : 1, nodes: trade.waitsForBlock === false && !depositPending(trade) ? { answered: 8, seen: 8, clear: true } : undefined }
     : undefined;
   return <TradeView trade={trade} role={role} onUpdate={() => undefined} reload={() => undefined} preview={preview} />;
 }

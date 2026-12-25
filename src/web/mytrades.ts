@@ -5,7 +5,7 @@ import type { Offer, Trade } from './api';
 import { isFinalState } from './api';
 import { aliasFor } from './alias';
 import { formatDayMonth, formatHourMinute } from './format';
-import { lockedCoins, requestEnded, requestWindow, takerRole } from './trade';
+import { depositPending, lockedCoins, paymentWindowSec, requestEnded, requestWindow, takerRole } from './trade';
 import { text } from './messages';
 
 export interface NextStep {
@@ -57,7 +57,8 @@ export function nextStep(trade: Trade, role: 'buyer' | 'seller', now = Math.floo
           }
         : { step: t.waitingSellerLock(lockedCoins(trade.asset)), turn: false, deadline: trade.fundingDeadline, windowSec: 1800 };
     case 'Funded': {
-      const windowSec = trade.paymentDeadline && trade.fundedAt ? trade.paymentDeadline - trade.fundedAt : undefined;
+      if (depositPending(trade)) return { step: t.checkingDeposit, turn: false };
+      const windowSec = paymentWindowSec(trade);
       return seller
         ? { step: t.waitingPayment, turn: false, deadline: trade.paymentDeadline, windowSec }
         : { step: t.sendPayment, turn: true, deadline: trade.paymentDeadline, windowSec };
