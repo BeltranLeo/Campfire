@@ -22,6 +22,11 @@ const en = {
   notLocked: (isBch: boolean): string => (isBch ? 'The BCH was not locked' : 'The coins were not locked'),
   notReleased: 'The coins were not released',
   openDispute: 'Open dispute',
+  // The trade was accepted, but this browser does not have its key
+  noKeyTitle: 'You cannot lock the coins from this browser',
+  noKeyWhy: 'This browser does not have the key of this trade, so Campfire cannot tell whether the payment details the buyer will see are yours.',
+  noKeyYours: 'Was it you? Open Campfire in the browser or device where you started or accepted this trade, and lock the coins there.',
+  noKeyNotYours: 'If it was not you, someone else may be using your account. Do not lock anything: without a deposit, the trade ends by itself when the time runs out.',
   // Not enough coins
   shortToken: (symbol: string) => `Your wallet does not have enough ${symbol}`,
   shortTokenBody: (amount: string, have: string, symbol: string, scan: string) =>
@@ -161,6 +166,7 @@ const en = {
     feesTooHigh: 'The service fees are above the most Campfire may charge for this trade.',
     otherArbiter: 'The terms name a different arbiter than your offer.',
     farRefund: 'The refund time is unusually far away, so your coins could stay locked for too long.',
+    noKey: 'This browser does not have the key of this trade, so it cannot tell whether the payment details are yours.',
     otherChatKey: "The terms name a different chat key than this browser's.",
     otherOracle: "The price quote is not signed by your offer's oracle.",
     badFiat: 'The fiat amount does not match the price and the margin.',
@@ -195,6 +201,10 @@ const es: typeof en = {
   notLocked: (isBch) => (isBch ? 'No se bloquearon los BCH' : 'No se bloquearon las monedas'),
   notReleased: 'No se liberaron las monedas',
   openDispute: 'Abrir una disputa',
+  noKeyTitle: 'No puedes bloquear las monedas desde este navegador',
+  noKeyWhy: 'Este navegador no tiene la clave de esta operación, así que Campfire no puede saber si los datos de pago que verá el comprador son los tuyos.',
+  noKeyYours: '¿Fuiste tú? Abre Campfire en el navegador o dispositivo donde empezaste o aceptaste esta operación y bloquea las monedas ahí.',
+  noKeyNotYours: 'Si no fuiste tú, puede que otra persona esté usando tu cuenta. No bloquees nada: sin depósito, la operación termina sola cuando se acaba el tiempo.',
   shortToken: (symbol) => `Tu billetera no tiene suficientes ${symbol}`,
   shortTokenBody: (amount, have, symbol, scan) =>
     `Para bloquear hacen falta ${amount} y Campfire ve ${have} ${symbol} en esta billetera. ${scan} Envía ${symbol} a esta billetera: esta página vuelve a revisar cada pocos segundos.`,
@@ -323,6 +333,7 @@ const es: typeof en = {
     feesTooHigh: 'Las comisiones del servicio superan el máximo que Campfire puede cobrar en esta operación.',
     otherArbiter: 'Las condiciones nombran un árbitro distinto del de tu oferta.',
     farRefund: 'El plazo de reembolso está inusualmente lejos, así que tus monedas podrían quedar bloqueadas demasiado tiempo.',
+    noKey: 'Este navegador no tiene la clave de esta operación, así que no puede saber si los datos de pago son los tuyos.',
     otherChatKey: 'Las condiciones nombran una clave de chat distinta de la de este navegador.',
     otherOracle: 'La cotización no está firmada por el oráculo de tu oferta.',
     badFiat: 'El monto en dinero no coincide con el precio y el margen.',

@@ -220,7 +220,7 @@ export function checkAcceptedTrade(
     provider: NetworkProvider;
     defiXpub: string;
     receiveXpub: string;
-    /** This browser's session key for the trade, when it has one. */
+    /** This browser's session key for the trade. Without it nothing shows who accepted, so the check stops. */
     sessionPrivateKey: string | null;
     offer: Pick<OfferDocument, 'arbiter' | 'price' | 'oracle'> | undefined;
     /** Unix seconds. */
@@ -273,11 +273,13 @@ export function checkAcceptedTrade(
   if (terms.refundTime > params.now + MAX_REFUND_DELAY_SEC) {
     throw stop(why.farRefund);
   }
-  if (params.sessionPrivateKey) {
-    const pk = secp256k1.derivePublicKeyCompressed(hexToBin(params.sessionPrivateKey));
-    if (typeof pk === 'string' || binToHex(pk) !== terms.sellerSessionPk.toLowerCase()) {
-      throw stop(why.otherChatKey);
-    }
+  // Whoever held the seller's session key when the trade was accepted wrote the payment details. The other keys come
+  // from the wallet's public keys, so a stolen sign-in is enough to accept with them and with another bank account. A
+  // browser without the key cannot tell the two cases apart, so a missing key stops here like a wrong one.
+  if (!params.sessionPrivateKey) throw stop(why.noKey);
+  const sessionPk = secp256k1.derivePublicKeyCompressed(hexToBin(params.sessionPrivateKey));
+  if (typeof sessionPk === 'string' || binToHex(sessionPk) !== terms.sellerSessionPk.toLowerCase()) {
+    throw stop(why.otherChatKey);
   }
   const prices = checkForArbiter(trade, params.offer);
   if (prices.quote === 'wrong-signature' || prices.quote === 'other-oracle') throw stop(why.otherOracle);

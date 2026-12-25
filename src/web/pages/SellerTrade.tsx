@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { expectedEscrowFunding } from '../../protocol/escrow.js';
 import { pkhToCashAddress } from '../../protocol/keys.js';
 import { aliasFor } from '../alias';
@@ -16,6 +16,7 @@ import { Details } from '../components/Details';
 import { HashLink, ProvenanceTag } from '../components/Provenance';
 import { Notice, RetryNotice, Skeleton } from '../components/States';
 import { Countdown } from '../components/Timeline';
+import { holdsSessionKey } from '../chat';
 import { describeScan } from '../coins';
 import { READING_WALLET, useBusyStep, useFindingAddressNote } from '../hooks/useBusyStep';
 import { assetInfo } from '../assets';
@@ -49,7 +50,7 @@ import {
   type PaymentFields,
   type SealedDetails,
 } from '../seller';
-import { browserStore, commitSession, generateSessionKeyPair, loadPendingSession, payoutAddress, readSessionKey, savePendingSession } from '../take';
+import { browserStore, commitSession, findSellerSession, generateSessionKeyPair, loadPendingSession, payoutAddress, readSessionKey, savePendingSession } from '../take';
 import { RELEASE_CHECKS, TradeActionError, actionProgress, depositPending, disputeKeys, paymentWindowSec, quickCheck, releaseReady, requestEnded, requestWindow, signedPayoutPkh, type ReleaseCheck } from '../trade';
 import { ConfirmNewPrice, WaitingNewPrice } from '../components/NewPrice';
 import { freshWalletScan, refreshWalletCoins, useWalletCoins } from '../walletCoins';
@@ -153,6 +154,19 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
     return quote.pair === 'BCH/USD' && verifyPriceQuote(quote, config.oraclePk) ? quote.price : null;
   }
 
+  // The key this page accepted with, for a browser that blocks its storage: the deposit needs it (checkAcceptedTrade).
+  const acceptedWith = useRef<string | null>(null);
+
+  const findOwnKey = () => findSellerSession(browserStore() ?? NO_STORE, trade)?.privateKey ?? acceptedWith.current;
+
+  /** This browser's session key for the trade. A key left pending by a lost answer is filed under the trade. */
+  function ownSessionKey(t: Trade): string | null {
+    const store = browserStore();
+    const found = store && findSellerSession(store, t);
+    if (store && found?.pending) commitSession(store, t.id, found.pending);
+    return found?.privateKey ?? acceptedWith.current;
+  }
+
   /** Asks the service to accept: the wallet must already cover the deposit, because accepting starts the funding window. */
   async function accept(): Promise<Trade> {
     if (!identity || !xpubs || !prep.data || !trade.buyerSessionPk) throw new TradeActionError(tp.stillPreparing);
@@ -176,7 +190,10 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
     const { trade: accepted } = await apiPost<{ trade: Trade }>(`/api/trades/${trade.id}/accept`, body);
     // A price that moved too far leaves the trade waiting for the buyer to confirm it, with no keys taken: the
     // session key stays pending for the next acceptance.
-    if (store && accepted.status === 'Accepted') commitSession(store, accepted.id, session);
+    if (accepted.status === 'Accepted') {
+      acceptedWith.current = session.privateKey;
+      if (store) commitSession(store, accepted.id, session);
+    }
     return accepted;
   }
 
@@ -197,7 +214,7 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
         provider,
         defiXpub: xpubs.defi,
         receiveXpub: xpubs.receive,
-        sessionPrivateKey: readSessionKey(t.id),
+        sessionPrivateKey: ownSessionKey(t),
         offer: offer.document,
         now: Math.floor(Date.now() / 1000),
         bchUsd: t.asset === 'BCH' ? null : await signedBchUsd(),
@@ -250,7 +267,7 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
     const store = browserStore();
     const saved = store && loadSavedDetails(store, t.id);
     if (details.trim() === '' && saved) return saved;
-    const key = readSessionKey(t.id);
+    const key = ownSessionKey(t);
     if (!key) throw new TradeActionError(messages.seller.noKeyToSeal);
     if (!t.buyerSessionPk || !t.tradeId) throw new TradeActionError(messages.seller.buyerNotAccepted);
     const sealedNow = await sealPaymentDetails({ sessionPrivateKey: key, buyerSessionPk: t.buyerSessionPk, tradeId: t.tradeId, details });
@@ -269,12 +286,6 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
   async function acceptThenDeposit() {
     const accepted = await run('accept', tp.notAccepted, accept);
     if (!accepted || accepted.status !== 'Accepted') return;
-    // If the answer to the accept was lost, the key is still waiting under the pending name: file it under the trade.
-    const store = browserStore();
-    if (store && !readSessionKey(accepted.id)) {
-      const pending = loadPendingSession(store, trade.id);
-      if (pending && pending.publicKey === accepted.sellerSessionPk) commitSession(store, accepted.id, pending);
-    }
     await run('deposit', t.notLocked(isBch), () => makeDeposit(accepted), accepted);
   }
 
@@ -462,6 +473,27 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
         }
       >
         <p className="cf-small cf-muted">{t.whenBuyerAccepts(deposit)}</p>
+      </StepCard>
+    );
+  }
+
+  // Invented copy: accepted somewhere else, by the seller in another browser or by someone with a stolen sign-in. The
+  // deposit would be refused anyway (checkAcceptedTrade), so the button is not offered.
+  if (trade.status === 'Accepted' && !holdsSessionKey(trade, 'seller', findOwnKey())) {
+    return (
+      <StepCard
+        {...card}
+        turn="you"
+        turnLabel={turnLabel('you', frame.name)}
+        title={t.noKeyTitle}
+        status={
+          <StatusLine tone="attention" deadline={trade.fundingDeadline && <StepDeadline deadline={trade.fundingDeadline} windowSec={1800} label={s.left} />}>
+            {t.noKeyWhy}
+          </StatusLine>
+        }
+      >
+        <p className="cf-small cf-muted">{t.noKeyYours}</p>
+        <Notice tone="danger">{t.noKeyNotYours}</Notice>
       </StepCard>
     );
   }

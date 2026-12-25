@@ -189,8 +189,15 @@ describe('the checks before the deposit', () => {
     expect(() => check({ ...accepted(), termsJson: undefined })).toThrow(/no escrow yet/);
   });
 
-  it('does not need this browser to have the session key to protect the coins', () => {
-    expect(() => check(accepted(), { sessionPrivateKey: null })).not.toThrow();
+  it('stops when this browser does not have the session key: a stolen sign-in may have accepted with other payment details', () => {
+    // What a thief with the seller's sign-in can send: keys derived from the wallet's public keys, so every other check
+    // passes, and a session key and an account of their own.
+    const stolen = accepted({ sellerSessionPk: generateSessionKeyPair().publicKey });
+    for (const trade of [stolen, accepted()]) {
+      expect(() => check(trade, { sessionPrivateKey: null })).toThrow(TradeActionError);
+      expect(() => check(trade, { sessionPrivateKey: null })).toThrow(/does not have the key of this trade.*Nothing was deposited/);
+    }
+    expect(() => check(accepted(), { sessionPrivateKey: 'not a key' })).toThrow(TradeActionError);
   });
 });
 
@@ -228,7 +235,7 @@ describe('the deposit', () => {
   it('recognises a deposit that already exists, so it is never made twice', async () => {
     const p = new MockNetworkProvider();
     p.network = Network.MAINNET;
-    const checked = checkAcceptedTrade(trade, { provider: p, defiXpub: sellerDefi, receiveXpub: sellerReceive, sessionPrivateKey: null, offer: offerDoc, now: NOW });
+    const checked = checkAcceptedTrade(trade, { provider: p, defiXpub: sellerDefi, receiveXpub: sellerReceive, sessionPrivateKey: sellerSession.privateKey, offer: offerDoc, now: NOW });
     expect(await findDeposit(checked.contract, checked.terms)).toBeUndefined();
     p.addUtxo(checked.contract.address, randomUtxo({ satoshis: 250_000n }));
     expect(await findDeposit(checked.contract, checked.terms)).toBeUndefined();

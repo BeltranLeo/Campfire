@@ -172,8 +172,23 @@ export function loadPendingSession(store: SessionStore, offerTxid: string): Sess
   }
 }
 
+/**
+ * The seller's session key for a trade: the one filed under it, or the one still pending because the answer to the
+ * request was lost. The pending one is stored under the trade (an acceptance) or under the offer (a take), and counts
+ * only if it is the key the trade names.
+ */
+export function findSellerSession(
+  store: SessionStore,
+  trade: { id: string; offerTxid: string; sellerSessionPk?: string },
+): { privateKey: string; pending?: SessionKeyPair } | null {
+  const pending = loadPendingSession(store, trade.id) ?? loadPendingSession(store, trade.offerTxid);
+  if (pending && pending.publicKey.toLowerCase() === trade.sellerSessionPk?.toLowerCase()) return { privateKey: pending.privateKey, pending };
+  const kept = store.getItem(sessionKey(trade.id));
+  return kept ? { privateKey: kept } : null;
+}
+
 // localStorage can be blocked (private windows); a trade still works, but this browser then cannot
-// read the payment details or the chat later.
+// read the payment details or the chat later, and the seller can only deposit without leaving the page.
 export function browserStore(): SessionStore | null {
   try {
     localStorage.setItem('campfire.storage-check', '1');

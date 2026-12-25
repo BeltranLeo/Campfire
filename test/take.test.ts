@@ -5,6 +5,7 @@ import type { TradeSummary } from '../src/web/api.js';
 import {
   buildTakeRequest,
   commitSession,
+  findSellerSession,
   findStartedTrade,
   generateSessionKeyPair,
   loadPendingSession,
@@ -105,5 +106,29 @@ describe('taking an offer (web)', () => {
     commitSession(storage, 'live', session);
     expect(store.get('campfire.session.live')).toBe(session.privateKey);
     expect(loadPendingSession(storage, 'offer-1')).toBeNull();
+  });
+
+  it("finds the seller's session key, also when the answer to the request was lost", () => {
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    };
+    const session = generateSessionKeyPair();
+    const sale = { id: 'rec', offerTxid: 'offer-1', sellerSessionPk: session.publicKey };
+    expect(findSellerSession(storage, sale)).toBeNull();
+
+    // Accepting keeps the key under the trade, taking a buy offer keeps it under the offer.
+    for (const name of ['rec', 'offer-1']) {
+      savePendingSession(storage, name, session);
+      expect(findSellerSession(storage, sale)).toEqual({ privateKey: session.privateKey, pending: session });
+    }
+    // A pending key the trade does not name was never used in it: someone else accepted.
+    expect(findSellerSession(storage, { ...sale, sellerSessionPk: generateSessionKeyPair().publicKey })).toBeNull();
+    expect(findSellerSession(storage, { ...sale, sellerSessionPk: undefined })).toBeNull();
+
+    commitSession(storage, 'rec', session);
+    expect(findSellerSession(storage, sale)).toEqual({ privateKey: session.privateKey });
   });
 });
