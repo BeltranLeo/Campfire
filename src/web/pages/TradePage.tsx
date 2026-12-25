@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { expectedEscrowFunding } from '../../protocol/escrow.js';
-import { decryptPaymentDetails, verifyPaymentDetailsSignature } from '../../protocol/crypto.js';
 import { pkhToCashAddress } from '../../protocol/keys.js';
 import { verifyPriceQuote } from '../../protocol/trades.js';
 import { ApiError, apiGet, apiPost, type Offer, type Trade } from '../api';
@@ -45,6 +44,7 @@ import { SellerAction, SellerDetailsNotes, SellerResult } from './SellerTrade';
 import { ConfirmNewPrice, WaitingNewPrice } from '../components/NewPrice';
 import { useFindingAddressNote } from '../hooks/useBusyStep';
 import { prepareIndices } from '../indices';
+import { openPayTo, type PayTo } from '../payTo';
 import { browserStore, buildBuyerAcceptBody, commitSession, generateSessionKeyPair, loadPendingSession, readSessionKey, savePendingSession } from '../take';
 import {
   TradeActionError,
@@ -56,7 +56,6 @@ import {
   isFinal,
   lockedCoins,
   newerTrade,
-  readPaymentDetails,
   requestWindow,
   roleOf,
   timeline,
@@ -411,6 +410,10 @@ function BuyerAction(props: {
   const cannotPay = !escrowChecked || !canPayFor(props.deposit);
   const lockedOk = props.check && props.check !== 'error' && props.check.funding === 'match';
 
+  // Opened here, not in the step that shows them, so a change is also noticed after the payment was marked.
+  const payTo = usePayTo(trade);
+  const changed = payTo?.kind === 'changed' && <ChangedDetails payTo={payTo} reported />;
+
   const markPaid = () =>
     run('paid', t.notMarked, () =>
       apiPost<{ trade: Trade }>(`/api/trades/${trade.id}/paid`, { buyerIdentity: wallet.identity }).then((r) => r.trade),
@@ -657,7 +660,7 @@ function BuyerAction(props: {
         >
           {/* What happens when the time runs out is in the details, with its own countdown: the status line above keeps
               the time left, so the step and its button fit on a phone. */}
-          <PaymentDetails trade={trade} fiat={props.fiat} showAmount={false} />
+          <PaymentDetails payTo={payTo} />
           {props.deposit === 'seen' && <p className="cf-small cf-muted">{t.seenNotConfirmed(props.seenBy)}</p>}
         </StepCard>
       );
@@ -675,6 +678,7 @@ function BuyerAction(props: {
           footer={problem(t.wrongPaid, t.cancelPaid, true)}
         >
           <p className="cf-muted">{t.youMarked(props.amount)}</p>
+          {changed}
           {lockedOk && <p className="cf-small cf-muted">{t.lockedForYou}</p>}
         </StepCard>
       );
@@ -708,6 +712,7 @@ function BuyerAction(props: {
           }
         >
           <p className="cf-muted">{t.disputeBy(trade.disputedBy === 'seller', opened)}</p>
+          {changed}
         </StepCard>
       );
     }
@@ -849,75 +854,79 @@ function EscrowCheckNotice({ check }: { check: EscrowCheck | null | 'error' }) {
   return null;
 }
 
-// The seller's payment details, decrypted in this browser with the session key stored when the offer was taken.
-function PaymentDetails({ trade, fiat, showAmount = true }: { trade: Trade; fiat: string; showAmount?: boolean }) {
-  const [state, setState] = useState<
-    { kind: 'loading' } | { kind: 'nokey' } | { kind: 'failed' } | { kind: 'unsigned' } | { kind: 'ok'; view: PaymentDetailsView }
-  >({ kind: 'loading' });
-  const m = useMessages();
-  const t = m.tradePage;
+/** The seller's payment details, opened in this browser (payTo.ts); null while they are being opened. */
+function usePayTo(trade: Trade): PayTo | null {
+  const [payTo, setPayTo] = useState<PayTo | null>(null);
   useEffect(() => {
     let current = true;
-    const key = readSessionKey(trade.id);
-    if (!key || !trade.encryptedPaymentDetails || !trade.sellerSessionPk) {
-      setState({ kind: 'nokey' });
-      return;
-    }
-    // On a buy offer the buyer shares the encryption key, so only the seller's signature shows who wrote the details.
-    if (
-      trade.side === 'buy' &&
-      !(trade.tradeId && trade.paymentDetailsSignature && verifyPaymentDetailsSignature(trade.sellerSessionPk, trade.tradeId, trade.encryptedPaymentDetails, trade.paymentDetailsSignature))
-    ) {
-      setState({ kind: 'unsigned' });
-      return;
-    }
-    decryptPaymentDetails(key, trade.sellerSessionPk, trade.encryptedPaymentDetails).then(
-      (text) => current && setState({ kind: 'ok', view: readPaymentDetails(text) }),
-      () => current && setState({ kind: 'failed' }),
-    );
+    void openPayTo(trade, readSessionKey(trade.id), browserStore()).then((result) => current && setPayTo(result));
     return () => {
       current = false;
     };
   }, [trade.id, trade.side, trade.tradeId, trade.encryptedPaymentDetails, trade.paymentDetailsSignature, trade.sellerSessionPk]);
+  return payTo;
+}
 
-  if (state.kind === 'loading') return <Skeleton height={96} />;
-  if (state.kind === 'nokey') return <Notice tone="attention">{m.chat.noKey}</Notice>;
+/**
+ * The details are not the ones the buyer saw first. Someone who already paid has to mark it, or the coins go back to
+ * the seller when the time ends, so this warns and shows both, and does not take the button away. `reported`: the payment
+ * was already marked or a dispute is open, so what is left is to tell the arbiter.
+ */
+function ChangedDetails({ payTo, reported = false }: { payTo: Extract<PayTo, { kind: 'changed' }>; reported?: boolean }) {
+  const t = useMessages().tradePage;
+  return (
+    <Notice tone="danger" title={t.detailsChanged}>
+      <div className="cf-stack" data-gap="2">
+        <p>{reported ? t.detailsChangedReported : t.detailsChangedBody}</p>
+        <p>
+          <strong>{t.detailsFirst}</strong>
+        </p>
+        <DetailsRows view={payTo.first} />
+        <p>
+          <strong>{t.detailsNow}</strong>
+        </p>
+        {payTo.now ? <DetailsRows view={payTo.now} /> : <p>{t.detailsUnreadable}</p>}
+      </div>
+    </Notice>
+  );
+}
+
+function PaymentDetails({ payTo }: { payTo: PayTo | null }) {
+  const m = useMessages();
+  const t = m.tradePage;
+  if (payTo === null) return <Skeleton height={96} />;
+  if (payTo.kind === 'nokey') return <Notice tone="attention">{m.chat.noKey}</Notice>;
   // Invented copy: the key is here but does not open the details.
-  if (state.kind === 'failed') return <Notice tone="attention">{t.cannotDecrypt}</Notice>;
+  if (payTo.kind === 'failed') return <Notice tone="attention">{t.cannotDecrypt}</Notice>;
   // Invented copy.
-  if (state.kind === 'unsigned') {
+  if (payTo.kind === 'unsigned') {
     return (
       <Notice tone="danger" title={t.doNotPay}>
         {t.unsigned}
       </Notice>
     );
   }
+  if (payTo.kind === 'changed') return <ChangedDetails payTo={payTo} />;
+  return <DetailsRows view={payTo.view} />;
+}
 
-  // On the step card the amount is the large figure above, with the fee under it: no second row for it here.
-  const amount = showAmount && (
-    <>
-      <dt>{t.amount}</dt>
-      <dd>
-        <span className="cf-num">{fiat}</span>
-        {trade.buyerFeeBps ? <span className="cf-small cf-muted"> {t.includesFee(trade.buyerFeeBps / 100)}</span> : null}
-      </dd>
-    </>
-  );
-  // Straight on the step card's light body: a box of its own inside the card would only add a frame and its padding.
-  if (state.view.kind === 'text') {
+// Straight on the step card's light body: a box of its own inside the card would only add a frame and its padding. The
+// amount is the card's large figure, with the fee under it, so it has no row here.
+function DetailsRows({ view }: { view: PaymentDetailsView }) {
+  const t = useMessages().tradePage;
+  if (view.kind === 'text') {
     return (
       <div>
         <dl className="cf-dl">
           <dt>{t.payTo}</dt>
-          <dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{state.view.text}</dd>
-          {amount}
+          <dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{view.text}</dd>
         </dl>
       </div>
     );
   }
-  const { notice: _notice, method, reference, ...rest } = state.view.fields;
+  const { notice: _notice, method, reference, ...rest } = view.fields;
   const detailLabels = text().seller.detailLabels;
-  const rows = (
+  return (
     <dl className="cf-dl">
       {method !== undefined && (
         <>
@@ -940,10 +949,8 @@ function PaymentDetails({ trade, fiat, showAmount = true }: { trade: Trade; fiat
           <dd>{String(value)}</dd>
         </span>
       ))}
-      {amount}
     </dl>
   );
-  return rows;
 }
 
 // --- Endings ---

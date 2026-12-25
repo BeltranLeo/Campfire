@@ -119,6 +119,13 @@ const en = {
   // Payment details
   cannotDecrypt: "The payment details could not be decrypted with this browser's key for the trade.",
   doNotPay: 'Do not pay',
+  detailsChanged: 'The payment details changed',
+  detailsChangedBody:
+    'If you have not paid yet, don’t: open a dispute. If you already paid with the first ones, mark the payment as sent. Either way, write both to the arbiter in the chat.',
+  detailsChangedReported: 'If there is a dispute, write both to the arbiter in the chat and say which ones you paid with.',
+  detailsFirst: 'What you saw first',
+  detailsNow: 'What it says now',
+  detailsUnreadable: 'Details that cannot be read or that the seller did not sign.',
   unsigned: 'These payment details are not signed by the seller of this trade. Open a dispute so the arbiter can look at it.',
   amount: 'Amount',
   payTo: 'Pay to',
@@ -338,6 +345,13 @@ const es: typeof en = {
   depositMissingBody: 'No pagues hasta que aparezca. Este navegador lo busca en la dirección de la garantía cada 15 segundos.',
   cannotDecrypt: 'Los datos de pago no se pudieron descifrar con la clave de este navegador para la operación.',
   doNotPay: 'No pagues',
+  detailsChanged: 'Los datos de pago cambiaron',
+  detailsChangedBody:
+    'Si todavía no pagaste, no pagues: abre una disputa. Si ya pagaste con los primeros, marca el pago como enviado. En cualquier caso, escríbele ambos al árbitro en el chat.',
+  detailsChangedReported: 'Si hay una disputa, escríbele ambos al árbitro en el chat y dile con cuáles pagaste.',
+  detailsFirst: 'Lo que viste primero',
+  detailsNow: 'Lo que dice ahora',
+  detailsUnreadable: 'Datos que no se pueden leer o que el vendedor no firmó.',
   unsigned: 'Estos datos de pago no están firmados por el vendedor de esta operación. Abre una disputa para que el árbitro lo revise.',
   amount: 'Monto',
   payTo: 'Pagar a',
