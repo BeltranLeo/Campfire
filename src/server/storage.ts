@@ -180,6 +180,10 @@ export interface StorageAdapter {
   getIdentity(identity: string): Promise<UserIdentityRecord | null>;
   /** When each of these identities was last seen (`lastSeenAt`, else `updatedAt`); unknown identities are left out. */
   lastSeen(identities: string[]): Promise<Map<string, number>>;
+  /** How many times this identity closed all its sessions. Its session tokens and sign-ins are only valid for this count. */
+  sessionEpoch(identity: string): Promise<number>;
+  /** Counts `sessionEpoch` up. Atomic, and apart from the identity record, so a sign-in being saved cannot undo it. */
+  advanceSessionEpoch(identity: string): Promise<void>;
 
   saveOffer(offer: StoredOffer): Promise<void>;
   getOffer(offerTxid: string): Promise<StoredOffer | null>;
@@ -226,6 +230,7 @@ interface MemorySnapshot {
   chat: [string, StoredChatMessage[]][];
   settings?: [string, unknown][];
   push?: [string, PushSubscriptionRecord][];
+  sessionEpochs?: [string, number][];
 }
 
 export class MemoryStorage implements StorageAdapter {
@@ -235,6 +240,7 @@ export class MemoryStorage implements StorageAdapter {
   private chat = new Map<string, StoredChatMessage[]>();
   private settings = new Map<string, unknown>();
   private push = new Map<string, PushSubscriptionRecord>();
+  private sessionEpochs = new Map<string, number>();
   private chatPushAt = new Map<string, number>();
   private filePath?: string;
 
@@ -249,6 +255,7 @@ export class MemoryStorage implements StorageAdapter {
         this.chat = new Map(raw.chat ?? []);
         this.settings = new Map(raw.settings ?? []);
         this.push = new Map(raw.push ?? []);
+        this.sessionEpochs = new Map(raw.sessionEpochs ?? []);
       } catch {
         // Start with an empty store if the snapshot file cannot be parsed.
       }
@@ -264,6 +271,7 @@ export class MemoryStorage implements StorageAdapter {
       chat: [...this.chat.entries()],
       settings: [...this.settings.entries()],
       push: [...this.push.entries()],
+      sessionEpochs: [...this.sessionEpochs.entries()],
     };
     writeFileSync(this.filePath, JSON.stringify(snapshot, null, 2), 'utf8');
   }
@@ -285,6 +293,15 @@ export class MemoryStorage implements StorageAdapter {
       if (found) seen.set(identity, found.lastSeenAt ?? found.updatedAt);
     }
     return seen;
+  }
+
+  async sessionEpoch(identity: string): Promise<number> {
+    return this.sessionEpochs.get(identity) ?? 0;
+  }
+
+  async advanceSessionEpoch(identity: string): Promise<void> {
+    this.sessionEpochs.set(identity, (this.sessionEpochs.get(identity) ?? 0) + 1);
+    this.flush();
   }
 
   async saveOffer(offer: StoredOffer): Promise<void> {
@@ -458,6 +475,10 @@ export class PostgresStorage implements StorageAdapter {
         data JSONB NOT NULL,
         updated_at BIGINT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS campfire_session_epochs (
+        identity TEXT PRIMARY KEY,
+        epoch INTEGER NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS campfire_offers (
         offer_txid TEXT PRIMARY KEY,
         content_hash TEXT NOT NULL,
@@ -530,6 +551,21 @@ export class PostgresStorage implements StorageAdapter {
     );
     for (const row of rows) seen.set(row.identity as string, Number(row.seen));
     return seen;
+  }
+
+  async sessionEpoch(identity: string): Promise<number> {
+    await this.ensureSchema();
+    const { rows } = await this.query(`SELECT epoch FROM campfire_session_epochs WHERE identity = $1`, [identity]);
+    return rows[0] ? Number(rows[0].epoch) : 0;
+  }
+
+  async advanceSessionEpoch(identity: string): Promise<void> {
+    await this.ensureSchema();
+    await this.query(
+      `INSERT INTO campfire_session_epochs (identity, epoch) VALUES ($1, 1)
+       ON CONFLICT (identity) DO UPDATE SET epoch = campfire_session_epochs.epoch + 1`,
+      [identity],
+    );
   }
 
   async saveOffer(offer: StoredOffer): Promise<void> {

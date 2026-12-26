@@ -52,6 +52,7 @@ import {
 } from '../seller';
 import { browserStore, commitSession, findSellerSession, generateSessionKeyPair, loadPendingSession, payoutAddress, readSessionKey, savePendingSession } from '../take';
 import { RELEASE_CHECKS, TradeActionError, actionProgress, depositPending, disputeKeys, paymentWindowSec, quickCheck, releaseReady, requestEnded, requestWindow, signedPayoutPkh, type ReleaseCheck } from '../trade';
+import { CloseSessionsDialog } from '../components/Wallet';
 import { ConfirmNewPrice, WaitingNewPrice } from '../components/NewPrice';
 import { freshWalletScan, refreshWalletCoins, useWalletCoins } from '../walletCoins';
 import { WalletDeclined, useWallet } from '../wallet';
@@ -120,6 +121,7 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
   const details = composePaymentDetails(fields, trade.fiat);
   const detailsReady = paymentFieldsReady(fields, trade.fiat);
   const [disputing, setDisputing] = useState(false);
+  const [closingSessions, setClosingSessions] = useState(false);
   const [ticked, setTicked] = useState<ReadonlySet<ReleaseCheck>>(new Set());
   const now = useNow(1000);
   const progress = actionProgress(trade.status, 'seller', trade.side);
@@ -486,6 +488,7 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
         turn="you"
         turnLabel={turnLabel('you', frame.name)}
         title={t.noKeyTitle}
+        actions={<Button onClick={() => setClosingSessions(true)}>{messages.wallet.closeSessions}</Button>}
         status={
           <StatusLine tone="attention" deadline={trade.fundingDeadline && <StepDeadline deadline={trade.fundingDeadline} windowSec={1800} label={s.left} />}>
             {t.noKeyWhy}
@@ -494,6 +497,7 @@ export function SellerAction(props: { trade: Trade; amount: string; fiat: string
       >
         <p className="cf-small cf-muted">{t.noKeyYours}</p>
         <Notice tone="danger">{t.noKeyNotYours}</Notice>
+        {closingSessions && <CloseSessionsDialog onClose={() => setClosingSessions(false)} />}
       </StepCard>
     );
   }

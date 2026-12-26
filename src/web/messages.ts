@@ -102,6 +102,15 @@ const en = {
     myTrades: 'My trades',
     myTradesActive: (n: number) => `My trades · ${n} active`,
     disconnect: 'Disconnect',
+    closeSessions: 'Close all sessions',
+    closeSessionsBody:
+      'Every browser and device where you signed in to Campfire, this one included, will need your wallet to sign in again. Do it if you think someone else is using your account.',
+    closeSessionsKept: 'Your offers stay published and your trades go on. The keys of your trades stay in the browsers where you made them.',
+    closeSessionsBack: 'Go back',
+    closeSessionsFailed: 'Your sessions were not closed',
+    sessionsClosedTitle: 'All your sessions are closed',
+    sessionsClosedBody:
+      'To come back, connect your wallet and approve the sign-in. Never approve a Campfire sign-in that you did not start here. Then check your trades for anything you do not recognise.',
     // Shown under the header when pairing fails or the service cannot load the wallet.
     timeoutTitle: 'The wallet did not answer',
     timeoutBody: 'Pairing timed out after 2 minutes. Open the wallet and try again.',
@@ -320,6 +329,15 @@ const es: Messages = {
     myTrades: 'Mis operaciones',
     myTradesActive: (n) => `Mis operaciones · ${n} ${n === 1 ? 'activa' : 'activas'}`,
     disconnect: 'Desconectar',
+    closeSessions: 'Cerrar todas las sesiones',
+    closeSessionsBody:
+      'Todos los navegadores y dispositivos donde entraste a Campfire, incluido este, necesitarán tu billetera para volver a entrar. Hazlo si crees que otra persona está usando tu cuenta.',
+    closeSessionsKept: 'Tus ofertas siguen publicadas y tus operaciones siguen su curso. Las claves de tus operaciones quedan en los navegadores donde las hiciste.',
+    closeSessionsBack: 'Volver',
+    closeSessionsFailed: 'No se cerraron tus sesiones',
+    sessionsClosedTitle: 'Cerraste todas tus sesiones',
+    sessionsClosedBody:
+      'Para volver, conecta tu billetera y aprueba el inicio de sesión. Nunca apruebes uno de Campfire que no hayas empezado aquí. Después revisa si en tus operaciones hay algo que no reconoces.',
     timeoutTitle: 'La billetera no respondió',
     timeoutBody: 'Pasaron 2 minutos sin respuesta. Abre la billetera y vuelve a intentarlo.',
     loadTitle: 'Campfire no pudo cargar tu billetera',

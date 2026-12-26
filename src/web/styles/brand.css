@@ -29,6 +29,11 @@
 .cf-header .cf-btn:hover, .cf-header .cf-wallet:hover { background: rgba(244, 243, 238, 0.08); }
 .cf-header :focus-visible { outline-color: var(--azul-300); }
 .cf-header .cf-muted, .cf-header .cf-small, .cf-header .cf-subtle { color: var(--noche-niebla); }
+/* The open wallet menu is a card inside the night header: it keeps a card's colours, or its text is light on white. */
+.cf-header .s-menu { color: var(--text); }
+.cf-header .s-menu :is(.cf-muted, .cf-small, .cf-subtle) { color: var(--text-muted); }
+.cf-header .s-menu .cf-btn { border-color: var(--border); color: var(--text); }
+.cf-header .s-menu .cf-btn[data-variant="ghost"] { border-color: transparent; color: var(--text-muted); }
 
 /* ---------- Footer: the landing page's night footer ---------- */
 .cf-footer { background: var(--noche-950); color: var(--noche-niebla); border-top: 0; padding: var(--space-12) var(--space-6) var(--space-8); font-size: 14px; line-height: 20px; }

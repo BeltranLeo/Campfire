@@ -996,6 +996,63 @@ describe('Identity registration', () => {
     expect(decline.status).toBe(401);
   });
 
+  it('closes every session of an identity at once, and only the wallet can sign in again', async () => {
+    const ctx = setupTestContext();
+    const keys = { defiXpub: buyer.defiXpub, receiveXpub: buyer.receiveXpub };
+    const mine = await registerSignedIn(ctx.jsonReq, buyer);
+    const identity: string = mine.data.identity;
+    const other = await registerSignedIn(ctx.jsonReq, seller);
+    ctx.advanceTime(5);
+    const stolen: string = (await registerSignedIn(ctx.jsonReq, buyer)).data.session;
+    expect(stolen).not.toBe(mine.data.session);
+    // A sign-in the thief got signed and has not used yet, and a browser of theirs that gets the notifications.
+    const signedBefore = await signInProof(ctx.jsonReq, buyer);
+    await ctx.storage.savePushSubscription({ endpoint: 'https://push.example/thief', identity, p256dh: 'p', auth: 'a', lang: 'en', createdAt: 1 });
+    await ctx.storage.savePushSubscription({ endpoint: 'https://push.example/other', identity: other.data.identity, p256dh: 'p', auth: 'a', lang: 'en', createdAt: 1 });
+
+    const as = (session: string) => ({ 'x-campfire-session': session });
+    const list = (session: string) => ctx.jsonReq('GET', `/api/trades?identity=${identity}`, undefined, as(session));
+    const close = (session: string) => ctx.jsonReq('DELETE', '/api/identities/sessions', { identity }, as(session));
+    expect((await close('')).status).toBe(401);
+    expect((await close(other.data.session)).status).toBe(403);
+    expect((await list(stolen)).status).toBe(200);
+
+    expect((await close(mine.data.session)).status).toBe(200);
+    for (const session of [stolen, mine.data.session]) {
+      expect((await list(session)).status).toBe(401);
+      expect((await close(session)).status).toBe(401);
+      expect((await ctx.jsonReq('POST', '/api/identities', keys, as(session))).status).toBe(401);
+    }
+    expect((await ctx.jsonReq('POST', '/api/identities', { ...keys, proof: signedBefore })).status).toBe(401);
+    expect(await ctx.storage.listPushSubscriptions(identity)).toEqual([]);
+
+    // Nobody else is signed out, and the owner comes back by signing, as many times as they close.
+    expect((await ctx.jsonReq('GET', `/api/trades?identity=${other.data.identity}`, undefined, as(other.data.session))).status).toBe(200);
+    expect(await ctx.storage.listPushSubscriptions(other.data.identity)).toHaveLength(1);
+    for (let round = 0; round < 2; round++) {
+      const back = await registerSignedIn(ctx.jsonReq, buyer);
+      expect(back.status).toBe(201);
+      expect((await list(back.data.session)).status).toBe(200);
+      expect((await close(back.data.session)).status).toBe(200);
+      expect((await list(back.data.session)).status).toBe(401);
+    }
+  });
+
+  it('gives a worthless token to a sign-in that was under way while the sessions were closed', async () => {
+    const ctx = setupTestContext();
+    const keys = { defiXpub: buyer.defiXpub, receiveXpub: buyer.receiveXpub };
+    const { identity, session: stolen } = (await registerSignedIn(ctx.jsonReq, buyer)).data;
+    const save = ctx.storage.saveIdentity.bind(ctx.storage);
+    ctx.storage.saveIdentity = async (record) => {
+      await ctx.storage.advanceSessionEpoch(identity);
+      await save(record);
+    };
+    const renewed = await ctx.jsonReq('POST', '/api/identities', keys, { 'x-campfire-session': stolen });
+    expect(renewed.status).toBe(201);
+    const list = await ctx.jsonReq('GET', `/api/trades?identity=${identity}`, undefined, { 'x-campfire-session': renewed.data.session });
+    expect(list.status).toBe(401);
+  });
+
   it('refuses an expired, foreign or garbled sign-in', async () => {
     const ctx = setupTestContext();
     const keys = { defiXpub: buyer.defiXpub, receiveXpub: buyer.receiveXpub };

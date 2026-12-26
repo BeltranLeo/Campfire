@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react';
 import { DappConnectionManager, clearSession, loadSession } from '@wizardconnect/dapp';
 import type { DappRelayResult, SignTransactionRequest } from '@wizardconnect/core';
 import { initiateDappRelay } from './dappRelay';
-import { ApiError, apiGet, apiPost, isFinalState, setSessionToken, type RegisteredIdentity, type Reputation, type TradeSummary } from './api';
+import { ApiError, apiDelete, apiGet, apiPost, isFinalState, setSessionToken, type RegisteredIdentity, type Reputation, type TradeSummary } from './api';
 import { derivePubkeyFromXpub } from '../protocol/keys.js';
 import { buildSignInRequest, type SignInChallenge } from '../protocol/signin.js';
 import { electrum } from './electrum';
@@ -96,6 +96,8 @@ export interface WalletState {
   signInFailed: boolean;
   /** Why the last pairing failed; the words are in messages.ts (wallet.timeout*, wallet.load*). */
   error: { kind: 'timeout' } | { kind: 'load'; detail: string | null } | null;
+  /** The person just closed all their sessions here: said once, until the next connection. */
+  sessionsClosed: boolean;
 }
 
 const INITIAL: WalletState = {
@@ -109,6 +111,7 @@ const INITIAL: WalletState = {
   signing: false,
   signInFailed: false,
   error: null,
+  sessionsClosed: false,
 };
 
 class WalletController {
@@ -191,6 +194,18 @@ class WalletController {
     this.signingOut();
     keepToken(null);
     this.set(INITIAL);
+  }
+
+  /**
+   * Signs this identity out on every browser and device, this one included, and disconnects. Throws, still
+   * connected, if the service did not close them.
+   */
+  async closeSessions() {
+    const identity = this.state.identity;
+    if (!identity) return;
+    await apiDelete('/api/identities/sessions', { identity });
+    this.disconnect();
+    this.set({ sessionsClosed: true });
   }
 
   /**
@@ -432,6 +447,7 @@ export const walletPageShown = () => controller.pageShown();
 const actions = {
   connect: () => controller.connect(),
   disconnect: () => controller.disconnect(),
+  closeSessions: () => controller.closeSessions(),
   retrySignIn: () => controller.retrySignIn(),
   offerSignInChoice: () => controller.offerSignInChoice(),
   refreshActiveTrades: () => controller.refreshActiveTrades(),

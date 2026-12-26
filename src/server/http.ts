@@ -79,15 +79,6 @@ export function createApiHandler(deps: {
     }
   };
 
-  // Whether the signed-in identity is the buyer or the seller of the trade.
-  const isParty = (req: Request, trade: StoredTrade): boolean => {
-    const signedIn = service.sessionIdentity(req.headers.get(SESSION_HEADER));
-    return signedIn !== null && (signedIn === trade.buyerIdentity || signedIn === trade.sellerIdentity);
-  };
-
-  // Who reads the whole record (protocol section 6, "Who reads a trade"): the two parties and the admin.
-  const canReadTrade = (req: Request, trade: StoredTrade): boolean => isAdmin(req) || isParty(req, trade);
-
   // A wrong admin token is an error, not a visitor: the arbiter console would otherwise wait for a record that
   // never comes.
   const refuseWrongToken = (req: Request): void => {
@@ -96,17 +87,24 @@ export function createApiHandler(deps: {
     }
   };
 
-  // Every trade an HTTP answer carries goes through here: the whole record without secrets, or the public view.
-  const tradeView = (req: Request, trade: StoredTrade) =>
-    canReadTrade(req, trade) ? withoutSecrets(trade) : publicTradeView(trade);
-
   return async function handleRequest(req: Request): Promise<Response> {
     const url = new URL(req.url, 'http://localhost');
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const method = req.method.toUpperCase();
+    // Who the session token belongs to. Looked up once, before any route: the checks below stay synchronous, so none
+    // can be skipped by a forgotten `await`.
+    let signedIn: string | null = null;
+
+    // Whether the signed-in identity is the buyer or the seller of the trade.
+    const isParty = (trade: StoredTrade): boolean =>
+      signedIn !== null && (signedIn === trade.buyerIdentity || signedIn === trade.sellerIdentity);
+
+    // Every trade an HTTP answer carries goes through here: the whole record without secrets for those who may read it
+    // (the two parties and the admin; protocol section 6, "Who reads a trade"), or the public view.
+    const tradeView = (trade: StoredTrade) => (isAdmin(req) || isParty(trade) ? withoutSecrets(trade) : publicTradeView(trade));
+
     // A request that acts for an identity must carry that identity's session token, issued at sign-in.
     const requireSession = (identity: string | undefined): void => {
-      const signedIn = service.sessionIdentity(req.headers.get(SESSION_HEADER));
       if (!signedIn) {
         throw new HttpError(401, 'Your sign-in is missing or expired. Connect your wallet again.');
       }
@@ -116,6 +114,8 @@ export function createApiHandler(deps: {
     };
 
     try {
+      signedIn = await service.sessionIdentity(req.headers.get(SESSION_HEADER));
+
       // GET /api/config
       if (method === 'GET' && path === '/api/config') {
         return jsonResponse({
@@ -189,7 +189,7 @@ export function createApiHandler(deps: {
       // POST /api/identities/challenge: a sign-in challenge for the wallet to sign with defi/0 (protocol section 1).
       if (method === 'POST' && path === '/api/identities/challenge') {
         const body = await readJson<{ defiXpub: string; receiveXpub: string }>(req);
-        return jsonResponse({ challenge: service.createSignInChallenge({ defiXpub: body.defiXpub, receiveXpub: body.receiveXpub }) });
+        return jsonResponse({ challenge: await service.createSignInChallenge({ defiXpub: body.defiXpub, receiveXpub: body.receiveXpub }) });
       }
 
       // POST /api/identities: new keys need `proof`, a signed challenge; without it the answer is 401.
@@ -207,6 +207,14 @@ export function createApiHandler(deps: {
         });
         const reputation = await service.getReputation(record.identity);
         return jsonResponse({ identity: record.identity, record, reputation, session: sessionToken }, 201);
+      }
+
+      // DELETE /api/identities/sessions: signs the identity out everywhere, this browser included.
+      if (method === 'DELETE' && path === '/api/identities/sessions') {
+        const { identity = '' } = await readJson<{ identity?: string }>(req);
+        requireSession(identity);
+        await service.closeSessions(identity);
+        return jsonResponse({ ok: true });
       }
 
       // GET /api/identities/:identity/reputation
@@ -395,7 +403,7 @@ export function createApiHandler(deps: {
               buyerSessionPk: body.buyerSessionPk,
             });
           }
-          return jsonResponse({ trade: tradeView(req, trade) }, 201);
+          return jsonResponse({ trade: tradeView(trade) }, 201);
         }
       }
 
@@ -409,7 +417,7 @@ export function createApiHandler(deps: {
         if (!trade) {
           return jsonResponse({ error: 'Trade not found' }, 404);
         }
-        return jsonResponse({ trade: tradeView(req, trade) });
+        return jsonResponse({ trade: tradeView(trade) });
       }
 
       // POST /api/trades/:id/:action
@@ -439,9 +447,8 @@ export function createApiHandler(deps: {
             throw new HttpError(404, 'Trade not found');
           }
           // Ciphertext still says who wrote when, and how much: the parties and the arbiter only.
-          if (!isAdmin(req) && (asArbiter || !isParty(req, trade))) {
+          if (!isAdmin(req) && (asArbiter || !isParty(trade))) {
             if (asArbiter) throw new HttpError(403, 'The decrypted chat is only available to the arbiter');
-            const signedIn = service.sessionIdentity(req.headers.get(SESSION_HEADER)) !== null;
             throw new HttpError(
               signedIn ? 403 : 401,
               signedIn ? 'The chat is only available to the two parties' : 'Your sign-in is missing or expired. Connect your wallet again.',
@@ -478,7 +485,7 @@ export function createApiHandler(deps: {
               }>(req);
               requireSession(body.buyerIdentity);
               const trade = await service.acceptBuyOfferTrade({ ...body, tradeRecordId: id });
-              return jsonResponse({ trade: tradeView(req, trade) });
+              return jsonResponse({ trade: tradeView(trade) });
             }
             const body = await readJson<{
               sellerIdentity: string;
@@ -493,7 +500,7 @@ export function createApiHandler(deps: {
             }>(req);
             requireSession(body.sellerIdentity);
             const trade = await service.acceptTrade({ ...body, tradeRecordId: id });
-            return jsonResponse({ trade: tradeView(req, trade) });
+            return jsonResponse({ trade: tradeView(trade) });
           }
           if (action === 'decline') {
             // The one who published the offer declines: the seller of a sell offer, the buyer of a buy offer.
@@ -501,7 +508,7 @@ export function createApiHandler(deps: {
             const identity = body.identity ?? body.sellerIdentity ?? body.buyerIdentity ?? '';
             requireSession(identity);
             const trade = await service.declineTrade({ tradeRecordId: id, identity });
-            return jsonResponse({ trade: tradeView(req, trade) });
+            return jsonResponse({ trade: tradeView(trade) });
           }
           if (action === 'withdraw') {
             // The one who sent the request takes it back: the buyer of a sell offer, the seller of a buy offer.
@@ -509,7 +516,7 @@ export function createApiHandler(deps: {
             const identity = body.identity ?? '';
             requireSession(identity);
             const trade = await service.withdrawRequest({ tradeRecordId: id, identity });
-            return jsonResponse({ trade: tradeView(req, trade) });
+            return jsonResponse({ trade: tradeView(trade) });
           }
           if (action === 'confirm-price') {
             // The one who took the offer agrees to a price that moved against them while the request waited.
@@ -517,7 +524,7 @@ export function createApiHandler(deps: {
             const identity = body.identity ?? '';
             requireSession(identity);
             const trade = await service.confirmPrice({ tradeRecordId: id, identity });
-            return jsonResponse({ trade: tradeView(req, trade) });
+            return jsonResponse({ trade: tradeView(trade) });
           }
           if (action === 'funding') {
             const body = await readJson<{
@@ -533,7 +540,7 @@ export function createApiHandler(deps: {
               encryptedPaymentDetails: body.encryptedPaymentDetails,
               paymentDetailsSignature: body.paymentDetailsSignature,
             });
-            return jsonResponse({ trade: tradeView(req, trade) });
+            return jsonResponse({ trade: tradeView(trade) });
           }
           if (action === 'paid') {
             const body = await readJson<{ buyerIdentity: string }>(req);
@@ -542,7 +549,7 @@ export function createApiHandler(deps: {
               idOrTradeId: id,
               buyerIdentity: body.buyerIdentity,
             });
-            return jsonResponse({ trade: tradeView(req, trade) });
+            return jsonResponse({ trade: tradeView(trade) });
           }
           if (action === 'dispute') {
             const body = await readJson<{
@@ -553,7 +560,7 @@ export function createApiHandler(deps: {
             }>(req);
             requireSession(body.callerIdentity);
             const trade = await service.openDispute({ ...body, idOrTradeId: id });
-            return jsonResponse({ trade: tradeView(req, trade) });
+            return jsonResponse({ trade: tradeView(trade) });
           }
           if (action === 'verdict') {
             requireAdmin(req);
@@ -563,7 +570,7 @@ export function createApiHandler(deps: {
               broadcastOnChain?: boolean;
             }>(req);
             const trade = await service.issueArbiterVerdict({ ...body, idOrTradeId: id });
-            return jsonResponse({ trade: tradeView(req, trade) });
+            return jsonResponse({ trade: tradeView(trade) });
           }
           if (action === 'settle') {
             const body = await readJson<{
@@ -571,7 +578,7 @@ export function createApiHandler(deps: {
               signedTxHex?: string;
             }>(req);
             const trade = await service.settleEscrow({ ...body, idOrTradeId: id });
-            return jsonResponse({ trade: tradeView(req, trade) });
+            return jsonResponse({ trade: tradeView(trade) });
           }
           if (action === 'chat') {
             const body = await readJson<{ senderIdentity: string; ciphertext: string; signature?: string }>(req);

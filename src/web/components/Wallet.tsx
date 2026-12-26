@@ -2,12 +2,14 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, NavLink } from 'react-router';
 import { aliasFor } from '../alias';
+import { ApiError } from '../api';
 import { spendableBch, tokenBalance } from '../coins';
 import { useConfig } from '../config';
 import { formatBchBalance, formatDate, fromBaseUnits } from '../format';
 import { HIDDEN_AMOUNT, useHideBalance } from '../hideBalance';
 import { refreshWalletCoins, scanPercent, useWalletCoins } from '../walletCoins';
 import { useWallet } from '../wallet';
+import { Button } from './Button';
 import { CopyButton } from './CopyButton';
 import { Icon, type IconName } from './Icon';
 import { HashLink } from './Provenance';
@@ -23,6 +25,7 @@ import { useModal } from '../hooks/useModal';
 export function WalletButton() {
   const wallet = useWallet();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [closingSessions, setClosingSessions] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   // The menu is a disclosure (a panel of links and buttons), not an ARIA menu: Tab moves through it as through a page.
   const menuId = useId();
@@ -97,7 +100,18 @@ export function WalletButton() {
         <span className="cf-wallet__id">{aliasFor(wallet.identity).name}</span>
         <PillBalance />
       </button>
-      {menuOpen && <WalletMenu id={menuId} onClose={closeMenu} />}
+      {menuOpen && (
+        <WalletMenu
+          id={menuId}
+          onClose={closeMenu}
+          onCloseSessions={() => {
+            setMenuOpen(false);
+            setClosingSessions(true);
+          }}
+        />
+      )}
+      {/* Outside the menu, which goes away with any press outside it. */}
+      {closingSessions && <CloseSessionsDialog onClose={() => setClosingSessions(false)} />}
     </div>
   );
 }
@@ -167,7 +181,7 @@ function MenuBalance() {
   );
 }
 
-function WalletMenu({ id, onClose }: { id: string; onClose: () => void }) {
+function WalletMenu({ id, onClose, onCloseSessions }: { id: string; onClose: () => void; onCloseSessions: () => void }) {
   const wallet = useWallet();
   const msgs = useMessages();
   const t = msgs.wallet;
@@ -251,7 +265,61 @@ function WalletMenu({ id, onClose }: { id: string; onClose: () => void }) {
       <button type="button" className="cf-btn" data-variant="ghost" data-block onClick={wallet.disconnect}>
         {t.disconnect}
       </button>
+      <button type="button" className="cf-btn" data-variant="ghost" data-size="sm" data-block onClick={onCloseSessions}>
+        {t.closeSessions}
+      </button>
     </div>
+  );
+}
+
+/** Signs the person out everywhere. Also opened from a trade that someone else may have accepted (SellerTrade). */
+export function CloseSessionsDialog({ onClose }: { onClose: () => void }) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const wallet = useWallet();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const t = useMessages().wallet;
+
+  useModal(dialogRef, onClose);
+
+  // Once closed the wallet disconnects, and this dialog goes with the button or the card that opened it.
+  const confirm = () => {
+    setBusy(true);
+    setError(null);
+    wallet.closeSessions().catch((err: unknown) => {
+      setError(err);
+      setBusy(false);
+    });
+  };
+  return createPortal(
+    <div
+      className="s-overlay"
+      data-modal
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="s-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={dialogRef}>
+        <h2 className="cf-heading" id={titleId} style={{ margin: 0 }}>
+          {t.closeSessions}
+        </h2>
+        <p style={{ margin: 0 }}>{t.closeSessionsBody}</p>
+        <p className="cf-small cf-muted" style={{ margin: 0 }}>{t.closeSessionsKept}</p>
+        {error !== null && (
+          <Notice tone="danger" title={t.closeSessionsFailed}>
+            {error instanceof ApiError ? error.message : t.loadBody}
+          </Notice>
+        )}
+        <Button variant="danger" block busy={busy} onClick={confirm}>
+          {t.closeSessions}
+        </Button>
+        <Button variant="ghost" block onClick={onClose}>
+          {t.closeSessionsBack}
+        </Button>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -495,10 +563,17 @@ function PairingQr({
   );
 }
 
-// Shown under the header when pairing fails or the service cannot load the wallet.
+// Shown under the header when pairing fails, when the service cannot load the wallet, and after closing all sessions.
 export function WalletError() {
-  const { error } = useWallet();
+  const { error, sessionsClosed } = useWallet();
   const t = useMessages().wallet;
+  if (sessionsClosed) {
+    return (
+      <div className="s-walleterror" role="status">
+        <Notice title={t.sessionsClosedTitle}>{t.sessionsClosedBody}</Notice>
+      </div>
+    );
+  }
   if (!error) return null;
   return (
     <div className="s-walleterror">

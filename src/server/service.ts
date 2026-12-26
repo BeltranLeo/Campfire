@@ -329,13 +329,15 @@ export class CampfireService {
   // --- Identity & Reputation (Section 1) ---
 
   // A challenge for the wallet to sign with defi/0 (protocol section 1). It is bound to both keys, so the
-  // signed answer registers exactly these keys, and it expires after a few minutes.
-  createSignInChallenge(params: { defiXpub: string; receiveXpub: string }): SignInChallenge {
+  // signed answer registers exactly these keys, and it expires after a few minutes or when the identity closes its
+  // sessions.
+  async createSignInChallenge(params: { defiXpub: string; receiveXpub: string }): Promise<SignInChallenge> {
     const identity = identityFromDefiXpub(params.defiXpub);
     assertReceiveXpub(params.receiveXpub);
     const expiresAt = this.nowSeconds() + SIGNIN_LIFETIME_SEC;
     const salt = randomBytes(16).toString('hex');
-    const nonce = signInNonce(this.signInSecret, { identity, receiveXpub: params.receiveXpub, expiresAt, salt });
+    const epoch = await this.options.storage.sessionEpoch(identity);
+    const nonce = signInNonce(this.epochSecret(this.signInSecret, epoch), { identity, receiveXpub: params.receiveXpub, expiresAt, salt });
     return { nonce, expiresAt, salt };
   }
 
@@ -352,11 +354,13 @@ export class CampfireService {
     const identity = identityFromDefiXpub(params.defiXpub);
     assertReceiveXpub(params.receiveXpub);
     const now = this.nowSeconds();
+    // Read once: if the sessions are closed while this runs, the token below belongs to the old epoch and is worthless.
+    const epoch = await this.options.storage.sessionEpoch(identity);
     const existing = await this.options.storage.getIdentity(identity);
     const unchanged = existing?.receiveXpub === params.receiveXpub.trim();
-    const resumed = unchanged && this.sessionIdentity(params.sessionToken) === identity;
+    const resumed = unchanged && (await this.sessionIdentity(params.sessionToken)) === identity;
     if (params.proof || !resumed) {
-      this.checkSignInProof(identity, params);
+      this.checkSignInProof(identity, epoch, params);
     }
     const record: UserIdentityRecord = {
       identity,
@@ -368,33 +372,51 @@ export class CampfireService {
       lastSeenAt: now,
     };
     await this.options.storage.saveIdentity(record);
-    return { record, sessionToken: this.issueSessionToken(identity) };
+    return { record, sessionToken: this.issueSessionToken(identity, epoch) };
   }
 
   // A session token is `identity.expiresAt.mac`, with an HMAC by a key only the service has. It is checked by
   // recomputing the MAC, so the service stores no sessions and every instance accepts the tokens of the others.
-  issueSessionToken(identity: string): string {
+  private issueSessionToken(identity: string, epoch: number): string {
     const expiresAt = this.nowSeconds() + SESSION_LIFETIME_SEC;
-    return `${identity}.${expiresAt}.${this.sessionMac(identity, expiresAt)}`;
+    return `${identity}.${expiresAt}.${this.sessionMac(identity, epoch, expiresAt)}`;
   }
 
-  /** The identity a session token was issued to, or null when it is missing, forged or expired. */
-  sessionIdentity(token: string | null | undefined): string | null {
+  /** The identity a session token was issued to, or null when it is missing, forged, expired or closed. */
+  async sessionIdentity(token: string | null | undefined): Promise<string | null> {
     const match = typeof token === 'string' ? SESSION_TOKEN_RE.exec(token.trim()) : null;
     if (!match) return null;
     const [, identity, expiresText, mac] = match;
     const expiresAt = Number(expiresText);
     if (this.nowSeconds() > expiresAt) return null;
-    const expected = Buffer.from(this.sessionMac(identity, expiresAt), 'hex');
+    const epoch = await this.options.storage.sessionEpoch(identity);
+    const expected = Buffer.from(this.sessionMac(identity, epoch, expiresAt), 'hex');
     const given = Buffer.from(mac, 'hex');
     return expected.length === given.length && timingSafeEqual(expected, given) ? identity : null;
   }
 
-  private sessionMac(identity: string, expiresAt: number): string {
-    return binToHex(hmacSha256(this.sessionSecret, utf8ToBin(`CMPF-SESSION-v1|${identity}|${expiresAt}`)));
+  // The key of an identity's MACs changes each time it closes its sessions, so everything issued before stops matching.
+  // Until the first time it is the secret itself: tokens issued before this existed stay valid.
+  private epochSecret(secret: Uint8Array, epoch: number): Uint8Array {
+    return epoch === 0 ? secret : hmacSha256(secret, utf8ToBin(`CMPF-SESSION-EPOCH-v1|${epoch}`));
   }
 
-  private checkSignInProof(identity: string, params: { defiXpub: string; receiveXpub: string; proof?: SignInProof }): void {
+  private sessionMac(identity: string, epoch: number, expiresAt: number): string {
+    return binToHex(hmacSha256(this.epochSecret(this.sessionSecret, epoch), utf8ToBin(`CMPF-SESSION-v1|${identity}|${expiresAt}`)));
+  }
+
+  /**
+   * Signs the identity out everywhere, for someone who thinks another person is using their account: every session
+   * token stops working, a sign-in already signed cannot be used again, and no browser gets its notifications. The
+   * one who asks is signed out too: a thief could ask as well, and only the wallet can sign in again.
+   */
+  async closeSessions(identity: string): Promise<void> {
+    const { storage } = this.options;
+    await storage.advanceSessionEpoch(identity);
+    for (const sub of await storage.listPushSubscriptions(identity)) await storage.deletePushSubscription(sub.endpoint);
+  }
+
+  private checkSignInProof(identity: string, epoch: number, params: { defiXpub: string; receiveXpub: string; proof?: SignInProof }): void {
     const proof = params.proof;
     if (!proof) {
       throw new SignInRequiredError('Confirm the sign-in in your wallet to continue');
@@ -405,7 +427,7 @@ export class CampfireService {
     if (this.nowSeconds() > proof.expiresAt) {
       throw new SignInRequiredError('The sign-in request expired. Connect your wallet again.');
     }
-    const nonce = signInNonce(this.signInSecret, { identity, receiveXpub: params.receiveXpub, expiresAt: proof.expiresAt, salt: proof.salt });
+    const nonce = signInNonce(this.epochSecret(this.signInSecret, epoch), { identity, receiveXpub: params.receiveXpub, expiresAt: proof.expiresAt, salt: proof.salt });
     const verdict = verifySignInTransaction(proof.signedTransaction, { nonce, defiPubkey: derivePubkeyFromXpub(params.defiXpub, 0) });
     if (verdict !== true) {
       throw new SignInRequiredError(verdict);

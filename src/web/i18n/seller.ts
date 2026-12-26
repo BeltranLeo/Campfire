@@ -26,7 +26,7 @@ const en = {
   noKeyTitle: 'You cannot lock the coins from this browser',
   noKeyWhy: 'This browser does not have the key of this trade, so Campfire cannot tell whether the payment details the buyer will see are yours.',
   noKeyYours: 'Was it you? Open Campfire in the browser or device where you started or accepted this trade, and lock the coins there.',
-  noKeyNotYours: 'If it was not you, someone else may be using your account. Do not lock anything: without a deposit, the trade ends by itself when the time runs out.',
+  noKeyNotYours: 'If it was not you, someone else may be using your account. Do not lock anything: without a deposit, the trade ends by itself when the time runs out. Then close all your sessions.',
   // Not enough coins
   shortToken: (symbol: string) => `Your wallet does not have enough ${symbol}`,
   shortTokenBody: (amount: string, have: string, symbol: string, scan: string) =>
@@ -204,7 +204,7 @@ const es: typeof en = {
   noKeyTitle: 'No puedes bloquear las monedas desde este navegador',
   noKeyWhy: 'Este navegador no tiene la clave de esta operación, así que Campfire no puede saber si los datos de pago que verá el comprador son los tuyos.',
   noKeyYours: '¿Fuiste tú? Abre Campfire en el navegador o dispositivo donde empezaste o aceptaste esta operación y bloquea las monedas ahí.',
-  noKeyNotYours: 'Si no fuiste tú, puede que otra persona esté usando tu cuenta. No bloquees nada: sin depósito, la operación termina sola cuando se acaba el tiempo.',
+  noKeyNotYours: 'Si no fuiste tú, puede que otra persona esté usando tu cuenta. No bloquees nada: sin depósito, la operación termina sola cuando se acaba el tiempo. Después, cierra todas tus sesiones.',
   shortToken: (symbol) => `Tu billetera no tiene suficientes ${symbol}`,
   shortTokenBody: (amount, have, symbol, scan) =>
     `Para bloquear hacen falta ${amount} y Campfire ve ${have} ${symbol} en esta billetera. ${scan} Envía ${symbol} a esta billetera: esta página vuelve a revisar cada pocos segundos.`,
